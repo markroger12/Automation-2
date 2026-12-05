@@ -36,7 +36,7 @@ export interface RowIssue {
 
 export const rowOverrideSchema = z.object({
   include: z.boolean().optional(),
-  writer: z.string().max(40).nullable().optional(),
+  writer: z.string().max(80).nullable().optional(),
   categoryId: z.string().max(40).nullable().optional(),
   confirmVariant: z.boolean().optional(),
 });
@@ -347,7 +347,7 @@ export const rowActionSchema = z.object({
   rowIds: z.array(z.string().max(40)).min(1).max(1000),
   action: z.enum(['retry', 'priority', 'writer', 'category', 'include', 'exclude', 'confirm-variant']),
   priority: z.number().int().min(-10).max(10).optional(),
-  writer: z.string().max(40).optional(),
+  writer: z.string().max(80).optional(),
   categoryId: z.string().max(40).optional(),
 });
 

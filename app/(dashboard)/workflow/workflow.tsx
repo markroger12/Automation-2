@@ -38,7 +38,7 @@ import { Card, Chip, PageHeader, StatusChip, cx, type ChipTone, plural } from '@
 import { formatInZone } from '@/lib/workflow/time';
 import { inspectionProperty, searchConsoleHome } from '@/lib/workflow/search-console';
 import { KEYWORD_LABEL as KW_LABEL, KEYWORD_STATUSES, filterKeywords, readableTimes, sortKeywords, statusCounts, type QueueOrder } from '@/lib/workflow/queue-view';
-import { moduleDisplayName, moduleShortName } from '@/lib/domain';
+import { moduleDisplayName, moduleShortName, moduleToWriterType } from '@/lib/domain';
 import { personWriterChoices, writerChoices } from '@/lib/writers/options';
 
 interface Site {
@@ -60,7 +60,10 @@ interface Keyword {
   lastError: string | null;
   position: number;
   createdAt: string;
-  task: { id: string; status: string; wpPostId: number | null; wpEditUrl: string | null } | null;
+  task: { id: string; status: string; wpPostId: number | null; wpEditUrl: string | null; moduleKey: string } | null;
+  /** The writer used (owner report 2026-12-05): the article's own, the keyword's, or the workflow's; null: not chosen. */
+  writer: string | null;
+  writerFrom: 'article' | 'keyword' | 'workflow' | null;
   /** Screenshot of Search Console's answer after “Request indexing”. */
   proofId?: string | null;
   /** Google's URL Inspection link for the post (from the URL Inspection API). */
@@ -88,6 +91,8 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WRITER_WORD: Record<string, string> = { CELEBRITY: 'celebrity', CELEBRITY2: 'celebrity 2', TIGRAM: 'tigram' };
 /** A keyword's writer in the table: the built-in word, or the owner's writer's short name. */
 const writerWord = (type: string) => WRITER_WORD[type] ?? (type.startsWith('custom-') ? moduleShortName(type) : type.toLowerCase());
+/** A writer the owner gave a keyword (chosen, or by their website's or writer's keyword rules): it beats the workflow's writer. */
+const OWNER_SOURCES = ['OVERRIDE', 'SITE_RULE', 'WRITER_RULE'];
 const KW_TONE: Record<string, ChipTone> = { WAITING: 'neutral', WRITING: 'info', READY: 'brand', SCHEDULED: 'brand', PUBLISHED: 'success', INDEXING_REQUESTED: 'success', INDEXED: 'success', FAILED: 'danger', SKIPPED: 'neutral', DONE: 'neutral' };
 const COLUMNS = [
   { id: 'writer', label: 'Writer' },
@@ -112,6 +117,11 @@ export function WorkflowPage({ sites, initialSiteId, description }: { sites: Sit
   const [keep, setKeep] = useState<Set<number>>(new Set());
   // Owner request: choose the writer right in Add keywords (by line; missing = the detected one).
   const [writers, setWriters] = useState<Record<number, string>>({});
+  // The workflow's writer (Workflow settings → Writer), while it is active: it takes the keywords the owner gives no
+  // writer of their own, so Add keywords shows it for them (owner report 2026-12-05).
+  const workflowWriter = view?.workflow && view.workflow.writerPreference !== 'AUTO' && writerChoices().some((w) => w.key === view.workflow!.writerPreference) ? view.workflow.writerPreference : null;
+  const byWorkflow = (r: PreviewRow) => !writers[r.line] && Boolean(workflowWriter) && !OWNER_SOURCES.includes(r.detectionSource ?? '');
+  const previewWriter = (r: PreviewRow) => writers[r.line] ?? (byWorkflow(r) ? moduleToWriterType(workflowWriter) : r.writerType);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [acted, setActed] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -505,8 +515,12 @@ export function WorkflowPage({ sites, initialSiteId, description }: { sites: Sit
                       )}
                     </td>
                     {shows('writer') ? (
-                      <td className="text-muted text-xs whitespace-nowrap" title={k.detectionReason ?? undefined}>
-                        {k.writerType === 'UNKNOWN' ? <Chip tone="warning">choose</Chip> : writerWord(k.writerType)}
+                      <td
+                        className="text-muted text-xs whitespace-nowrap"
+                        title={k.writerFrom === 'workflow' ? 'The workflow’s writer (Workflow settings → Writer): no writer was chosen for this keyword.' : k.writerFrom === 'article' ? 'The writer its article is written with.' : (k.detectionReason ?? undefined)}
+                      >
+                        {!k.writer ? <Chip tone="warning">choose</Chip> : writerWord(moduleToWriterType(k.writer))}
+                        {k.writerFrom === 'workflow' ? <span className="text-muted ml-1">(workflow)</span> : null}
                       </td>
                     ) : null}
                     <td>
@@ -606,12 +620,16 @@ export function WorkflowPage({ sites, initialSiteId, description }: { sites: Sit
       >
         <Switch label={form.active ? 'Workflow on' : 'Workflow off'} help="The scheduler starts articles for upcoming slots and (if allowed) schedules ready drafts." checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
         <DialogSection icon={<PenLine className="h-3.5 w-3.5" />} title="Writer">
-          <Field label="Writer" htmlFor="wf-writer">
+          <Field
+            label="Writer"
+            htmlFor="wf-writer"
+            help="A writer you give a keyword — in Add keywords, with More → Writer, or by your writer's own keywords — is always used. This writer takes the other keywords."
+          >
             <Select id="wf-writer" value={form.writerPreference} onChange={(e) => setForm({ ...form, writerPreference: e.target.value })}>
               <option value="AUTO">Per keyword (you choose the writer of person keywords and unclear ones)</option>
               {writerChoices().map((w) => (
                 <option key={w.key} value={w.key}>
-                  {w.name} for every keyword
+                  {w.name} for keywords without a writer of their own
                 </option>
               ))}
               {form.writerPreference !== 'AUTO' && !writerChoices().some((w) => w.key === form.writerPreference) ? <option value={form.writerPreference}>{moduleDisplayName(form.writerPreference)} (not active)</option> : null}
@@ -716,7 +734,7 @@ export function WorkflowPage({ sites, initialSiteId, description }: { sites: Sit
                 {preview.length} keyword{preview.length === 1 ? '' : 's'}
               </span>
               <span className="text-muted text-xs">
-                {preview.filter((r) => (writers[r.line] ?? r.writerType) === 'UNKNOWN').length ? `${preview.filter((r) => (writers[r.line] ?? r.writerType) === 'UNKNOWN').length} without a writer` : 'every keyword has a writer'}
+                {preview.filter((r) => previewWriter(r) === 'UNKNOWN').length ? `${preview.filter((r) => previewWriter(r) === 'UNKNOWN').length} without a writer` : 'every keyword has a writer'}
               </span>
               {preview.some((r) => r.detected === 'CELEBRITY') ? (
                 <label className="ml-auto flex items-center gap-2 text-xs">
@@ -762,7 +780,7 @@ export function WorkflowPage({ sites, initialSiteId, description }: { sites: Sit
             </div>
             <ul className="max-h-[45vh] divide-y divide-[var(--border)] overflow-y-auto text-sm">
               {preview.map((r) => {
-                const writer = writers[r.line] ?? r.writerType;
+                const writer = previewWriter(r);
                 return (
                   <li key={r.line} className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2', r.errors.length > 0 && 'opacity-70')}>
                     <span className="text-muted w-6 text-right text-xs tabular-nums">{r.line}</span>
@@ -772,7 +790,7 @@ export function WorkflowPage({ sites, initialSiteId, description }: { sites: Sit
                     ) : (
                       <Select
                         aria-label={`Writer for ${r.keyword}`}
-                        title={writers[r.line] ? 'Chosen by you' : `Detected: ${r.detectionReason}`}
+                        title={writers[r.line] ? 'Chosen by you' : byWorkflow(r) ? `The workflow's writer (Workflow settings → Writer). Detected: ${r.detectionReason}` : `Detected: ${r.detectionReason}`}
                         className={cx('h-8 w-40! py-0 text-xs', writer === 'UNKNOWN' && 'border-amber-500/60')}
                         value={writer}
                         onChange={(e) => setWriters((w) => ({ ...w, [r.line]: e.target.value }))}
@@ -780,7 +798,7 @@ export function WorkflowPage({ sites, initialSiteId, description }: { sites: Sit
                         {writerChoices().map((w) => (
                           <option key={w.key} value={w.type}>
                             {w.short}
-                            {r.detected === 'CELEBRITY' && w.person ? ' (person)' : r.writerType === w.type && r.detectionSource !== 'OVERRIDE' ? ' (detected)' : ''}
+                            {byWorkflow(r) && w.key === workflowWriter ? ' (workflow)' : r.detected === 'CELEBRITY' && w.person ? ' (person)' : r.writerType === w.type && r.detectionSource !== 'OVERRIDE' ? ' (detected)' : ''}
                           </option>
                         ))}
                         <option value="UNKNOWN">{r.detected === 'CELEBRITY' ? `Choose: ${personWriterChoices().map((w) => w.short).join(' or ')}` : 'Choose later'}</option>

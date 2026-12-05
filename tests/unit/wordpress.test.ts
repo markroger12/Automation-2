@@ -108,8 +108,9 @@ describe('only the WordPress client sends requests to WordPress', () => {
     walk(root);
     const offenders = files.filter((f) => !f.endsWith(path.join('wordpress', 'client.ts')) && /\.request\.(fetch|post|put|patch|delete|get)\(|context\.request\b/.test(fs.readFileSync(f, 'utf8')));
     expect(offenders).toEqual([]);
-    // publish-guard.ts names the statuses it blocks; link-index.ts only READS already-published posts (GET filter).
-    const readers = [path.join('wordpress', 'publish-guard.ts'), path.join('wordpress', 'link-index.ts')];
+    // publish-guard.ts names the statuses it blocks; link-index.ts only READS already-published posts (GET filter);
+    // post-links.ts only READS the app's own list of the website's published posts (a database filter, for links).
+    const readers = [path.join('wordpress', 'publish-guard.ts'), path.join('wordpress', 'link-index.ts'), path.join('wordpress', 'post-links.ts')];
     // The only status changes are WpClient.scheduleFuture (“future”) and WpClient.publishMissedSchedule (“publish”, for a
     // scheduled post whose time has passed and that WordPress did not publish: owner report, morgan carey)…
     const clientFile = path.join('wordpress', 'client.ts');

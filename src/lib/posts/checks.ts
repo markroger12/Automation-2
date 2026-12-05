@@ -28,6 +28,8 @@ export interface CheckInput {
   metaDescription: string | null;
   changes: string[];
   sources: { url: string; note: string }[];
+  /** Addresses the link update changed or removed on purpose (posts/links.ts): not lost. */
+  changedLinks?: string[];
   now?: Date;
 }
 
@@ -74,8 +76,10 @@ export function checkUpdate(i: CheckInput): UpdateCheck[] {
   const chatbot = CHATBOT.exec(a.text);
   add('chatbot', 'No chatbot remarks in the article', !chatbot, true, chatbot ? `Found “${chatbot[0]}”.` : 'None.');
 
-  const lostLinks = b.links.filter((l) => !a.links.includes(l));
-  add('links', 'Links kept', lostLinks.length === 0, false, lostLinks.length ? `${lostLinks.length} link(s) removed: ${lostLinks.slice(0, 3).join(' · ')}` : `${b.links.length} kept.`);
+  const changed = new Set(i.changedLinks ?? []);
+  const lostLinks = b.links.filter((l) => !a.links.includes(l) && !changed.has(l));
+  const fixed = b.links.filter((l) => changed.has(l)).length;
+  add('links', 'Links kept', lostLinks.length === 0, false, lostLinks.length ? `${lostLinks.length} link(s) left out by ChatGPT: ${lostLinks.slice(0, 3).join(' · ')}` : `${b.links.length - fixed} kept${fixed ? `, ${fixed} brought up to date (see Links)` : ''}.`);
 
   const factual = i.changes.length > 0;
   add('sources', 'Sources for the new facts', !factual || i.sources.length > 0, false, i.sources.length ? `${i.sources.length} source(s) listed.` : factual ? 'ChatGPT listed no sources: check the new facts before approving.' : 'No changes.');

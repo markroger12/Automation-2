@@ -29,6 +29,14 @@ export interface Kept {
 
 export interface EditablePost {
   editor: PostEditor;
+  /**
+   * The internal-link lines at the very end of the post (“Also read: <the previous article>”) and whatever kept part
+   * follows them, exactly as in WordPress. ChatGPT never sees them; they are put back after its text, so they stay
+   * the post's last lines even when ChatGPT adds a section at the end.
+   */
+  tail: string[];
+  /** The internal-link lines of the post (kept as they are: in `tail`, or as {K} marks in the middle), for the report. */
+  lineLinks: { anchor: string; url: string }[];
   /** For each table in order: whether it has a header row. */
   tableHeaders: boolean[];
   /** The article for ChatGPT: Markdown with the marks. */
@@ -135,18 +143,74 @@ const BLOCK_START = /^<(p|h[1-6]|ul|ol|li|table|thead|tbody|tr|blockquote|div|fi
  * WordPress's own paragraphs for classic content (wpautop, simplified): a blank line between paragraphs. A part that
  * is only shortcodes (a gallery, an ad) or only an address (an embed) is kept as it is.
  */
-function classicParts(raw: string): { html: string; keep: string | null }[] {
+function classicParts(raw: string): { html: string; raw: string; keep: string | null }[] {
   return raw
     .replace(/\r\n/g, '\n')
     .split(/\n\s*\n/)
     .map((chunk) => chunk.trim())
     .filter(Boolean)
     .map((chunk) => {
-      if (!chunk.replace(SHORTCODE_RE, '').trim()) return { html: chunk, keep: 'shortcode' };
-      if (/^https?:\/\/\S+$/.test(chunk)) return { html: chunk, keep: 'embed' };
-      if (BLOCK_START.test(chunk)) return { html: chunk, keep: null };
-      return { html: `<p>${chunk.replace(/\n/g, '<br>')}</p>`, keep: null };
+      if (!chunk.replace(SHORTCODE_RE, '').trim()) return { html: chunk, raw: chunk, keep: 'shortcode' };
+      if (/^https?:\/\/\S+$/.test(chunk)) return { html: chunk, raw: chunk, keep: 'embed' };
+      if (BLOCK_START.test(chunk)) return { html: chunk, raw: chunk, keep: null };
+      return { html: `<p>${chunk.replace(/\n/g, '<br>')}</p>`, raw: chunk, keep: null };
     });
+}
+
+// ---------------------------------------------------------------- internal-link lines
+
+/** Labels of “Also read” lines (the app's defaults, the owner's earlier tool, common theme wording). */
+const LINE_LABELS = ['also read', 'read also', 'read more', 'see also', 'related', 'related post', 'related article', 'previous article', 'next article', 'you may also like', 'das könnte ihnen gefallen', 'das könnte dich auch interessieren', 'lesen sie auch', 'lies auch', 'auch interessant', 'siehe auch', 'mehr dazu', 'weiterlesen', 'vorheriger artikel', 'passend dazu'];
+const labelKey = (s: string) => s.toLowerCase().replace(/[\s:：»>→–—-]+$/u, '').replace(/\s+/g, ' ').trim();
+
+/** The link points to a page of this website (relative addresses included). */
+export function sameSite(href: string, siteUrl: string): boolean {
+  const h = href.trim();
+  if (/^\/(?!\/)/.test(h)) return true;
+  try {
+    const a = new URL(h, siteUrl);
+    if (!/^https?:$/.test(a.protocol)) return false;
+    return a.hostname.toLowerCase().replace(/^www\./, '') === new URL(siteUrl).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * An internal-link line: the app's “Also read: …” lines (the previous article at the end, a related article in the
+ * middle) and the same lines of the owner's earlier tool or theme. A paragraph with one link, to a page of the same
+ * website, and at most a short label before it (“Also read:”, “Das könnte Ihnen gefallen:”). Owner request
+ * 2026-12-05 (“previous article ki jo han vo hi rahne da”): an update keeps these lines exactly as they are.
+ */
+export function isLinkLine(paragraphHtml: string, siteUrl: string, extraLabels: string[] = []): boolean {
+  const $ = load(`<body>${paragraphHtml}</body>`);
+  const p = $('body').children().first();
+  if ($('body').children().length !== 1 || !p.is('p')) return false;
+  if (p.attr('data-bas-internal-link') !== undefined) return true;
+  const links = p.find('a[href]');
+  if (links.length !== 1 || p.find('img, iframe, video, picture, svg').length) return false;
+  if (!sameSite(links.attr('href') ?? '', siteUrl)) return false;
+  const text = p.text().replace(/\s+/g, ' ').trim();
+  const linkText = links.text().replace(/\s+/g, ' ').trim();
+  const at = text.indexOf(linkText);
+  if (!linkText || at < 0 || text.length > 300) return false;
+  const label = text.slice(0, at).trim();
+  const after = text.slice(at + linkText.length).trim();
+  if (after && !/^[.!…»→)\]]*$/u.test(after)) return false;
+  if (!label) return true;
+  const known = new Set([...LINE_LABELS, ...extraLabels.map(labelKey)]);
+  if (known.has(labelKey(label))) return true;
+  return /[:：]$/.test(label) && label.length <= 60 && label.split(/\s+/).length <= 8;
+}
+
+export interface EditableOptions {
+  /**
+   * The website's address: internal-link lines (isLinkLine) are kept as they are. Updates started before 2026-12-05
+   * were read without it and are rebuilt the same way.
+   */
+  siteUrl?: string | null;
+  /** The website's own line label (Website → Internal-link line). */
+  lineLabel?: string | null;
 }
 
 // ---------------------------------------------------------------- the article for ChatGPT
@@ -184,10 +248,18 @@ function markInline($: CheerioAPI, root: Element, keeps: Kept[]) {
 }
 
 /** The post's content as the article for ChatGPT (Markdown with marks), and what is kept aside. */
-export function editablePost(raw: string): EditablePost {
+export function editablePost(raw: string, options: EditableOptions = {}): EditablePost {
   const editor: PostEditor = /<!--\s+wp:/.test(raw) ? 'GUTENBERG' : 'CLASSIC';
   const keeps: Kept[] = [];
   const pieces: string[] = [];
+  const LINE = 'internal-link line';
+  const lineLinks: EditablePost['lineLinks'] = [];
+  const linkLine = (html: string) => {
+    if (!options.siteUrl || !isLinkLine(html, options.siteUrl, options.lineLabel ? [options.lineLabel] : [])) return false;
+    const a = load(`<body>${html}</body>`)('a[href]').first();
+    lineLinks.push({ anchor: a.text().replace(/\s+/g, ' ').trim(), url: (a.attr('href') ?? '').trim() });
+    return true;
+  };
   /** For each table in order: whether it has a header row (Markdown tables always have one). */
   const tables: boolean[] = [];
   const keepBlock = (rawPart: string, what: string) => {
@@ -251,15 +323,37 @@ export function editablePost(raw: string): EditablePost {
   };
 
   const classic = (content: string) => {
-    for (const part of classicParts(content)) part.keep ? keepBlock(part.html, part.keep) : addHtml(part.html, 'html', null);
+    for (const part of classicParts(content)) {
+      if (part.keep) keepBlock(part.html, part.keep);
+      else if (linkLine(part.html)) keepBlock(part.raw, LINE);
+      else addHtml(part.html, 'html', null);
+    }
   };
   if (editor === 'GUTENBERG') {
     for (const b of topLevelBlocks(raw)) {
       if (b.name === 'core/freeform' || (b.name === null && !/<!--/.test(b.raw))) classic(b.inner);
+      else if (b.name === 'core/paragraph' && linkLine(b.inner)) keepBlock(b.raw, LINE);
       else if (textBlock(b)) addHtml(b.inner, b.name!, b.raw);
       else keepBlock(b.raw, b.name ?? 'html');
     }
   } else classic(raw);
+
+  // The last internal-link line and the kept parts after it stay the post's end (never given to ChatGPT). Kept parts
+  // are numbered in the order of the post, so these are the last numbers: the others keep theirs.
+  const tail: string[] = [];
+  const standalone = (piece: string) => new RegExp(`^<p>${OPEN}K(\\d+)${CLOSE}</p>$`).exec(piece);
+  let cut = pieces.length;
+  for (let i = pieces.length - 1; i >= 0; i--) {
+    const m = standalone(pieces[i]);
+    if (!m || !keeps[Number(m[1]) - 1]?.block) break;
+    if (keeps[Number(m[1]) - 1].what === LINE) cut = i;
+  }
+  if (cut < pieces.length) {
+    const first = Number(standalone(pieces[cut])![1]);
+    tail.push(...keeps.slice(first - 1).map((k) => k.raw));
+    keeps.splice(first - 1);
+    pieces.splice(cut);
+  }
 
   const html = pieces.join('\n');
   const marked = markRichText(html);
@@ -267,6 +361,8 @@ export function editablePost(raw: string): EditablePost {
   const editableHtml = html.replace(new RegExp(`<p>${OPEN}K\\d+${CLOSE}</p>\\n?`, 'g'), '').replace(new RegExp(`${OPEN}K\\d+${CLOSE}`, 'g'), '');
   return {
     editor,
+    tail,
+    lineLinks,
     tableHeaders: tables,
     markdown: markdown.trim(),
     html: editableHtml,
@@ -308,9 +404,18 @@ export interface RebuiltPost {
  * ChatGPT's article (Markdown with the marks) as post content for the same editor: its text as new blocks (or classic
  * HTML), each kept part back in its place exactly as it was.
  */
-export function rebuildPost(answerMarkdown: string, post: Pick<EditablePost, 'editor' | 'keeps' | 'links' | 'tableHeaders'>): RebuiltPost {
+export function rebuildPost(answerMarkdown: string, post: Pick<EditablePost, 'editor' | 'keeps' | 'links' | 'tableHeaders'> & Partial<Pick<EditablePost, 'tail'>>): RebuiltPost {
+  return rebuildFromHtml(answerHtml(answerMarkdown, post), post);
+}
+
+/** ChatGPT's article as HTML, with the post's own links, bold and italic back in place (the {K} marks still in it). */
+export function answerHtml(answerMarkdown: string, post: Pick<EditablePost, 'links'>): string {
+  return restoreRichText(markdownToHtml(answerMarkdown), post.links);
+}
+
+/** The answer's HTML (answerHtml, its links possibly brought up to date: posts/links.ts) as post content. */
+export function rebuildFromHtml(html: string, post: Pick<EditablePost, 'editor' | 'keeps' | 'tableHeaders'> & Partial<Pick<EditablePost, 'tail'>>): RebuiltPost {
   const byN = new Map(post.keeps.map((k) => [k.n, k]));
-  const html = restoreRichText(markdownToHtml(answerMarkdown), post.links);
   const $ = load(`<body>${html}</body>`);
   // A Markdown table always has a header row: a table that had none gets its first row back as an ordinary row.
   $('table').each((i, table) => {
@@ -360,6 +465,7 @@ export function rebuildPost(answerMarkdown: string, post: Pick<EditablePost, 'ed
     if (outer) pushHtml(outer);
     for (const raw of after) segments.push({ kind: 'keep', text: raw });
   }
+  for (const raw of post.tail ?? []) segments.push({ kind: 'keep', text: raw });
   const raw = segments
     .map((s) => (s.kind === 'keep' ? s.text : post.editor === 'GUTENBERG' ? htmlToBlocks(s.text) : s.text))
     .filter((s) => s.trim())

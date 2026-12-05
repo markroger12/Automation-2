@@ -1,3 +1,5 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PrismaClient, Website } from '@prisma/client';
 import type { BrowserContext } from 'playwright';
@@ -18,6 +20,8 @@ let browser: typeof import('@/wordpress/browser');
 let posts: typeof import('@/wordpress/post-updates');
 let service: typeof import('@/lib/posts/service');
 let jobs: typeof import('@/lib/chatgpt/jobs');
+let settings: typeof import('@/lib/settings');
+let net: typeof import('@/lib/links/net');
 
 const IMAGE = `<!-- wp:image {"id":12,"sizeSlug":"full"} -->
 <figure class="wp-block-image size-full"><img src="https://img.example/sarah.jpg" alt="Sarah Jones" class="wp-image-12"/></figure>
@@ -97,6 +101,8 @@ beforeAll(async () => {
   posts = await import('@/wordpress/post-updates');
   service = await import('@/lib/posts/service');
   jobs = await import('@/lib/chatgpt/jobs');
+  settings = await import('@/lib/settings');
+  net = await import('@/lib/links/net');
   browser.onWordPressContext(async (context: BrowserContext) => {
     setTimeout(async () => {
       const page = context.pages()[0];
@@ -180,6 +186,13 @@ describe('Update to latest', () => {
     expect(u.comparison!.onlyInWordPress.join(' ')).toContain('34 years old');
     expect(u.sources).toEqual([{ url: 'https://news.example/sarah', note: 'net worth 2026' }]);
     expect(u.post.live).toBe(true);
+    // The links (owner request 2026-12-05): the published post the article mentions is linked on its name; the IMDb
+    // link cannot be opened here (tests have no internet) and stays exactly as it is.
+    const links = u.result.links as { changes: { action: string; anchor: string; url: string; newUrl?: string }[] };
+    expect(links.changes.map((c) => [c.action, c.anchor])).toEqual([
+      ['unchecked', 'Los Angeles'],
+      ['added', 'Mike Ross'],
+    ]);
 
     // A live post: the website's switch and the typed words first.
     await expect(service.approvePostUpdate(id, 'UPDATE LIVE POST')).rejects.toMatchObject({ code: 'LIVE_UPDATES_OFF' });
@@ -196,6 +209,7 @@ describe('Update to latest', () => {
     expect(post.content).toContain('<a href="https://www.imdb.com/name/nm1/">Los Angeles</a>');
     expect(post.content).toContain('36 years old');
     expect(post.content).toContain('second child in 2025');
+    expect(post.content).toMatch(/director <a href="[^"]+\/\?p=\d+" data-bas-link="int">Mike Ross<\/a> in 2019/);
     // The table had no header row and still has none.
     expect(post.content).toContain('<tbody><tr><td>Age</td><td>36</td></tr><tr><td>Born</td><td>1990</td></tr></tbody>');
     expect(post.content).not.toContain('<thead>');
@@ -234,10 +248,21 @@ describe('Update to latest', () => {
     expect(u2.checks.filter((c) => !c.passed).map((c) => c.id)).toEqual(expect.arrayContaining(['length', 'headings']));
   });
 
-  it('nothing outdated: the post stays as it is; an answer in another format is reported', async () => {
+  it('nothing outdated: only the new internal link is proposed; with none to add, the post stays as it is; an answer in another format is reported', async () => {
+    const id0 = await begin(sarahId);
+    await answer((article) => format({ title: 'Sarah Jones Net Worth 2024', changes: ['No changes needed'], article }));
+    await service.processPostUpdate(id0);
+    const u0 = await service.getPostUpdate(id0);
+    expect(u0.status).toBe('READY');
+    expect(u0.message).toMatch(/only links change/);
+    await service.rejectPostUpdate(id0);
+
+    // Settings → SEO → “Update to Latest: new internal links per post” 0: nothing to change.
+    await settings.updateSettings({ seo: { updateInternalLinks: 0 } });
     const id = await begin(sarahId);
     await answer((article) => format({ title: 'Sarah Jones Net Worth 2024', changes: ['No changes needed'], article }));
     await service.processPostUpdate(id);
+    await settings.updateSettings({ seo: { updateInternalLinks: 2 } });
     expect((await service.getPostUpdate(id)).status).toBe('NO_CHANGE');
 
     const id2 = await begin(sarahId);
@@ -280,5 +305,95 @@ describe('Update to latest', () => {
     expect(content).toContain('Northbound');
     expect(content).not.toContain('<!-- wp:');
     expect(raw).not.toContain('Northbound');
+  });
+  it('the links are brought up to date: dead, moved and outdated links fixed, the “Also read” line kept exactly, new links checked', async () => {
+    // A local “web” (TEST-ONLY names resolved to 127.0.0.1; fixtures, not real sites).
+    const page = (title: string, body: string) => `<!doctype html><html lang="en"><head><title>${title}</title></head><body><h1>${title.split(' – ')[0]}</h1>${body}</body></html>`;
+    let web = 0;
+    const server = http.createServer((req, res) => {
+      const key = `${(req.headers.host ?? '').split(':')[0]}${req.url ?? '/'}`;
+      const send = (status: number, body: string, headers: Record<string, string> = {}) => {
+        res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', ...headers });
+        res.end(body);
+      };
+      if (key === 'school.example/old') return send(301, '', { Location: `http://school.example:${web}/drama` });
+      if (key === 'school.example/drama') return send(200, page('Drama School – School', '<p>The drama school in New York.</p>'));
+      if (key === 'fine.example/stage') return send(200, page('Stage Awards – Fine', '<p>The stage awards.</p>'));
+      if (key === 'press.example/tom-hale-2026') return send(200, page('Tom Hale Interview 2026 – Press', '<p>Tom Hale on his new play.</p>'));
+      if (key === 'press.example/broadway-season') return send(200, page('The Broadway Season – Press', '<p>The Broadway season this year.</p>'));
+      return send(404, page('Page not found – Gone', '<p>Not found.</p>'));
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    web = (server.address() as AddressInfo).port;
+    const names = ['school.example', 'fine.example', 'press.example', 'gone.example'];
+    net.setLinkNetworkForTests(async (host) => {
+      if (names.includes(host)) return [{ address: '127.0.0.1', family: 4 }];
+      throw new Error('ENOTFOUND');
+    }, names);
+    try {
+      const lena = wp.addPost({ title: 'Lena Fox Net Worth 2025', status: 'publish', slug: 'lena-fox', content: '<p>Lena Fox is an actress.</p>', categories: [3] });
+      const line = `<!-- wp:paragraph -->\n<p><strong>Also read:</strong> <a href="${wp.url}/?p=${sarahPostId}">Sarah Jones Net Worth 2024</a></p>\n<!-- /wp:paragraph -->`;
+      const p = (html: string) => `<!-- wp:paragraph -->\n<p>${html}</p>\n<!-- /wp:paragraph -->`;
+      const content = [
+        p(`Tom Hale is an American stage actor. He trained at a <a href="http://school.example:${web}/old">drama school in New York</a> and has played in more than twenty productions, from small theatres to large touring shows across the country.`),
+        p(`He gave <a href="http://gone.example:${web}/interview">an interview</a> about his early years, and our <a href="${wp.url}/?p=99999">old guide to his plays</a> lists his roles. He first worked with Lena Fox in a summer festival production.`),
+        p(`In 2019 he won a <a href="http://fine.example:${web}/stage">stage award</a> for his role in a family drama. Critics praised his calm voice and his careful work with younger actors in the company.`),
+        p('Today he lives in Chicago with his wife and teaches acting classes in the evenings. He reads every script several times before he agrees to a role.'),
+        line,
+      ].join('\n\n');
+      const tom = wp.addPost({ title: 'Tom Hale Biography', status: 'publish', slug: 'tom-hale', content, categories: [3] });
+      await posts.importSitePosts(site.id, { olderThanMonths: null, categoryIds: [] });
+      const tomRow = await client.sitePost.findFirstOrThrow({ where: { websiteId: site.id, wpPostId: tom.id } });
+      const id = await begin(tomRow.id);
+      const prompt = await answer((article) =>
+        format({
+          title: 'Tom Hale Biography',
+          changes: ['Added his 2026 Broadway debut'],
+          sources: [`http://press.example:${web}/tom-hale-2026 — Broadway debut`],
+          article: `${article}\n\nIn 2026 he made his debut in the Broadway season with a new play.`,
+        }).replace(
+          '===ARTICLE===',
+          ['===LINKS===', `- L2 | http://press.example:${web}/tom-hale-2026`, `- the Broadway season | http://press.example:${web}/broadway-season`, `- Tom Hale | http://press.example:${web}/tom-hale-2026`, '===ARTICLE==='].join('\n'),
+        ),
+      );
+      // ChatGPT gets the external links with their numbers; the “Also read” line is not in its article at all.
+      expect(prompt).toContain(`L1: http://school.example:${web}/old (“drama school in New York”)`);
+      expect(prompt).toContain(`L2: http://gone.example:${web}/interview (“an interview”)`);
+      expect(prompt).not.toContain('?p=99999 (');
+      expect(prompt.split('The article:\n\n')[1]).not.toContain('Also read');
+      expect(prompt).toContain('===LINKS===');
+
+      expect((await service.processPostUpdate(id)).state).toBe('done');
+      const u = await service.getPostUpdate(id);
+      expect(u.status, u.message ?? '').toBe('READY');
+      const links = u.result.links as { changes: { action: string; anchor: string; url: string; newUrl?: string; reason: string }[]; summary: Record<string, number> };
+      const by = (action: string) => links.changes.filter((c) => c.action === action).map((c) => [c.anchor, c.newUrl ?? c.url]);
+      expect(by('kept-line')).toEqual([['Sarah Jones Net Worth 2024', `${wp.url}/?p=${sarahPostId}`]]);
+      expect(by('moved')).toEqual([['drama school in New York', `http://school.example:${web}/drama`]]);
+      expect(by('replaced')).toEqual([['an interview', `http://press.example:${web}/tom-hale-2026`]]);
+      expect(by('removed')).toEqual([['old guide to his plays', `${wp.url}/?p=99999`]]);
+      expect(by('ok')).toEqual([['stage award', `http://fine.example:${web}/stage`]]);
+      expect(by('added')).toEqual([
+        ['the Broadway season', `http://press.example:${web}/broadway-season`],
+        ['Lena Fox', `${wp.url}/?p=${lena.id}`],
+      ]);
+      expect(by('rejected')).toEqual([['Tom Hale', `http://press.example:${web}/tom-hale-2026`]]);
+      expect(u.checks.find((c) => c.id === 'links')).toMatchObject({ passed: true });
+
+      await service.approvePostUpdate(id, 'UPDATE LIVE POST');
+      expect(await posts.applyPostUpdate(id)).toMatchObject({ status: 'APPLIED' });
+      const written = wp.posts.get(tom.id)!.content;
+      // The “Also read” line: exactly as it was, still the last line.
+      expect(written.endsWith(line)).toBe(true);
+      expect(written).toContain(`<a href="http://school.example:${web}/drama" rel="noopener">drama school in New York</a>`);
+      expect(written).toContain(`<a href="http://press.example:${web}/tom-hale-2026" rel="noopener">an interview</a>`);
+      expect(written).toContain('and our old guide to his plays lists');
+      expect(written).toContain(`<a href="${wp.url}/?p=${lena.id}" data-bas-link="int">Lena Fox</a>`);
+      expect(written).toContain(`<a href="http://press.example:${web}/broadway-season" data-bas-link="ext" rel="noopener">the Broadway season</a>`);
+      expect(written).toContain(`<a href="http://fine.example:${web}/stage">stage award</a>`);
+    } finally {
+      net.setLinkNetworkForTests(null);
+      await new Promise((r) => server.close(r));
+    }
   });
 });

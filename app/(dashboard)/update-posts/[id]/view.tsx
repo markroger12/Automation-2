@@ -9,6 +9,7 @@ import { Button, ConfirmDialog, RelativeTime, useToast } from '@/components/clie
 import { BackLink } from '@/components/nav-trail';
 import { Alert, Card, Chip, EmptyState, KeyValue, PageHeader, formatDateTime } from '@/components/ui';
 import { UPDATE_STATUS } from '../posts';
+import { LinksCard, type LinkReport } from './links-card';
 
 interface Check {
   id: string;
@@ -34,7 +35,7 @@ interface Detail {
   changes: { text: string }[];
   sources: { url: string; note: string }[];
   checks: Check[];
-  result: { indexing?: string; verified?: boolean; keptParts?: number; editableWords?: number; totalWords?: number };
+  result: { indexing?: string; verified?: boolean; keptParts?: number; editableWords?: number; totalWords?: number; links?: LinkReport };
   createdAt: string;
   approvedAt: string | null;
   appliedAt: string | null;
@@ -241,6 +242,8 @@ export function PostUpdateView({ id }: { id: string }) {
               )}
               {d.comparison ? <p className="text-muted mt-3 text-xs">{d.comparison.unchanged} paragraph(s) and rows stay as they are. Images, embeds and other parts of the page are not shown here and stay exactly as they are.</p> : null}
             </Card>
+
+            {d.result.links ? <LinksCard report={d.result.links} /> : null}
 
             <Card title="Title and meta description">
               <KeyValue

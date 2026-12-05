@@ -1,4 +1,4 @@
-import { claimNext, completeJob, failJob, parsePayload, releaseJob } from '@/lib/queue';
+import { claimNext, completeJob, failJob, heartbeatJob, parsePayload, releaseJob } from '@/lib/queue';
 import { getSettings } from '@/lib/settings';
 import { errorMessage, log } from '@/lib/log';
 import { processPostUpdate } from '@/lib/posts/service';
@@ -16,7 +16,7 @@ export async function postUpdateTick(workerId: string, stopping: () => boolean):
     if (!job) return;
     const updateId = parsePayload<{ updateId?: string }>(job).updateId ?? job.relatedId ?? '';
     try {
-      const result = await processPostUpdate(updateId);
+      const result = await processPostUpdate(updateId, { heartbeat: () => heartbeatJob(job.id, workerId, leaseMs) });
       if (result.state === 'waiting') await releaseJob(job.id, workerId, { runAt: new Date(Date.now() + 60_000), countAttempt: false, progress: result.message });
       else await completeJob(job.id, workerId, { message: result.message });
     } catch (error) {

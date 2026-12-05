@@ -7,10 +7,12 @@ import { getSettings } from '@/lib/settings';
 import { LIVE_ACK_PHRASE } from '@/lib/refresh/service';
 import { compareVersions } from '@/wordpress/compare';
 import { sameArticle } from '@/wordpress/drafts';
-import { failUpdate, LIVE_STATUSES, type ImportFilter } from '@/wordpress/post-updates';
+import { editableOptions, failUpdate, LIVE_STATUSES, type ImportFilter } from '@/wordpress/post-updates';
+import { linksForUpdate } from '@/wordpress/post-links';
 import { parseUpdateAnswer } from './answer';
 import { blockingFailures, checkUpdate, type UpdateCheck } from './checks';
-import { editablePost, markUse, rebuildPost } from './editable';
+import { answerHtml, editablePost, markUse, rebuildFromHtml } from './editable';
+import { linksChanged, type LinkUpdateResult } from './links';
 import { viewPosts, type PostView } from './list-view';
 
 /**
@@ -101,8 +103,8 @@ export async function startUpdates(sitePostIds: string[]) {
  * ChatGPT's answer (post-update queue): parsed, rebuilt as post content with every kept part back, checked. Ready
  * for the owner, nothing to change, or stopped by a check (shown with the reason).
  */
-export async function processPostUpdate(id: string): Promise<{ state: 'waiting' | 'done'; message: string }> {
-  const u = await db.postUpdate.findUnique({ where: { id } });
+export async function processPostUpdate(id: string, opts: { heartbeat?: () => Promise<unknown> } = {}): Promise<{ state: 'waiting' | 'done'; message: string }> {
+  const u = await db.postUpdate.findUnique({ where: { id }, include: { sitePost: { select: { wpPostId: true, url: true, title: true, categoryIds: true } } } });
   if (!u || u.status !== 'WRITING' || !u.baseRaw) return { state: 'done', message: `update is ${u?.status ?? 'gone'}` };
   const res = await db.chatGPTResponse.findFirst({ where: { postUpdateId: id }, orderBy: { createdAt: 'desc' } });
   if (!res) {
@@ -121,17 +123,22 @@ export async function processPostUpdate(id: string): Promise<{ state: 'waiting' 
     return { state: 'done', message: answer.error };
   }
   const settings = await getSettings();
-  const site = await db.website.findUniqueOrThrow({ where: { id: u.websiteId }, select: { language: true } });
-  const base = editablePost(u.baseRaw);
+  const site = await db.website.findUniqueOrThrow({ where: { id: u.websiteId } });
+  const result = parseJson<{ keyword?: string; format?: number; siteUrl?: string; lineLabel?: string | null } & Record<string, unknown>>(u.result, {});
+  // Read the same way as when the update started (editable.ts): the answer's {K} marks then mean the same parts.
+  const base = editablePost(u.baseRaw, editableOptions(site, result));
   const marks = markUse(answer.article, base.keeps);
-  const rebuilt = rebuildPost(answer.article, base);
+  const keyword = result.keyword ?? u.baseTitle ?? '';
+  const html = answerHtml(answer.article, base);
+  // The links (owner request 2026-12-05): checked and brought up to date; updates started before keep theirs as written.
+  const links: LinkUpdateResult | null = result.format === 2 ? await linksForUpdate({ site, post: u.sitePost, base, html, proposals: answer.links, keyword, heartbeat: opts.heartbeat }) : null;
+  const rebuilt = rebuildFromHtml(links?.html ?? html, base);
   const title = answer.title?.trim() || u.baseTitle || '';
-  const result = parseJson<{ keyword?: string }>(u.result, {});
   const checks: UpdateCheck[] = checkUpdate({
     beforeHtml: u.baseHtml ?? base.html,
     afterHtml: rebuilt.html,
     marks,
-    keyword: result.keyword ?? u.baseTitle ?? '',
+    keyword,
     language: site.language,
     densityCeilingPct: settings.content.keywordDensityCeilingPct,
     titleBefore: u.baseTitle ?? '',
@@ -139,17 +146,22 @@ export async function processPostUpdate(id: string): Promise<{ state: 'waiting' 
     metaDescription: answer.metaDescription,
     changes: answer.noChanges ? [] : answer.changes,
     sources: answer.sources,
+    changedLinks: links?.changedHrefs ?? [],
   });
   const comparison = compareVersions(rebuilt.html, u.baseHtml ?? base.html);
-  const unchanged = (sameArticle(rebuilt.raw, u.baseRaw) || (!comparison.onlyInApp.length && !comparison.onlyInWordPress.length)) && title === (u.baseTitle ?? '');
+  const sameText = sameArticle(rebuilt.raw, u.baseRaw) || (!comparison.onlyInApp.length && !comparison.onlyInWordPress.length);
+  const linksOnly = sameText && title === (u.baseTitle ?? '') && Boolean(links && linksChanged(links));
+  const unchanged = sameText && title === (u.baseTitle ?? '') && !linksOnly;
   const blocking = blockingFailures(checks);
   const status = unchanged ? 'NO_CHANGE' : blocking.length ? 'FAILED' : 'READY';
   const message =
     status === 'NO_CHANGE'
-      ? 'ChatGPT found nothing outdated: the post stays as it is.'
+      ? `ChatGPT found nothing outdated${links ? ' and no link needs a change' : ''}: the post stays as it is.`
       : status === 'FAILED'
         ? `Stopped by the app's checks: ${blocking.map((c) => `${c.label} (${c.detail})`).join(' · ')}. Nothing was changed; try again.`
-        : 'Ready: compare the versions and approve, or reject.';
+        : linksOnly
+          ? 'Ready: the text is still up to date; only links change (see Links). Approve, or reject.'
+          : 'Ready: compare the versions and approve, or reject.';
   await db.postUpdate.update({
     where: { id },
     data: {
@@ -163,6 +175,7 @@ export async function processPostUpdate(id: string): Promise<{ state: 'waiting' 
       sources: JSON.stringify(answer.sources),
       checks: JSON.stringify(checks),
       conversationUrl: res.conversationUrl,
+      ...(links ? { result: JSON.stringify({ ...result, links: { changes: links.changes, notes: links.notes, summary: links.summary } }) } : {}),
     },
   });
   return { state: 'done', message };

@@ -359,13 +359,22 @@ The editorial humanizer is **off by default**. To turn it on for a website, go t
 3. **Update to latest.** Tick posts (up to 50 at a time) and press **Update selected**, or **Update to latest** on one post.
    - ChatGPT gets the whole article in a new chat, with the prompt **Shared — Update a post to the latest information** (Prompt Manager; you can change it). It checks the facts on the web, updates what has changed (ages, numbers, dates, FAQ answers, tables) and lists its changes and sources.
    - Only the text goes to ChatGPT. Images, embeds, shortcodes, styled and nested blocks stay exactly as they are; links and bold or italic text keep their place.
-4. **The app checks the answer.** An update is stopped when it drops a kept part (image, embed, shortcode), is much shorter or longer, loses headings, is in another language, stuffs the keyword, has chatbot remarks, or puts a future year in the title or meta description. Removed links, missing sources and a new year in the title with almost no changed text are shown as warnings.
-5. **Compare and approve.** The update page shows what changed (replaced or removed, new or changed, or the whole text side by side), the title and meta description, ChatGPT's changes and sources, and the checks. **Approve and update**, or **Reject**.
+   - The **“Also read” lines** (the link to the previous article at the end, and a related article in the middle) are never given to ChatGPT. They come back exactly as they were, and the one at the end stays the post's last line, also when ChatGPT adds a section.
+4. **The links are brought up to date.** Every link of the post is opened:
+   - a page that **moved** within its website gets its new address;
+   - a **dead** page (“not found”, removed, or a website that no longer exists) gets the newer page ChatGPT found for it, when that page passes the same check as new articles' links (allowed site, about the linked words); otherwise its words stay as plain text. A page of your own website that only changed its address keeps its link, with the new address;
+   - a link that **could not be checked** (blocked, too slow, no internet) stays exactly as it is: nothing is removed on a guess;
+   - ChatGPT may also give a newer page for an outdated source and **up to 2 new source links** on words of the updated article. Each one is opened and checked; only what passes is used. New source links follow **Settings → SEO → External links** and **Max external links**;
+   - **1 or 2 new internal links**: published posts of the same website that the article already mentions (for example by a person's name), on those words as the article writes them, each opened first. Never the post itself, a post it already links, or the post in its “Also read” line. Set the number (0, 1 or 2) in **Settings → SEO → Update to Latest: new internal links per post**; Internal links off means none.
+
+   The update page's **Links** card lists every link: new links, new addresses, removed dead links, the “Also read” lines kept, links that could not be checked, and ChatGPT's proposals that failed the check, each with the reason. When the text is still up to date but links change, the update is ready with only the link changes.
+5. **The app checks the answer.** An update is stopped when it drops a kept part (image, embed, shortcode), is much shorter or longer, loses headings, is in another language, stuffs the keyword, has chatbot remarks, or puts a future year in the title or meta description. Links ChatGPT left out (not the ones fixed on purpose), missing sources and a new year in the title with almost no changed text are shown as warnings.
+6. **Compare and approve.** The update page shows what changed (replaced or removed, new or changed, or the whole text side by side), the title and meta description, ChatGPT's changes and sources, and the checks. **Approve and update**, or **Reject**.
    - A live post needs **Allow approved updates to live posts** on the website's Publishing permission card, and you must type `UPDATE LIVE POST`.
    - The **same WordPress post** is updated: its content, and the title when it changed. Status, date, slug and URL stay. The meta description goes to Rank Math when Rank Math is active on the website.
    - If the post was edited in WordPress after it was read, nothing is changed (**conflict**): **Try again** reads it again.
    - When the website has a Search Console property, indexing of the updated page is requested.
-6. **Undo** puts back the text, title and meta description from before the update (only when the post was not edited since).
+7. **Undo** puts back the text, title and meta description from before the update (only when the post was not edited since).
 
 Nothing is updated without your approval, and nothing runs on a schedule.
 

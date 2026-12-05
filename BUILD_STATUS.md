@@ -5570,3 +5570,71 @@ npx tsc --noEmit                                   # 0 errors
 TMPDIR=/tmp/bq npx vitest run                      # 79 files, 555 tests passed
 TMPDIR=/tmp/bq xvfb-run -a npx vitest run --config vitest.integration.config.ts tests/integration/post-updates.test.ts   # 6 passed
 ```
+
+### Follow-up: links brought up to date by Update to Latest
+
+The owner's request: "yr update vala me asa kr ke. external links bhi update ho or internal links bhi. previous article ki jo han vo hi rahne da. 1 sa 2 or internal links ajae article me kisi bhi word per".
+
+- **The "Also read" lines stay exactly as they are** (`src/lib/posts/editable.ts`):
+  - A paragraph with one link to the same website and at most a short label before it is an internal-link line. Examples: "Also read:", "Das könnte Ihnen gefallen:", the website's own line label, or the app's `data-bas-internal-link`.
+  - The line at the end (the previous article), and any kept part after it, is never given to ChatGPT. It is put back after ChatGPT's text, byte for byte, so it stays the post's last line even when ChatGPT adds a section.
+  - A line in the middle (the related article) is a kept `{K}` part like an image.
+  - Its posts are never linked a second time.
+- **Every other link is opened** (`src/wordpress/post-links.ts`, own website through its trusted host, everything else through the guarded fetch: no private addresses, no redirects to another website):
+  - moved within its website: the new address is used;
+  - dead (HTTP 404/410, a "not found" page, a deep page that now opens the home page, or a website whose name no longer resolves while other websites answered): ChatGPT's newer page when it passes `verifyLink`, the same check as new articles' links. Otherwise the words stay as plain text;
+  - a page of the website that only changed its address (the same slug among its published posts) keeps its link with the new address;
+  - blocked, slow, or no connection: left exactly as it is. Nothing is removed on a guess.
+- **ChatGPT's link proposals** (prompt `Shared — Update a post to the latest information` v2, with a new optional `{{links}}` variable and a `===LINKS===` part):
+  - the prompt lists the article's external links with their numbers;
+  - ChatGPT may give a newer page for any of them (`L3 | https://…`) and up to 2 new source links on exact words of its updated article;
+  - every address is opened and checked; links ChatGPT writes into the text itself are checked the same way, and its internal links are left out;
+  - new source links follow Settings → SEO → External links and Max external links, never sit on the main keyword, and are at most 2 per update;
+  - the v1 default is upgraded automatically when the owner has not changed it. An owner-changed prompt is kept, and links are still checked.
+- **1 or 2 new internal links:**
+  - published posts of the same website (the internal-link index, refreshed when old, plus the posts read for Update to Latest) that the article already mentions (a person's name, a title);
+  - placed on those words as the article writes them, at most 2 links in a paragraph, each post opened first;
+  - never the post itself, a post it already links, or the "Also read" posts;
+  - new setting **Settings → SEO → Update to Latest: new internal links per post** (0, 1 or 2; default 2); Internal links off means none.
+- **The update page:** a new **Links** card lists:
+  - new links, new addresses, removed dead links, and the "Also read" lines kept;
+  - links that could not be checked, links checked and fine, and ChatGPT's proposals that failed the check;
+  - for each, the words, old → new address, and the reason.
+- **Link-only updates:** an update whose text is still current but whose links change is ready with only the link changes. "Links kept" no longer counts links fixed on purpose.
+- **Updates already in progress:**
+  - each update stores how its post was read (`format: 2`);
+  - updates started before this change are put back exactly as before, without the link step;
+  - a link check that fails as a whole leaves the links as they were.
+- **Lease:** the post-update worker keeps its job lease while many links are opened.
+- **Safety:**
+  - no new dependency and no database change;
+  - nothing is written to WordPress without the owner's approval;
+  - the publish-guard test lists `post-links.ts` as a reader, because its `status: 'publish'` is a database filter of the app's own post list.
+- **Tests:**
+  - **unit** (`tests/unit/post-update-links.test.ts`, 14):
+    - line detection (labels, other websites, sentences);
+    - the end line kept last when ChatGPT adds a section, and the classic-editor line kept as written;
+    - old updates read as before;
+    - `===LINKS===` parsing and the prompt's link list;
+    - moved, dead, relocated, unchecked and replaced links;
+    - DNS failure online vs. offline;
+    - new source links (words, keyword, limit, switched off);
+    - links ChatGPT wrote itself;
+    - new internal links (count, no mention, a dead related post);
+    - "Links kept" with fixed links;
+  - **integration** (`tests/integration/post-updates.test.ts`, 7, fake WordPress and a local fake web): the whole path for a post with a moved, a dead, a fine and a dead internal link plus an "Also read" line. The prompt lists the links; ChatGPT's newer page and new source are checked; one proposal is refused; Lena Fox's post is linked on her name; written to WordPress with the line still last and exact. The earlier tests now also cover the new internal link and the link-only update;
+  - updated: `wordpress` (the reader list).
+- **UI:** checked in Chromium on seeded data:
+  - the Links card with every group open, in light and dark, with no page errors;
+  - the new setting on Settings → SEO, links & images.
+
+  axe (WCAG 2.1 A/AA) on the update page and Settings, light and dark: 0 violations.
+- **Not verified here:** live ChatGPT answers to the v2 prompt, and the owner's real websites' links.
+
+**Commands run**
+```
+npx tsc --noEmit                                   # 0 errors
+TMPDIR=/tmp/bq npx vitest run                      # 80 files, 569 tests passed
+TMPDIR=/tmp/bq xvfb-run -a npx vitest run --config vitest.integration.config.ts tests/integration/post-updates.test.ts   # 7 passed
+TMPDIR=/tmp/bq xvfb-run -a npx vitest run --config vitest.integration.config.ts <links, content-refresh, migration-upgrade, workflow-publish, wordpress-drafts, images>   # 55 passed
+```

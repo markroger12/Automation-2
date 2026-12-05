@@ -14,7 +14,7 @@ import { languageInstruction, languageName } from '@/lib/chatgpt/language';
 import { createPostUpdateChatGPTRequest } from '@/lib/chatgpt/jobs';
 import { loadPromptTemplate } from '@/lib/prompts/load';
 import { renderTemplate } from '@/lib/prompts/template';
-import { editablePost } from '@/lib/posts/editable';
+import { editablePost, sameSite, type EditablePost } from '@/lib/posts/editable';
 import { siteRef, withWordPressSession } from './session';
 import { WpClient, type WpPost } from './client';
 import { contentHash, sameArticle } from './drafts';
@@ -139,6 +139,26 @@ export function keywordFromTitle(title: string): string {
   return topic || title;
 }
 
+/**
+ * How a post is read for ChatGPT (stored with each update, so its answer is put back the same way): 2 (2026-12-05)
+ * keeps the internal-link lines (“Also read: …”) as they are; updates started before were read without that.
+ */
+export const EDITABLE_FORMAT = 2;
+
+export function editableOptions(site: Pick<Website, 'publicUrl' | 'internalLinkLine'>, read: { format?: number; siteUrl?: string; lineLabel?: string | null }) {
+  // The address and line label the post was read with (the website's settings may change while ChatGPT works).
+  return read.format === 2 ? { siteUrl: read.siteUrl ?? site.publicUrl, lineLabel: read.lineLabel ?? site.internalLinkLine } : {};
+}
+
+/** The article's external links for the prompt (“L2: https://… (“words”)”), so ChatGPT can give newer pages. */
+export function externalLinkList(editable: Pick<EditablePost, 'links'>, siteUrl: string): string {
+  return editable.links
+    .map((l) => ({ n: l.n, href: (load(l.outer)('a').attr('href') ?? '').trim(), text: l.text.replace(/\s+/g, ' ').trim() }))
+    .filter((l) => /^https?:\/\//i.test(l.href) && !sameSite(l.href, siteUrl))
+    .map((l) => `L${l.n}: ${l.href} (“${l.text.slice(0, 80)}”)`)
+    .join('\n');
+}
+
 const longDate = (d: Date | null, language: string) => (d ? d.toLocaleDateString(language === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : 'unknown');
 
 export async function failUpdate(id: string, message: string) {
@@ -162,7 +182,8 @@ export async function startPostUpdate(updateId: string, now = new Date()): Promi
   const raw = post.content.raw ?? '';
   const sp = await db.sitePost.update({ where: { id: u.sitePostId }, data: sitePostData(site, post, u.sitePost.taskId, now) });
   const head = post.status === 'publish' ? await publicHead(site, post.link) : { metaDescription: null };
-  const editable = editablePost(raw);
+  const read = { format: EDITABLE_FORMAT, siteUrl: site.publicUrl, lineLabel: site.internalLinkLine };
+  const editable = editablePost(raw, editableOptions(site, read));
   if (editable.editableWords < 80) {
     await failUpdate(u.id, `Almost no text the app can update: ${editable.editableWords} of ${editable.totalWords} words are in paragraphs, headings, lists or tables; the rest is in parts it keeps as they are (${[...new Set(editable.keeps.map((k) => k.what))].slice(0, 5).join(', ')}).`);
     return { failed: 'no text' };
@@ -182,6 +203,7 @@ export async function startPostUpdate(updateId: string, now = new Date()): Promi
     published_date: longDate(sp.publishedAt, site.language),
     modified_date: longDate(sp.modifiedAt, site.language),
     meta_description: head.metaDescription,
+    links: externalLinkList(editable, site.publicUrl),
     article: editable.markdown,
   });
   const missing = rendered.missing.filter((name) => template.variables.find((v) => v.name === name)?.required !== false);
@@ -202,7 +224,7 @@ export async function startPostUpdate(updateId: string, now = new Date()): Promi
       baseTitle: sp.title,
       baseMeta: head.metaDescription,
       baseHtml: editable.html,
-      result: JSON.stringify({ keyword, editor: editable.editor, editableWords: editable.editableWords, totalWords: editable.totalWords, keptParts: editable.keeps.length, postStatus: post.status }),
+      result: JSON.stringify({ keyword, ...read, editor: editable.editor, editableWords: editable.editableWords, totalWords: editable.totalWords, keptParts: editable.keeps.length + editable.tail.length, linkLines: editable.lineLinks.length, postStatus: post.status }),
     },
   });
   await enqueue({ queue: 'post-update', kind: 'post-update.answer', idempotencyKey: `post-update:${u.id}`, websiteId: site.id, relatedId: u.id, payload: { updateId: u.id } });

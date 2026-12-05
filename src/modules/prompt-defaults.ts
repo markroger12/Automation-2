@@ -340,10 +340,11 @@ Article:
     stageKey: 'POST_UPDATE',
     name: 'Shared — Update a post to the latest information',
     description:
-      'Owner request (2026-11-27): the whole post goes to ChatGPT, which checks it against current sources and updates what is outdated, so the page can rank again without anything Google treats as spam. The answer has a fixed format the app reads (===TITLE=== … ===END===); the app keeps images, embeds and shortcodes ({K1}…) and links ({L1}…{/L1}) itself.',
-    version: 1,
+      'Owner request (2026-11-27): the whole post goes to ChatGPT, which checks it against current sources and updates what is outdated, so the page can rank again without anything Google treats as spam. The answer has a fixed format the app reads (===TITLE=== … ===END===); the app keeps images, embeds and shortcodes ({K1}…) and links ({L1}…{/L1}) itself. v2 (2026-12-05, “external links bhi update ho”): ChatGPT also gives newer pages for outdated external links and up to two new source links (===LINKS===); the app opens and checks each one, and adds the internal links itself.',
+    version: 2,
     kind: 'text',
-    previousHashes: [],
+    // v1 (2026-11-27) had no ===LINKS=== part.
+    previousHashes: ['879b98214770466954408397f196998ccafb6aa50ebc0641d4d3e886707d4e51'],
     variables: [
       v('today', "Today's date", true, 'stage'),
       LANGUAGE,
@@ -352,6 +353,7 @@ Article:
       v('published_date', 'First published', true, 'stage'),
       v('modified_date', 'Last updated in WordPress', true, 'stage'),
       v('meta_description', 'Current meta description (when the page has one)', false, 'stage'),
+      v('links', "The article's external links with their addresses (L1: https://…), when it has any", false, 'stage'),
       v('article', 'The whole post as Markdown, with the marks', true, 'stage'),
     ],
     content: `You are a senior editor and fact-checker. Update the article below, which is already published on our website, so that it is correct and complete as of today, {{today}}. The aim is that the page deserves to rank again because it is the most accurate and useful page for its topic — not through tricks. Follow Google's helpful-content and spam policies: no invented facts, no keyword stuffing, no date-only "freshness", no padding.
@@ -372,8 +374,9 @@ What to do
 6. Never invent facts, numbers, names, quotes or dates. If you cannot verify a newer value, keep the original wording. If a statement is clearly wrong and you cannot find the correct value, remove that statement. Give estimates (such as net worth) only as reported estimates, never as certain figures.
 7. Put a newer year in the title only when the article really is updated for that year.
 8. Use the main keyword naturally, as before. No filler, no generic introductions, no AI-style phrases ("in today's fast-paced world", "delve", "it is important to note", "in conclusion" as filler).
-9. Keep every mark exactly as it is: links are {L1}…{/L1}, bold {b}…{/b}, italic {i}…{/i}; {K1}, {K2}… stand for images, embeds, galleries, ads and other parts of the page. Keep each {K} mark once, unchanged, where it belongs; a {K} mark that stands alone on a line stays alone on its line. Do not add new links.
+9. Keep every mark exactly as it is: links are {L1}…{/L1}, bold {b}…{/b}, italic {i}…{/i}; {K1}, {K2}… stand for images, embeds, galleries, ads and other parts of the page. Keep each {K} mark once, unchanged, where it belongs; a {K} mark that stands alone on a line stays alone on its line. Do not write links into the article: put link changes under ===LINKS=== instead.
 10. Write the article in Markdown: ## and ### headings as in the original, normal paragraphs, "- " lists, and tables where the original has tables. Do not repeat the title as a heading.
+11. Links (under ===LINKS===). {{#if links}}For an external link below whose page is gone, outdated or replaced by a newer official page, give the newer page: "L3 | https://…" (the link's number, then the address). {{/if}}You may also add up to 2 new source links for important facts you updated: "exact words | https://…", where the words appear exactly like that in your updated article (in a paragraph, not in a heading, and not the main keyword). Only addresses you opened yourself and that are about those words; no social media, no shops, no gossip or net-worth sites. The app opens and checks every address and leaves out what fails. Do not link pages of our own website: the app adds the internal links itself.
 
 Answer in exactly this format, with nothing before or after it:
 
@@ -385,13 +388,20 @@ A meta description of 140–160 characters for the updated page, with the main k
 - One short line for each change: what changed and why
 ===SOURCES===
 - A URL you used — what it confirms
+===LINKS===
+- L3 | https://newer-page-for-link-3
+- exact words from the article | https://source-for-them
+(or "- None" when no link needs to change)
 ===ARTICLE===
 The complete updated article in Markdown, from its first paragraph to its end
 ===END===
 
 If nothing needs to change, return the article as it is and write "- No changes needed" under ===CHANGES===.
 
-The article:
+{{#if links}}The article's external links (the address behind each {L} mark):
+{{links}}
+
+{{/if}}The article:
 
 {{article}}`,
   },

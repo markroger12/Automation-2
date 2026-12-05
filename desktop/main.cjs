@@ -47,6 +47,12 @@ const RELEASES = 'https://github.com/markroger12/Automation-2/releases';
  * app's own notifications and the worker's (src/lib/notify/windows.ts) show its name and icon with it. */
 const APP_USER_MODEL_ID = 'local.blogautomationstudio.desktop';
 if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
+// Owner report (2026-12-05: in every celebrity article ChatGPT's gallery gave 3 of its 4–10 photos, often at night):
+// ChatGPT's picture viewer opens only in a page that is drawn. On Windows, Chromium stops drawing a window it counts as
+// unseen — covered by other windows, or the screen off or locked. The app's ChatGPT tabs work in the background, so its
+// window keeps drawing; a ChatGPT tab behind the dashboard or in the tray still comes to the front for a gallery
+// (extension/content.js).
+if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 const packaged = app.isPackaged;
 /** The tool itself: next to this file when run from the repository, in the app's resources once installed. */
 const appDir = packaged ? path.join(process.resourcesPath, 'app') : path.resolve(__dirname, '..');
@@ -628,8 +634,9 @@ function shellState() {
 }
 
 /** Both tabs stay in the window (ChatGPT keeps working behind the dashboard); the one shown is on top. `focusId`: the
- * ChatGPT tab (app-1, app-2 …) that asked to be shown. */
-function selectTab(tab, focusId = null) {
+ * ChatGPT tab (app-1, app-2 …) that asked to be shown. `keepFocus`: the keyboard stays where it is (a ChatGPT tab
+ * shown only for a gallery's photos). */
+function selectTab(tab, focusId = null, keepFocus = false) {
   if (!win || win.isDestroyed() || !dashboardView) return;
   // A ChatGPT tab of the tab bar: “chatgpt:app-2”.
   if (typeof tab === 'string' && tab.startsWith('chatgpt:')) {
@@ -654,7 +661,7 @@ function selectTab(tab, focusId = null) {
   const shown = activeTab === 'chatgpt' ? shownChatgptView() : activeTab === 'search-console' ? googleTab.view : dashboardView;
   if (shown) {
     win.contentView.addChildView(shown);
-    shown.webContents.focus();
+    if (!keepFocus) shown.webContents.focus();
   }
   shellState();
 }
@@ -744,7 +751,9 @@ function attachTabs(ownServer) {
       if (!win || win.isDestroyed()) return;
       // For a gallery, remember what was shown, so it comes back when the photos are taken (unfront).
       if (reason === 'gallery') galleryFront = { tab: activeTab === 'chatgpt' ? `chatgpt:${activeChatgpt}` : activeTab, shown: win.isVisible() && !win.isMinimized(), minimized: win.isMinimized() };
-      selectTab('chatgpt', id || null);
+      // A gallery needs the page on screen, not the keyboard: what the owner types stays where it was (never in
+      // ChatGPT's composer while the photos are taken).
+      selectTab('chatgpt', id || null, reason === 'gallery');
       if (!win.isVisible() || win.isMinimized()) win.showInactive();
     },
     // The gallery's photos are taken: show what was shown before, unless the owner has used the window meanwhile.
@@ -753,7 +762,7 @@ function attachTabs(ownServer) {
       galleryFront = null;
       if (!before || !win || win.isDestroyed()) return;
       if (activeTab !== 'chatgpt' || (id && activeChatgpt !== id)) return;
-      selectTab(before.tab);
+      selectTab(before.tab, null, true);
       if (!before.shown && !win.isFocused()) {
         if (before.minimized) win.minimize();
         else win.hide();

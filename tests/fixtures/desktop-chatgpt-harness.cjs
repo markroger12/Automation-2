@@ -10,8 +10,15 @@
  * Prints one line per event: `STATUS {...}` (the agent's status), `LOG ...`, `PAGE {...}` (what the first page's own
  * world sees, and the fake page's counters, every second), `PAGES [...]` (the same for every ChatGPT tab: the agent
  * opens more while prompts wait). The test can write `reload` into TMP/command to reload the first page.
+ *
+ * --hidden=1: the ChatGPT tabs are not on screen (owner report, 23 gallery copies: the app's ChatGPT tab sat behind the
+ * dashboard or in the tray, and its page drew nothing while it still said it was visible). Here they are out of the
+ * window, which stops their drawing the same way. A tab that asks to come to the front (`FRONT id reason`) is put on
+ * top; when it is done (`UNFRONT id`) it goes out again, as the app shows what it showed before.
+ * --covered=1: the ChatGPT tabs are in the window under another page, as under the app's dashboard (whether such a tab
+ * is drawn depends on the system; `DRAWN yes|no` says what the page did before the gallery).
  */
-const { app, BrowserWindow, session } = require('electron');
+const { app, BrowserWindow, WebContentsView, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
@@ -60,17 +67,38 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 1200, height: 800, show: true, webPreferences: { sandbox: true, contextIsolation: true } });
   const storeFile = path.join(dir, 'agent.json');
   let shown = [];
+  const hidden = arg('hidden') === '1';
+  const covered = arg('covered') === '1';
+  // As the app's dashboard over its ChatGPT tabs.
+  const cover = covered ? new WebContentsView() : null;
+  if (cover) {
+    cover.setBounds({ x: 0, y: 0, width: 1200, height: 800 });
+    void cover.webContents.loadURL('data:text/html,<body style="background:%23eee">Dashboard</body>');
+  }
   // As the app (owner request 2026-11-12, tabs as in Chrome): every ChatGPT tab fills the window, one on top of the
   // other; the first stays on top, the others work underneath.
   const tabsChanged = (views) => {
     for (const v of shown) if (!views.includes(v)) win.contentView.removeChildView(v);
-    for (const v of views) if (!shown.includes(v)) win.contentView.addChildView(v);
+    if (!hidden) for (const v of views) if (!shown.includes(v)) win.contentView.addChildView(v);
     shown = [...views];
     for (const v of views) v.setBounds({ x: 0, y: 0, width: 1200, height: 800 });
-    if (views[0]) win.contentView.addChildView(views[0]);
+    if (views[0] && !hidden) win.contentView.addChildView(views[0]);
+    if (cover) win.contentView.addChildView(cover);
     console.log(`TABS ${views.length}`);
   };
-  const tab = createChatGPTTabs({
+  let tab = null;
+  const front = (id, reason) => {
+    console.log(`FRONT ${id || ''}${reason ? ` ${reason}` : ''}`);
+    const view = tab && (tab.viewOf(id) || tab.view);
+    if ((hidden || covered) && view) win.contentView.addChildView(view);
+  };
+  const unfront = (id) => {
+    console.log(`UNFRONT ${id || ''}`);
+    const view = tab && (tab.viewOf(id) || tab.view);
+    if (hidden && view) win.contentView.removeChildView(view);
+    if (cover) win.contentView.addChildView(cover);
+  };
+  tab = createChatGPTTabs({
     appDir: repo,
     origin: () => arg('origin'),
     key: arg('key'),
@@ -85,13 +113,17 @@ app.whenReady().then(async () => {
       write: (s) => fs.writeFileSync(storeFile, JSON.stringify(s)),
     },
     notify: (title, body) => console.log(`NOTIFY ${JSON.stringify({ title, body })}`),
-    front: (id) => console.log(`FRONT ${id || ''}`),
+    front,
+    unfront,
     onTabsChanged: (views) => tabsChanged(views),
     onStatus: (s) => console.log(`STATUS ${JSON.stringify(s)}`),
     log: (line) => console.log(`LOG ${line}`),
   });
   tabsChanged(tab.views());
   await tab.load('https://chatgpt.com/');
+  // Whether the page draws where it is (a frame within a second), before anything asks it to come to the front.
+  const drawn = await tab.view.webContents.executeJavaScript('new Promise((r) => { requestAnimationFrame(() => r(true)); setTimeout(() => r(false), 1000); })').catch(() => null);
+  console.log(`DRAWN ${drawn === true ? 'yes' : drawn === false ? 'no' : 'unknown'}`);
   await tab.agent.start();
   const commandFile = path.join(dir, 'command');
   setInterval(() => {

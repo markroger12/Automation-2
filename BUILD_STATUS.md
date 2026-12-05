@@ -5639,6 +5639,89 @@ TMPDIR=/tmp/bq xvfb-run -a npx vitest run --config vitest.integration.config.ts 
 TMPDIR=/tmp/bq xvfb-run -a npx vitest run --config vitest.integration.config.ts <links, content-refresh, migration-upgrade, workflow-publish, wordpress-drafts, images>   # 55 passed
 ```
 
+## Owner report (2026-12-05): ChatGPT's gallery gave 3 of its 4–10 photos in every celebrity article (ChatGPT scripts 3.5.7)
+
+The owner sent screenshots and **23 page structure copies** (2026-11-15 … 12-04, scripts 3.5.6). One example is Buster Timothy Miller: 3 tiles with “4”, and the photo check got 3. Every copy shows the same thing:
+- **The log line:** “3 picture(s) in the gallery, 3 opened large …; the gallery says 4 (5, 6, 8, 9, 10); viewer stepped by: each tile”.
+- **The stop:** “step 1: no large picture in the viewer”.
+- **The viewer was never walked.** The 3 photos came from opening each tile by itself.
+
+**What the copies show (the real ChatGPT page):**
+- **The tiles.**
+  - Each tile is a button “Open image N” around its picture, with Share and a hidden “Add to Favorites” over it.
+  - The count is on the last tile: an icon, “4”, and “4 images” for screen readers.
+  - In the 11-30 copies a tile holds a second, see-through picture, so 3 tiles were counted as “6 pictures”.
+- **After the first click, three variants:**
+  - Nothing at all (the November copies).
+  - A copy of the clicked picture over the page at the tile, unmoved 7 s later, and no viewer (the December copies).
+  - The viewer (the 11-30 copies): `role="dialog"` over the whole window with “File actions for …”, “Download image”, “Share image”, “Close viewer”, “Next image” at the right edge, and “1 of 6” (`role="status"`). Its picture stayed 2×2 and unloaded. Even the tiles' own pictures were unloaded (0×0), and so was the source's favicon.
+
+**Cause:** the page was not drawn.
+- An unmoved opening animation, a picture that never gets its size, and lazy pictures that never load all wait for the page's frames.
+- **The app's ChatGPT tab was not on screen:** behind the dashboard, or the window in the tray, during night runs (02:3x).
+- **Proved in Electron 44.7.0 here (Linux, xvfb):** a page whose tabs keep working in the background (`backgroundThrottling: false`, as the app's ChatGPT tab) always says `document.hidden = false` and `visibilityState = "visible"`. That holds even with the window hidden or minimized, and with its view out of the window, where it draws no frame at all (0 `requestAnimationFrame` calls in 2 s).
+- **Why 3.5.6 never helped:** the gallery came to the front only when `document.hidden` was true. In the app that never happens, so the tab never came forward.
+- **Under another page:** in the test below, a ChatGPT tab under another page (as under the app's dashboard) was still drawn just after loading, but no longer when the gallery came. On Linux, a hidden window still draws.
+
+**Fix (ChatGPT scripts 3.5.7, `extension/content.js`, `extension/adapter.js`):**
+- **Is the page drawn?** The scripts ask the page for a frame (`pageDraws`: a frame within 0.7 s) instead of reading `document.hidden`.
+  - If no frame comes, the tab asks to come to the front, as before for drawn pictures.
+  - It then waits up to 8 s until the page draws.
+  - When the photos are taken, the app shows what it showed before (`front-done`, unchanged).
+- **Clicks:**
+  - A tile below the window's edge is scrolled into view before it is clicked. In the copies the gallery sat at the bottom edge, mostly below it.
+  - When the first click shows no picture within 8 s, what it left is closed (Close, else Escape) and the picture is clicked a second time. The copies show that later clicks did open the viewer.
+- **One picture per tile:** the see-through second picture no longer counts, so “6” on 3 tiles again means 6 photos.
+- **The viewer's count** (“1 of 6”) is read from its `role="status"` first.
+- **Task log:** the line adds “the ChatGPT tab was not on screen (brought to the front)” and “the viewer was clicked a second time” when that happened. The structure copy adds `offScreen`, `drawnInFront`, `drawsNow` and `secondClick`.
+
+**App (`desktop/main.cjs`):**
+- **Keyboard focus:** a ChatGPT tab brought forward for a gallery no longer takes the keyboard, and the tab shown before gets it back without taking it either. Nothing typed goes into ChatGPT's composer while the photos are taken.
+- **Windows only:** Chromium's native window occlusion is switched off (`--disable-features=CalculateNativeWinOcclusion`).
+  - Chromium stops drawing a window it counts as unseen: covered by other windows, or the screen off or locked.
+  - The app's tabs work in the background, so the window keeps drawing.
+  - Not verifiable here (Linux); the Windows build's smoke test starts the app with it.
+
+**Tests:**
+- **The fake ChatGPT page** gains ChatGPT's gallery as the copies show it (`galleryViewer: 'codex'`), with:
+  - the tiles, Share, Favorites and the count;
+  - the copy of the picture that grows over a few drawn frames before the viewer opens;
+  - the viewer with “Next image”, “Close viewer” and “N of M”, whose picture gets its size only on a drawn page (`ResizeObserver`, `loading="lazy"`);
+  - `galleryLayer` (the second picture);
+  - `galleryStuckOpen` (a first click that leaves the copy standing on a drawn page).
+- **Desktop app, `tests/integration/desktop-chatgpt.test.ts`:** the real ChatGPT tab, agent and scripts in Electron. The harness gains `--hidden` (the view out of the window) and `--covered` (under another page, as under the dashboard).
+  - **Out of the window**, on 3.5.6: **0 of 6** photos (the owner's 11-30 copy). On 3.5.7: 6 of 6, `FRONT app-1 gallery` then `UNFRONT app-1`, “the ChatGPT tab was not on screen (brought to the front)”.
+  - **Under another page** (as under the dashboard): on 3.5.6 **0 of 6**. On 3.5.7 6 of 6: the page was drawn after loading but no longer at the gallery, so it came to the front. The test accepts either way and prints which it was, so the Windows build's run shows what Windows does.
+  - **On screen:** 6 of 6, no FRONT. On 3.5.6 it also got 6, but counted “6 pictures” and missed “the gallery says 6”.
+- **Chrome extension, `tests/integration/extension.test.ts` (+2):** the real gallery, first click opening the viewer; and the first click leaving the copy standing. On 3.5.6 the second gave **3 of 6** (the owner's symptom on a drawn page); on 3.5.7 both give 6 of 6, and the log says “clicked a second time”.
+- **Unchanged and passing:** the earlier gallery tests (“+10”, broken pictures, carousel, fade, lightbox, 3 tiles with “5” × 3 viewers, the overlay “1 of 10”, the structure copy).
+
+**Failing here, and the same on the unchanged `main` (this container's Chromium):**
+- “3 tiles with “5”, a viewer with filmstrip” (3 of 5 on 3.5.6 and on 3.5.7);
+- “Automation Chrome runs with no window open”;
+- the `extension-update` reload test.
+
+None of them runs in the Windows build.
+
+**Not verified here:**
+- The real ChatGPT page on the owner's PC.
+- Whether Windows draws a ChatGPT tab under the dashboard (the Windows build's test output says).
+- That the occlusion switch keeps the window drawn with the screen locked.
+
+The next celebrity article's task log line should read “… 4 opened large …; viewer stepped by: Next”, with “the ChatGPT tab was not on screen (brought to the front)” when the tab was off screen.
+
+**Commands run**
+```
+# Electron 44.7.0 (scratch install, linked as desktop/node_modules/electron)
+xvfb-run electron <experiment>     # backgroundThrottling:false: document.hidden false in every state; view out of the window: 0 frames
+npx vitest run --config vitest.integration.config.ts tests/integration/desktop-chatgpt.test.ts -t gallery   # 3.5.6: out of the window 0/6, under another page 0/6
+npx vitest run --config vitest.integration.config.ts tests/integration/extension.test.ts -t "gallery as it is now"   # 3.5.6: stuck first click 3/6
+npx vitest run --config vitest.integration.config.ts tests/integration/desktop-chatgpt.test.ts   # 3.5.7: 8 passed
+npx vitest run --config vitest.integration.config.ts tests/integration/extension.test.ts tests/integration/extension-update.test.ts tests/integration/desktop-chatgpt.test.ts   # 63 passed, 4 failed: the 3 above (same on main) and the covered case (assertion fixed, then 8/8)
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 80 files, 569 tests passed
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

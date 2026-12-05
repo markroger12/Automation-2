@@ -142,7 +142,9 @@
         const img = t.image ? (isLast && window.__generating ? '<div class="image-placeholder">Creating image…</div>' : imgTag) : '';
         const doneStreaming = !(isLast && window.__generating);
         const gallery =
-          t.gallery && doneStreaming
+          t.gallery && doneStreaming && C.galleryViewer === 'codex'
+            ? codexTiles(t.gallery)
+            : t.gallery && doneStreaming
             ? `<div class="image-gallery">${Array.from({ length: Math.min(t.gallery, C.galleryShown || t.gallery) }, (_, k) => {
                 const tile = `<img class="gal-thumb" data-k="${k}" src="/backend-api/estuary/content?id=gal_${k + 1}&thumb=1" width="160" height="90" alt="Photo ${k + 1}">`;
                 const tiles = Math.min(t.gallery, C.galleryShown || t.gallery);
@@ -194,7 +196,9 @@
     const dlg = window.__dlg;
     const dialog =
       dlg && dlg.count
-        ? C.galleryViewer === 'strip'
+        ? C.galleryViewer === 'codex'
+          ? codexViewer(dlg)
+          : C.galleryViewer === 'strip'
           ? `<div role="dialog" class="viewer">${Array.from({ length: dlg.count }, (_, i) => `<img src="/backend-api/estuary/content?id=gal_${i + 1}" width="800" height="450" alt="Large photo ${i + 1}"${i === dlg.shown ? '' : ' style="display:none"'}>`).join('')}<button aria-label="Next" ${dlg.k >= dlg.count - 1 ? 'disabled' : ''}>›</button><button aria-label="Close">×</button></div>`
           : C.galleryViewer === 'carousel'
             ? `<div role="dialog" class="viewer"><div style="width:800px;height:450px;overflow:hidden"><div style="display:flex;width:${dlg.count * 800}px;transform:translateX(-${dlg.shown * 800}px)">${Array.from({ length: dlg.count }, (_, i) => `<img src="/backend-api/estuary/content?id=gal_${i + 1}" width="800" height="450" style="flex:none" alt="Large photo ${i + 1}">`).join('')}</div></div><button aria-label="Next" ${dlg.k >= dlg.count - 1 ? 'disabled' : ''}>›</button><button aria-label="Close">×</button></div>`
@@ -219,6 +223,7 @@
     const header = C.mode === 'login-composer' ? `<header><button data-testid="login-button">Log in</button><button data-testid="signup-button">Sign up for free</button></header>` : '';
     const page = `${header}${hiddenDialog}<main><div class="thread">${turnHtml}</div>${cont}<form class="composer"${stuck === 'composer' ? ' style="display:none"' : ''}>${chips}${files}${composer}${button}</form>${stale}</main>${dialog}`;
     root.innerHTML = C.workLayout ? `<div class="work-canvas-layout bg-token-canvas">${page}</div>` : page;
+    if (C.galleryViewer === 'codex') sizeCodexPicture();
     const ed = document.querySelector('#prompt-textarea, textarea');
     if (ed && draft && !generating) {
       if (ed.tagName === 'TEXTAREA') ed.value = draft;
@@ -233,10 +238,102 @@
     return ed.tagName === 'TEXTAREA' ? ed.value : ed.innerText;
   }
 
+  /*
+   * 'codex': ChatGPT's image-search gallery as the owner's 23 page structure copies show it (2026-11-15 … 12-04):
+   * - each tile is a button “Open image N” around its picture, with Share and a hidden “Add to Favorites” over it, and
+   *   the last tile carries the count (an icon, “4”, and “4 images” for screen readers); galleryLayer: a second,
+   *   see-through picture in each tile (the 2026-11-30 copies);
+   * - a click first lays a copy of the picture over the page at the tile (aria-hidden), which grows over a few drawn
+   *   frames; only then does the viewer open. A page that is not drawn keeps that copy at the tile and never opens
+   *   the viewer (the December copies);
+   * - the viewer: a full-window role="dialog" with “File actions for …”, “Download image”, “Share image” and
+   *   “Close viewer” at the top, “Next image” (and “Previous image”) at the edges halfway down, the picture in a stage
+   *   that gives it its size only once the page draws (2×2 before; loading="lazy"), and “1 of 4” (role="status") with
+   *   the source's link at the bottom (the 2026-11-30 copies: the picture stayed 2×2 and unloaded).
+   */
+  function codexTiles(count) {
+    const shown = Math.min(count, C.galleryShown || count);
+    const tile = (k) => `<div class="group/generated-image-preview relative min-h-0 min-w-0" style="position:relative;width:252px;height:201px;flex:none"><button type="button" class="relative h-full w-full cursor-interaction codex-open" aria-label="Open image ${k + 1}" data-k="${k}" style="display:block;position:relative;width:100%;height:100%;padding:0;border:0;background:none"><div class="absolute inset-0" style="position:absolute;inset:0"></div><img class="relative h-full w-full object-cover" src="/backend-api/estuary/content?id=gal_${k + 1}&thumb=1" alt="" style="position:relative;width:100%;height:100%;object-fit:cover">${C.galleryLayer ? `<img class="pointer-events-none absolute inset-0 h-full" src="/backend-api/estuary/content?id=gal_${k + 1}&thumb=1&layer=1" alt="" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0">` : ''}</button><div class="pointer-events-none absolute inset-0 z-10" style="position:absolute;inset:0;pointer-events:none;z-index:10"><div style="position:absolute;right:12px;top:12px;display:flex"><span><button type="button" aria-label="Share image" style="pointer-events:auto">⇪</button></span><div style="opacity:0"><button type="button" aria-label="Add to Favorites" style="pointer-events:none">☆</button></div></div></div>${k === shown - 1 && count > shown ? `<div class="pointer-events-none absolute end-3 bottom-3" style="position:absolute;right:12px;bottom:12px;pointer-events:none"><svg width="16" height="16" aria-hidden="true"><rect x="2" y="2" width="12" height="12"/></svg><span class="tabular-nums" aria-hidden="true">${count}</span><span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">${count} images</span></div>` : ''}</div>`;
+    return `<div class="my-3 gap-1 no-scrollbar flex codex-gallery" style="display:flex;gap:4px;margin:12px 0">${Array.from({ length: shown }, (_, k) => tile(k)).join('')}</div>`;
+  }
+
+  function codexViewer(dlg) {
+    const k = dlg.k;
+    return `<div role="dialog" class="codex-dialog z-50 outline-none fixed" style="position:fixed;inset:0;z-index:50;background:#111;color:#fff;display:flex;flex-direction:column"><header style="height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;flex:none"><button type="button" aria-label="File actions for Photo ${k + 1}"><span>Image</span></button><span style="display:flex;gap:6px"><button type="button" aria-label="Download image">⤓</button><button type="button" aria-label="Share image"><span>Share</span></button><button type="button" aria-label="Close viewer">×</button></span></header>${k > 0 ? '<button type="button" aria-label="Previous image" style="position:absolute;left:12px;top:50%;width:42px;height:40px;z-index:2">‹</button>' : ''}${k < dlg.count - 1 ? '<button type="button" aria-label="Next image" style="position:absolute;right:12px;top:50%;width:42px;height:40px;z-index:2">›</button>' : ''}<div class="codex-stage" style="flex:1;position:relative;min-height:0"><img class="Image ZoomableImage" loading="lazy" alt="" src="/backend-api/estuary/content?id=gal_${k + 1}" style="position:absolute;left:50%;top:50%;width:2px;height:2px;transform:translate(-50%,-50%)"></div><div style="height:54px;display:flex;align-items:center;justify-content:center;gap:12px;flex:none"><span role="status"><span>${k + 1} of ${dlg.count}</span></span><a href="https://news.example/story-${k + 1}" target="_blank" rel="noreferrer">news.example · Story ${k + 1}</a></div></div>`;
+  }
+
+  /** As ChatGPT's zoomable stage: the picture gets its size from a ResizeObserver, which runs only while the page draws. */
+  function sizeCodexPicture() {
+    const stage = document.querySelector('.codex-stage');
+    if (!stage) return;
+    const ro = new ResizeObserver(() => {
+      const img = stage.querySelector('img');
+      if (img) {
+        img.style.width = '800px';
+        img.style.height = '450px';
+      }
+      ro.disconnect();
+    });
+    ro.observe(stage);
+  }
+
+  /** 'codex': a tile's click lays the copy of its picture over the page; the viewer opens after a few drawn frames. */
+  function openCodexViewer(button) {
+    const k = Number(button.getAttribute('data-k'));
+    const r = button.getBoundingClientRect();
+    document.querySelectorAll('.codex-clone').forEach((c) => c.remove());
+    const clone = document.createElement('div');
+    clone.className = 'codex-clone';
+    clone.setAttribute('aria-hidden', 'true');
+    clone.style.cssText = `position:absolute;left:0;top:${scrollY}px;width:100%;height:${innerHeight}px;z-index:20;pointer-events:none`;
+    const img = document.createElement('img');
+    img.src = button.querySelector('img').getAttribute('src');
+    img.style.cssText = `position:absolute;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+    clone.appendChild(img);
+    document.body.appendChild(clone);
+    window.__galleryOpened = (window.__galleryOpened || 0) + 1;
+    // galleryStuckOpen: the first click(s) leave the copy standing at the tile even on a drawn page (Escape removes it).
+    if (window.__stuckLeft === undefined) window.__stuckLeft = C.galleryStuckOpen || 0;
+    if (window.__stuckLeft > 0) {
+      window.__stuckLeft--;
+      return;
+    }
+    let started = null;
+    let frames = 0;
+    const grow = (now) => {
+      if (!clone.isConnected) return; // Escape, or another tile's click
+      if (started === null) started = now;
+      frames++;
+      const p = Math.min(1, (now - started) / 250);
+      img.style.transform = `scale(${1 + p})`;
+      if (p < 1 || frames < 3) return requestAnimationFrame(grow);
+      clone.remove();
+      window.__dlg = { k, shown: k, count: C.galleryShown ? C.galleryCount : document.querySelectorAll('.codex-open').length };
+      render();
+    };
+    requestAnimationFrame(grow);
+  }
+
   // Gallery viewer: a thumbnail opens it, Next steps through the pictures, Close / Escape closes it.
   document.addEventListener('click', (e) => {
     const t = e.target;
     if (!(t instanceof Element)) return;
+    const codexOpen = t.closest('.codex-open');
+    if (codexOpen) {
+      openCodexViewer(codexOpen);
+      return;
+    }
+    if (t.closest('.codex-dialog [aria-label="Next image"], .codex-dialog [aria-label="Previous image"]') && window.__dlg) {
+      const k = Math.max(0, Math.min(window.__dlg.count - 1, window.__dlg.k + (t.closest('[aria-label="Next image"]') ? 1 : -1)));
+      window.__dlg = { ...window.__dlg, k, shown: k };
+      render();
+      return;
+    }
+    if (t.closest('.codex-dialog [aria-label="Close viewer"]')) {
+      window.__dlg = null;
+      render();
+      return;
+    }
     const thumb = t.closest('.gal-thumb');
     if (thumb) {
       const imgs = document.querySelectorAll('.gal-thumb');
@@ -298,6 +395,7 @@
     }
   });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.querySelectorAll('.codex-clone').forEach((c) => c.remove());
     if (e.key === 'Escape' && window.__dlg) {
       window.__dlg = null;
       render();

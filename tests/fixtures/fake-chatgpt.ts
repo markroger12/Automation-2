@@ -55,7 +55,11 @@ export interface FakeChatGptConfig {
    * halfway down, “1 of 10” and the source's link at the bottom, and each next picture loading for a moment (blank
    * meanwhile).
    */
-  galleryViewer?: 'single' | 'strip' | 'carousel' | 'fade' | 'lightbox' | 'arrows' | 'keys' | 'filmstrip' | 'overlay';
+  galleryViewer?: 'single' | 'strip' | 'carousel' | 'fade' | 'lightbox' | 'arrows' | 'keys' | 'filmstrip' | 'overlay' | 'codex';
+  /** 'codex' tiles: a second, see-through picture in each tile (the owner's 2026-11-30 page structure copies). */
+  galleryLayer?: boolean;
+  /** 'codex': this many first clicks leave the copy of the picture standing at its tile, also on a drawn page. */
+  galleryStuckOpen?: number;
   /**
    * Owner report (screenshot: 3 tiles, the third with a stacked-pictures icon and “5”; 3 photos were used): the count
    * sits on the last tile, and the viewer is the only way to the other pictures. With 'arrows' its Previous/Next are

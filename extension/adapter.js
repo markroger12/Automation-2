@@ -423,6 +423,44 @@
   }
 
   /**
+   * One picture per gallery tile, in page order. Owner's page structure copies (2026-11-30): a ChatGPT tile can hold a
+   * second, see-through picture over the first, inside the same “Open image N” button; counting both made 3 tiles look
+   * like 6 pictures, and the gallery's own count (“6”) no longer looked like more.
+   */
+  function tilePictures(thumbs) {
+    const seen = new Set();
+    return thumbs.filter((img) => {
+      const tile = img.closest('button, [role="button"], a') || img;
+      if (seen.has(tile)) return false;
+      seen.add(tile);
+      return true;
+    });
+  }
+
+  /**
+   * Whether the page is drawn now: a frame comes within `ms`. Owner report (23 page structure copies, 2026-11-15 …
+   * 12-04): the app's ChatGPT tab was not on screen (behind the dashboard, or the window in the tray), so its page drew
+   * nothing — the gallery's opening animation stood still and the viewer's picture never loaded — while the page still
+   * said it was visible (the app keeps its tabs working in the background, so document.hidden stays false there).
+   */
+  function pageDraws(ms = 700) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        resolve(value);
+      };
+      try {
+        requestAnimationFrame(() => finish(true));
+      } catch (e) {
+        finish(true);
+      }
+      setTimeout(() => finish(false), ms);
+    });
+  }
+
+  /**
    * The picture viewer. Owner report with a screen recording (Sira Martínez: 3 tiles with “10”, 3 photos used): ChatGPT
    * keeps other, hidden dialogs in its page, and its viewer is a full-screen layer. So: a dialog on screen with a large
    * picture; else the full-screen fixed layer around a large picture; else a dialog on screen.
@@ -446,9 +484,20 @@
     return null;
   }
 
-  /** The viewer's own count, e.g. “1 of 10” at the bottom of ChatGPT's viewer. */
+  /**
+   * The viewer's own count, e.g. “1 of 10” at the bottom of ChatGPT's viewer (role="status" in the owner's page
+   * structure copies, beside the source's link; read by itself first, then anywhere in the viewer).
+   */
   function viewerCounter(dialog) {
-    const m = /(?:^|\s)(\d{1,3})\s*(?:of|von|\/)\s*(\d{1,3})(?:\s|$)/i.exec(dialog.innerText || '');
+    for (const status of dialog.querySelectorAll('[role="status"]')) {
+      const found = countIn(status.textContent || '');
+      if (found) return found;
+    }
+    return countIn(dialog.innerText || '');
+  }
+
+  function countIn(text) {
+    const m = /(?:^|\s)(\d{1,3})\s*(?:of|von|\/)\s*(\d{1,3})(?:\s|$)/i.exec(text.trim());
     const at = m ? Number(m[1]) : 0;
     const of = m ? Number(m[2]) : 0;
     return at >= 1 && of >= at && of <= 100 ? { at, of } : null;
@@ -936,6 +985,8 @@
     shownPicture,
     galleryNextButton,
     galleryCount,
+    tilePictures,
+    pageDraws,
     viewerCounter,
     pressViewerKey,
     viewerStrip,

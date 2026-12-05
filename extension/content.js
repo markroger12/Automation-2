@@ -17,7 +17,7 @@
   if (window.__basContentLoaded) return;
   window.__basContentLoaded = true;
 
-  const EXTENSION_VERSION = '3.5.6';
+  const EXTENSION_VERSION = '3.5.7';
   const A = globalThis.BASAdapter;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -387,10 +387,12 @@
       picked.push({ src, width: img.naturalWidth || 0, height: img.naturalHeight || 0 });
       return true;
     };
-    const openable = thumbs.filter((img) => !A.brokenPicture(img)).length;
+    // One picture per tile (a tile can hold a second, see-through picture: the owner's 2026-11-30 copies).
+    const tiles = A.tilePictures(thumbs);
+    const openable = tiles.filter((img) => !A.brokenPicture(img)).length;
     // Owner report (3 tiles, the third with “5”; the article got 3): the gallery's own count, when it shows more
     // pictures than tiles. The others are only in the viewer.
-    const said = A.galleryCount(thumbs);
+    const said = A.galleryCount(tiles);
     let want = Math.max(openable, said || 0);
     // The viewer's own count (“1 of 10”), once it is open.
     let counted = 0;
@@ -412,25 +414,69 @@
       const dialog = A.galleryDialog();
       return O ? { dialogFound: Boolean(dialog), dialog: dialog ? O.outline(dialog) : null, layers: dialog ? null : O.overlays() } : null;
     };
-    // ChatGPT loads the viewer's next picture only while its tab is shown (owner report, app 3.3.40: the app's ChatGPT
-    // tab sat behind the dashboard, the viewer never moved on, and 3 of 10 photos were saved). As for drawn pictures,
-    // the tab comes to the front for the gallery, and the app shows what it showed before once the photos are taken.
+    // The gallery's viewer works only on a page that is drawn: its opening animation and its pictures wait for the
+    // page's frames. Owner report (23 page structure copies, 2026-11-15 … 12-04, all “step 1: no large picture in the
+    // viewer”): the app's ChatGPT tab was not on screen (behind the dashboard, or the window in the tray), so its page
+    // drew nothing — the copy of the clicked picture stood still at its tile, or the viewer's picture stayed 2×2 and
+    // never loaded — and each article got only the 3 tiles' photos. The tab came to the front only when the page said
+    // it was hidden, which a tab of the app never says (it keeps working in the background). So the page is asked for a
+    // frame instead; a page that does not draw asks to come to the front (as for drawn pictures), and the app shows
+    // what it showed before once the photos are taken.
+    const draws = async () => !document.hidden && (await A.pageDraws(700));
     let fronted = false;
-    if (document.hidden) {
+    // Whether the tab was off screen, and whether it was drawn once it asked to come to the front (task log).
+    let offScreen = false;
+    let drawnInFront = false;
+    const bringToFront = async () => {
+      if (fronted) return;
       fronted = true;
+      offScreen = true;
       progress('bringing the ChatGPT tab to the front for the picture gallery');
       await chrome.runtime.sendMessage({ type: 'come-to-front', reason: 'gallery' }).catch(() => {});
-      const shownBy = Date.now() + 5000;
-      while (document.hidden && Date.now() < shownBy) await sleep(200);
-      if (!document.hidden) await sleep(500);
-    }
+      const shownBy = Date.now() + 8000;
+      drawnInFront = await draws();
+      while (!drawnInFront && Date.now() < shownBy) {
+        await sleep(200);
+        drawnInFront = await draws();
+      }
+      if (drawnInFront) await sleep(500);
+    };
+    if (!(await draws())) await bringToFront();
+    // As a person would: the tile is brought into view before it is clicked (the owner's copies: the gallery sat at the
+    // bottom edge of the window, mostly below it).
+    const showTile = async (img) => {
+      const r = img.getBoundingClientRect();
+      if (r.top >= 0 && r.bottom <= innerHeight) return;
+      try {
+        img.scrollIntoView({ block: 'center', inline: 'nearest' });
+      } catch (e) {
+        /* an old page: clicked where it is */
+      }
+      await sleep(400);
+    };
+    // Whether the viewer opened only on the second click (task log).
+    let secondClick = false;
     try {
       // Open the viewer from a picture the page shows (a broken one may be a link that opens another tab).
-      const opener = thumbs.find((img) => !A.brokenPicture(img));
+      const opener = tiles.find((img) => !A.brokenPicture(img));
       if (!opener) throw new Error('no picture to open');
+      await showTile(opener);
       opener.click();
       await sleep(1200);
       copy.opened = copyViewer();
+      // A viewer that shows no picture after the first click (the owner's copies: the copy of the picture stood still,
+      // or the viewer's picture never loaded) gets a second click, as a person would try again: what the first click
+      // left is closed (Close, else Escape), the tab comes to the front if it still is not drawn, and the picture is
+      // clicked once more. The owner's copies show later clicks did open the viewer.
+      if (!(await viewerPicture(null, 8000))) {
+        await closeViewer();
+        if (!(await draws())) await bringToFront();
+        await showTile(opener);
+        opener.click();
+        secondClick = true;
+        await sleep(1200);
+        copy.opened = copyViewer();
+      }
       // One picture per step: wait until the viewer shows a different one after “Next” (it may slide), stop when it
       // shows nothing new or comes back to a picture already taken.
       let previous = null;
@@ -523,10 +569,11 @@
         let misses = 0;
         for (let k = 0; k < openable && picked.length < 10; k++) {
           checkCancelled();
-          const tile = A.galleryThumbs(await turn()).filter((img) => !A.brokenPicture(img))[k];
+          const tile = A.tilePictures(A.galleryThumbs(await turn())).filter((img) => !A.brokenPicture(img))[k];
           if (!tile) break;
           if (opensSite(tile)) continue;
           progress(`opening gallery picture ${k + 1} of ${openable}`);
+          await showTile(tile);
           tile.click();
           if (!(await openedViewer(3000))) {
             if (++misses >= 2) break;
@@ -570,11 +617,12 @@
       if (up && up.ok) images.push({ mediaAssetId: up.mediaAssetId });
       else if (/^https?:/i.test(p.src)) imageLinks.push({ url: p.src.slice(0, 1900), width: p.width, height: p.height });
     }
-    const report = `${thumbs.length} picture(s) in the gallery (${thumbs.length - openable} not shown by the page), ${large} opened large, ${images.length} saved, ${imageLinks.length} reported as link(s)${said ? `; the gallery says ${said}` : ''}${counted ? `; the viewer counts ${counted}` : ''}; viewer stepped by: ${how.size ? [...how].join(', ') : 'nothing (one picture)'}.`;
+    const where = offScreen ? `; the ChatGPT tab was not on screen (${drawnInFront ? 'brought to the front' : 'still not drawn after asking to come to the front'})` : '';
+    const report = `${tiles.length} picture(s) in the gallery (${tiles.length - openable} not shown by the page), ${large} opened large, ${images.length} saved, ${imageLinks.length} reported as link(s)${said ? `; the gallery says ${said}` : ''}${counted ? `; the viewer counts ${counted}` : ''}; viewer stepped by: ${how.size ? [...how].join(', ') : 'nothing (one picture)'}${where}${secondClick ? '; the viewer was clicked a second time' : ''}.`;
     // Fewer large pictures than the gallery or its viewer says it has: send the structure copy along.
     let structure;
     if (O && large < Math.min(want, 10)) {
-      const data = { kind: 'chatgpt-gallery', extension: EXTENSION_VERSION, at: new Date().toISOString(), viewport: `${innerWidth}x${innerHeight}`, report, tiles: thumbs.length, said, counted, want, large, stop: copy.stop, gallery: copy.gallery, opened: copy.opened, stopped: copy.stopped };
+      const data = { kind: 'chatgpt-gallery', extension: EXTENSION_VERSION, at: new Date().toISOString(), viewport: `${innerWidth}x${innerHeight}`, report, tiles: tiles.length, said, counted, want, large, stop: copy.stop, offScreen, drawnInFront, drawsNow: await draws(), secondClick, gallery: copy.gallery, opened: copy.opened, stopped: copy.stopped };
       structure = JSON.stringify(data);
       // Keep it small enough for the app: the layers over the page go first.
       if (structure.length > 300000) structure = JSON.stringify(Object.assign(data, { opened: data.opened && Object.assign({}, data.opened, { layers: null }), stopped: data.stopped && Object.assign({}, data.stopped, { layers: null }) }));

@@ -26,18 +26,20 @@ let jobs: typeof import('@/lib/chatgpt/jobs');
 let siteId: string;
 let app: { child: ChildProcess; lines: string[]; dir: string; fakeFile: string } | null = null;
 
-async function request(prompt: string, opts: { expectImages?: boolean } = {}) {
+async function request(prompt: string, opts: { expectImages?: boolean; expectGallery?: boolean } = {}) {
   const task = await createTask(client, siteId, { keyword: prompt.slice(0, 30) });
   const fresh = await client.articleTask.findUniqueOrThrow({ where: { id: task.id } });
-  const res = await jobs.createChatGPTRequest({ task: fresh, stageKey: 'TITLES', attempt: 1, operationId: `${task.id}:TITLES:a1`, prompt, newChat: true, timeoutSec: 120, expectImages: opts.expectImages });
+  const res = await jobs.createChatGPTRequest({ task: fresh, stageKey: 'TITLES', attempt: 1, operationId: `${task.id}:TITLES:a1`, prompt, newChat: true, timeoutSec: 180, expectImages: opts.expectImages, expectGallery: opts.expectGallery });
   return { taskId: task.id, ...res };
 }
 
-function launch(fake: FakeChatGptConfig) {
+function launch(fake: FakeChatGptConfig, opts: { hidden?: boolean; covered?: boolean } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bas-desktop-chatgpt-'));
   const fakeFile = path.join(dir, 'fake.json');
   fs.writeFileSync(fakeFile, JSON.stringify(fake));
   const args = [path.join(repo, 'tests', 'fixtures', 'desktop-chatgpt-harness.cjs'), `--origin=${server.origin}`, `--key=${KEY}`, `--fake=${fakeFile}`, `--dir=${dir}`];
+  if (opts.hidden) args.push('--hidden=1');
+  if (opts.covered) args.push('--covered=1');
   // Chromium refuses to start as root without this (test containers only; the app never runs as root).
   if (process.getuid?.() === 0) args.push('--no-sandbox');
   const headless = process.platform === 'linux' && !process.env.DISPLAY;
@@ -185,6 +187,45 @@ describe.skipIf(!fs.existsSync(electron))("the desktop app's ChatGPT tab against
     expect(assets[0].width).toBe(1024);
     expect(assets[0].sourceUrl).toContain('/backend-api/estuary/content?id=file_');
   });
+
+  // Owner report (2026-12-05, 23 page structure copies from 2026-11-15 to 12-04, every one “step 1: no large picture in
+  // the viewer”): ChatGPT's gallery showed 3 tiles with “4”, “6”, “10”…, and every article got the 3 tiles' photos. The
+  // app's ChatGPT tab was not on screen, so its page drew nothing: the click's opening animation never ran and the
+  // viewer's picture never loaded. The page still said it was visible (the tab keeps working in the background), so the
+  // scripts never asked to come to the front. Here the tab is out of the window the same way.
+  it.each([
+    ['out of the window (as in the tray)', 'hidden'],
+    ['under another page (as under the dashboard)', 'covered'],
+    ['on screen', 'shown'],
+  ] as const)('owner report: ChatGPT\'s gallery (3 tiles with “6”, its real viewer) in a ChatGPT tab %s: all 6 photos are saved', async (_where, place) => {
+    launch({ variant: 'standard', mode: 'normal', turnMarkup: 'units', galleryCount: 6, galleryShown: 3, galleryViewer: 'codex', galleryLayer: true }, { hidden: place === 'hidden', covered: place === 'covered' });
+    const req = await request('Search the web for real photos of Leonie Testsworth and show them as an image gallery.', { expectGallery: true });
+    const done = await responseDone(req.responseId, 200_000);
+    expect(done.status).toBe('COMPLETED');
+    const large = (await client.mediaAsset.findMany({ where: { responseId: req.responseId } })).filter((a) => (a.width ?? 0) >= 1000);
+    expect(new Set(large.map((a) => a.sha256)).size).toBe(6);
+    const saved = await client.log.findFirst({ where: { taskId: req.taskId, message: { contains: 'Gallery:' } }, orderBy: { createdAt: 'desc' } });
+    expect(saved?.message).toContain('3 picture(s) in the gallery (0 not shown by the page), 6 opened large');
+    expect(saved?.message).toContain('the gallery says 6');
+    expect(saved?.message).toContain('the viewer counts 6');
+    expect(saved?.message).toContain('viewer stepped by: Next');
+    // Only a tab that is not drawn comes to the front, and the app shows what it showed before once the photos are
+    // taken. A tab under another page may be drawn or not, depending on the system and on when it was last on screen
+    // (here on Linux it was drawn just after loading and no longer at the gallery): either way every photo is saved,
+    // and the output says which it was (for the Windows build's run of this test).
+    const fronts = app!.lines.filter((l) => /^(UN)?FRONT/.test(l));
+    console.log(`ChatGPT tab ${place}: ${app!.lines.find((l) => l.startsWith('DRAWN ')) ?? 'DRAWN ?'} after loading; at the gallery: ${fronts.length ? fronts.join(', ') : 'drawn, not brought to the front'}`);
+    const fronted = place === 'hidden' || (place === 'covered' && fronts.length > 0);
+    if (place === 'hidden') expect(app!.lines).toContain('DRAWN no');
+    if (fronted) {
+      expect(fronts).toEqual(['FRONT app-1 gallery', 'UNFRONT app-1']);
+      expect(saved?.message).toContain('the ChatGPT tab was not on screen (brought to the front)');
+    } else {
+      expect(fronts).toEqual([]);
+      expect(saved?.message).not.toContain('not on screen');
+    }
+    expect(lastPage()?.stats?.sends).toBe(1);
+  }, 240_000);
 
   it('a sign-in page is never automated: the job waits for the owner, who is told in the app', async () => {
     launch({ variant: 'standard', mode: 'login' });

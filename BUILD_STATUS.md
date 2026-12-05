@@ -5721,3 +5721,52 @@ npx vitest run --config vitest.integration.config.ts tests/integration/extension
 npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 80 files, 569 tests passed
 ```
+
+## Owner report (2026-12-05): “sometimes my own writers are not used, the built-in ones are”
+
+**Cause (reproduced first):**
+- The workflow's writer (Workflow settings → Writer: “Celebrity 2 for every keyword”) replaced every keyword's writer, also a writer the owner had chosen for that keyword (Add keywords, More → Writer) or that the owner's writer's own keywords had given it.
+- The queue's Writer column kept showing the keyword's own writer, so the owner saw their writer there and got a built-in one. The owner's 2026-12-05 logs show Techeflux articles started with `celebrity2-writer`.
+- **Reproduced on the old code:** a keyword given the owner's writer, workflow writer Celebrity 2. The queue showed `custom-my-celebrity-writer`, and the article was written with `celebrity2-writer`.
+- **Also:**
+  - Add keywords saved a writer the owner chose as theirs only when it differed from the detection.
+  - Writers with a long name (key over 40 characters) could not be set with More → Writer, a campaign row, or the articles filter (`max(40)`).
+
+**Fix:**
+- **`scheduler.writerChoice`:**
+  - A keyword's own writer wins when the owner gave it: `OVERRIDE` (chosen), `SITE_RULE` (the website's routing rules) or `WRITER_RULE` (the writer's own keywords).
+  - The workflow's writer takes the keywords whose writer was only detected (`RULE`) or not chosen.
+  - With the workflow on “Per keyword”, nothing changes.
+  - The article's route decision says `WORKFLOW` only when the workflow's writer was used.
+- **`addKeywords`:** every choice in Add keywords is saved as the owner's (`OVERRIDE`), also one equal to the detection.
+- **Queue view:**
+  - `workflowView` returns each keyword's writer as used, and where it comes from: the article's own (`article`), the keyword's (`keyword`), or the workflow's (`workflow`).
+  - The Writer column shows it, with “(workflow)” and a tooltip.
+  - Add keywords shows the workflow's writer, marked “(workflow)”, for the lines that will get it.
+- **Settings → Writer:** the options read “… for keywords without a writer of their own”, with a help line saying that a writer given to a keyword is always used.
+- **Writer key length:** 80 characters allowed in More → Writer, campaign rows and the articles filter.
+- **No change:**
+  - with no workflow writer, an undecided keyword still waits for the owner, never a built-in by itself;
+  - campaigns and Single Article (their writer is shown per row before anything starts);
+  - no database change.
+
+**Tests:**
+- **New `tests/unit/workflow-writer-choice.test.ts` (3):**
+  - **workflow writer Celebrity 2:** the owner's chosen writer and their writer's keyword rule are used. A detected and an undecided keyword get Celebrity 2. Tigram chosen equal to the detection stays Tigram. The queue shows each writer and its source before and after the start, and the route decision says `OVERRIDE` / `WORKFLOW`.
+  - **“Per keyword”:** an undecided keyword waits and shows no writer.
+  - **Long names:** a writer with a 47-character key can be set in Add keywords and with More → Writer.
+- On the old code these fail; the probe above showed the chosen writer replaced by `celebrity2-writer`.
+
+**Not verified here:** the owner's own workflow settings. The queue's Writer column now shows what each keyword will be written with.
+- **UI, checked in Chromium** (`next dev` on a scratch database: Techeflux, workflow writer Celebrity 2, one of the owner's writers chosen for “buster timothy miller”). No page errors.
+  - **Queue:** “celebrity 2 (workflow)” for the two keywords without a writer of their own, “My Celebrity Writer” for buster.
+  - **Settings → Writer:** the new option names and help line.
+  - **Add keywords:** two new lines previewed as “Celebrity 2 (workflow)”, “every keyword has a writer”.
+
+**Commands run**
+```
+npx vitest run tests/unit/<old-code probe>          # old code: queue showed custom-my-celebrity-writer, article written with celebrity2-writer
+npx vitest run tests/unit/workflow-writer-choice.test.ts   # old code: 3 failed; new: 3 passed
+npx tsc --noEmit                                     # 0 errors
+npx vitest run                                       # 81 files, 572 tests passed
+```

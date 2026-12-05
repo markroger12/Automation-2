@@ -13,7 +13,7 @@ import { retryTask } from '../tasks/lifecycle';
 import { heldForWordPressEdits, overrideQuality } from '../tasks/actions';
 import { deleteTask } from '../tasks/delete';
 import { DEFAULT_SLOT_TIMEZONE, formatInZone, isValidTimeZone, parseSlot, formatSlot, upcomingSlots, zonedParts, zonedTimeToUtc } from './time';
-import { reserveSlot, slotRules, SCHEDULE_LEAD_MS } from './scheduler';
+import { reserveSlot, slotRules, SCHEDULE_LEAD_MS, writerChoice } from './scheduler';
 import { enqueue } from '../queue';
 import { normalizeSearchConsoleProperty } from './search-console';
 import { proofsFor } from '../gsc/proof';
@@ -126,9 +126,10 @@ export async function addKeywords(websiteId: string, raw: unknown) {
   const rows = preview.rows.filter((r) => !r.errors.length && (!r.duplicateOf || keep.has(r.line)));
   await db.workflowKeyword.createMany({
     data: rows.map((r) => {
-      // The owner's choice in Add keywords wins over the detection; “choose later” keeps the line undecided.
+      // The owner's choice in Add keywords wins over the detection; “choose later” keeps the line undecided. A choice
+      // that is the same as the detection is the owner's choice too: it then also wins over the workflow's writer.
       const chosen = input.writers[String(r.line)];
-      const writer = chosen && chosen !== r.writerType ? { writerType: chosen, detectionReason: chosen === 'UNKNOWN' ? 'Left for you to choose.' : 'Chosen by you.', detectionSource: 'OVERRIDE', detectionConfidence: 1 } : null;
+      const writer = chosen ? { writerType: chosen, detectionReason: chosen === 'UNKNOWN' ? 'Left for you to choose.' : 'Chosen by you.', detectionSource: 'OVERRIDE', detectionConfidence: 1 } : null;
       return {
         workflowId: wf.id,
         keyword: r.keyword,
@@ -150,7 +151,8 @@ export async function addKeywords(websiteId: string, raw: unknown) {
 export const keywordActionSchema = z.object({
   keywordIds: z.array(z.string().max(40)).min(1).max(500),
   action: z.enum(['writer', 'skip', 'restore', 'top', 'retry', 'force', 'request-indexing', 'indexing-requested', 'indexed', 'delete', 'move']),
-  writer: z.string().max(40).optional(),
+  // The owner's writers have keys of up to about 50 characters (custom-… from the name).
+  writer: z.string().max(80).optional(),
   /** With “delete”: also delete the keywords' articles from the app (WordPress is never changed). */
   articles: z.boolean().optional(),
   /** With “move”: the day (YYYY-MM-DD, in the workflow's slot time zone) and whether only to preview the new slots. */
@@ -404,9 +406,10 @@ export async function keywordAction(websiteId: string, raw: unknown) {
 }
 
 export async function workflowView(websiteId: string) {
+  await ensureCustomWriters();
   const { site, workflow } = await getWorkflowForSite(websiteId);
   const keywords = workflow ? await db.workflowKeyword.findMany({ where: { workflowId: workflow.id }, orderBy: [{ position: 'asc' }] }) : [];
-  const tasks = keywords.some((k) => k.taskId) ? await db.articleTask.findMany({ where: { id: { in: keywords.map((k) => k.taskId).filter((x): x is string => Boolean(x)) } }, select: { id: true, status: true, wpPostId: true, wpEditUrl: true } }) : [];
+  const tasks = keywords.some((k) => k.taskId) ? await db.articleTask.findMany({ where: { id: { in: keywords.map((k) => k.taskId).filter((x): x is string => Boolean(x)) } }, select: { id: true, status: true, wpPostId: true, wpEditUrl: true, moduleKey: true } }) : [];
   const byId = new Map(tasks.map((t) => [t.id, t]));
   // Screenshots of Search Console's “Indexing requested” (proof of the request, owner request).
   const proofs = await proofsFor(keywords.filter((k) => k.publishedUrl).map((k) => k.id));
@@ -418,7 +421,13 @@ export async function workflowView(websiteId: string) {
     website: { id: site.id, name: site.name, timezone: site.timezone, canPublish: site.canPublish && Boolean(site.canPublishAcknowledgedAt), publicUrl: site.publicUrl },
     workflow: workflow ? { ...workflow, slots: parseJson<string[]>(workflow.slots, []), weekdays: parseJson<number[]>(workflow.weekdays, []) } : null,
     nextSlots,
-    keywords: keywords.map((k) => ({ ...k, secondaryKeywords: parseJson<string[]>(k.secondaryKeywords, []), task: k.taskId ? (byId.get(k.taskId) ?? null) : null, proofId: proofs.get(k.id) ?? null, inspectLink: inspectLinks.get(k.id) ?? null })),
+    keywords: keywords.map((k) => {
+      const task = k.taskId ? (byId.get(k.taskId) ?? null) : null;
+      // The writer shown is the one used (owner report 2026-12-05): the article's own once it started, else the
+      // keyword's (chosen by the owner) or the workflow's writer.
+      const choice = task ? { writer: task.moduleKey, from: 'article' as const } : workflow ? writerChoice(workflow, k) : { writer: null, from: null };
+      return { ...k, secondaryKeywords: parseJson<string[]>(k.secondaryKeywords, []), task, writer: choice.writer, writerFrom: choice.from, proofId: proofs.get(k.id) ?? null, inspectLink: inspectLinks.get(k.id) ?? null };
+    }),
   };
 }
 

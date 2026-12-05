@@ -41,9 +41,31 @@ const SLOT_HORIZON_DAYS = 60;
 
 export type WorkflowWithSite = Workflow & { website: Website };
 
-export function writerFor(wf: Pick<Workflow, 'writerPreference'>, kw: Pick<WorkflowKeyword, 'writerType'>): ActiveModuleKey | null {
-  if (isActiveModuleKey(wf.writerPreference)) return wf.writerPreference;
-  return writerTypeToModule(kw.writerType);
+/** A keyword's writer the owner gave it: chosen (Add keywords, Change writer, an import's writer column), or by the
+ * website's routing rules or the writer's own “Keywords for this writer”. */
+const OWNER_SOURCES = new Set(['OVERRIDE', 'SITE_RULE', 'WRITER_RULE']);
+
+export interface WriterChoiceResult {
+  writer: ActiveModuleKey | null;
+  /** 'keyword': the keyword's own writer; 'workflow': the workflow's writer (Workflow settings → Writer). */
+  from: 'keyword' | 'workflow' | null;
+}
+
+/**
+ * The writer a keyword is written with. Owner report (2026-12-05: “my own writers are sometimes not used, the built-in
+ * ones are”): the workflow's writer (“… for every keyword”) replaced every keyword's writer, also one the owner had
+ * chosen for that keyword, while the queue kept showing the chosen one. Now a writer the owner gave the keyword wins;
+ * the workflow's writer takes the keywords whose writer was only detected, or not chosen yet.
+ */
+export function writerChoice(wf: Pick<Workflow, 'writerPreference'>, kw: Pick<WorkflowKeyword, 'writerType' | 'detectionSource'>): WriterChoiceResult {
+  const own = writerTypeToModule(kw.writerType);
+  if (own && OWNER_SOURCES.has(kw.detectionSource ?? '')) return { writer: own, from: 'keyword' };
+  if (isActiveModuleKey(wf.writerPreference)) return { writer: wf.writerPreference, from: 'workflow' };
+  return { writer: own, from: own ? 'keyword' : null };
+}
+
+export function writerFor(wf: Pick<Workflow, 'writerPreference'>, kw: Pick<WorkflowKeyword, 'writerType' | 'detectionSource'>): ActiveModuleKey | null {
+  return writerChoice(wf, kw).writer;
 }
 
 export const slotRules = (wf: Pick<Workflow, 'slots' | 'weekdays' | 'slotTimezone'>) => ({ slots: parseJson<string[]>(wf.slots, []), weekdays: parseJson<number[]>(wf.weekdays, []), timezone: wf.slotTimezone });
@@ -208,7 +230,7 @@ async function tickWorkflow(wf: WorkflowWithSite, now: Date, report: TickReport)
   let freeSlotsAhead = true;
   for (const kw of waiting) {
     if (backlog >= wf.maxBacklog) break;
-    const writer = writerFor(wf, kw);
+    const { writer, from } = writerChoice(wf, kw);
     if (!writer) {
       const msg = 'Choose a writer for this keyword.';
       if (kw.lastError !== msg) await db.workflowKeyword.update({ where: { id: kw.id }, data: { lastError: msg } });
@@ -249,7 +271,7 @@ async function tickWorkflow(wf: WorkflowWithSite, now: Date, report: TickReport)
           options: { images: wf.imagesOverride === 'on' ? 'on' : wf.imagesOverride === 'off' ? 'off' : 'site', saveToWordPress: true },
           idempotencyKey: `workflow-kw:${kw.id}`,
         },
-        { source: 'WORKFLOW', workflowKeywordId: kw.id, routeDecision: { source: wf.writerPreference === 'AUTO' ? (kw.detectionSource ?? 'RULE') : 'WORKFLOW', moduleKey: writer, rationale: kw.detectionReason, confidence: kw.detectionConfidence } },
+        { source: 'WORKFLOW', workflowKeywordId: kw.id, routeDecision: { source: from === 'workflow' ? 'WORKFLOW' : (kw.detectionSource ?? 'RULE'), moduleKey: writer, rationale: from === 'workflow' ? 'The workflow\'s writer (Workflow settings → Writer).' : kw.detectionReason, confidence: from === 'workflow' ? 1 : kw.detectionConfidence } },
       );
       await db.workflowKeyword.update({ where: { id: kw.id }, data: { status: 'WRITING', taskId: task.id, scheduledAt: reserved, lastError: null } });
       backlog++;

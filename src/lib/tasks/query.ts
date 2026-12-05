@@ -7,7 +7,7 @@ import { parseJson, stringArray } from '../json';
 export const taskListQuerySchema = z.object({
   group: z.enum(['all', 'queued', 'running', 'review', 'paused', 'draft', 'failed', 'cancelled', 'active']).default('all'),
   websiteId: z.string().max(40).optional(),
-  moduleKey: z.string().max(40).optional(),
+  moduleKey: z.string().max(80).optional(),
   q: z.string().max(200).optional(),
   campaignId: z.string().max(40).optional(),
   source: z.string().max(20).optional(),

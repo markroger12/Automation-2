@@ -60,6 +60,10 @@ export interface FakeChatGptConfig {
   galleryLayer?: boolean;
   /** 'codex': this many first clicks leave the copy of the picture standing at its tile, also on a drawn page. */
   galleryStuckOpen?: number;
+  /** Image-search answers show this many pictures from other websites as “Unverified image” with “Load image”. */
+  galleryUnverified?: number;
+  /** With galleryUnverified: the first picture already shows. */
+  galleryLoadedFirst?: boolean;
   /**
    * Owner report (screenshot: 3 tiles, the third with a stacked-pictures icon and “5”; 3 photos were used): the count
    * sits on the last tile, and the viewer is the only way to the other pictures. With 'arrows' its Previous/Next are

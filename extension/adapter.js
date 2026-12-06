@@ -422,6 +422,43 @@
     return img.complete && img.naturalWidth === 0 && /^https?:/i.test(img.currentSrc || img.src || '');
   }
 
+  const LOAD_IMAGE = /^\s*(load image|bild laden)\s*$/i;
+
+  /**
+   * “Load image” buttons of pictures from other websites in this prompt's answer. Owner's screenshots (2026-12-06):
+   * ChatGPT shows such a picture as “Unverified image” with a “Load image” button until the reader allows it to be
+   * loaded. Only buttons in the answer itself: never one in a dialog, the composer or another turn.
+   */
+  function unverifiedPictureButtons(userEl) {
+    return Array.from(document.querySelectorAll('button, [role="button"]')).filter((b) => LOAD_IMAGE.test(b.textContent || '') && isVisible(b) && !b.closest('form, nav, aside, [role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog') && (!userEl || inAnswerOf(userEl, b)));
+  }
+
+  /**
+   * The question a “Load image” button opens: “Load image from evoke.ie?” with the picture's address and its own
+   * “Load image” and “Cancel” (owner's screenshot). Null while it is not shown.
+   */
+  function loadImageDialog() {
+    const shown = qsAll(['[role="dialog"]', '[role="alertdialog"]', '[aria-modal="true"]', 'dialog[open]']).filter(isVisible);
+    return shown.reverse().find((d) => Array.from(d.querySelectorAll('button')).some((b) => LOAD_IMAGE.test(b.textContent || '')) && /https?:\/\//i.test(d.innerText || '')) || null;
+  }
+
+  /** The picture's address the question shows (the first web address in it). */
+  function loadImageAddress(dialog) {
+    const m = /https?:\/\/[^\s"'<>]+/i.exec(dialog.innerText || '');
+    if (!m) return null;
+    try {
+      const u = new URL(m[0]);
+      return /^https?:$/.test(u.protocol) ? u.toString() : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** The question's own “Load image” button. */
+  function loadImageConfirm(dialog) {
+    return Array.from(dialog.querySelectorAll('button')).find((b) => LOAD_IMAGE.test(b.textContent || '') && isVisible(b)) || null;
+  }
+
   /**
    * One picture per gallery tile, in page order. Owner's page structure copies (2026-11-30): a ChatGPT tile can hold a
    * second, see-through picture over the first, inside the same “Open image N” button; counting both made 3 tiles look
@@ -987,6 +1024,10 @@
     galleryCount,
     tilePictures,
     pageDraws,
+    unverifiedPictureButtons,
+    loadImageDialog,
+    loadImageAddress,
+    loadImageConfirm,
     viewerCounter,
     pressViewerKey,
     viewerStrip,

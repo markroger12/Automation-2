@@ -234,6 +234,33 @@ export async function indexingTick(now = new Date(), maxChecks = 20): Promise<{ 
   return { submitted, checked, indexed };
 }
 
+/**
+ * Owner request (2026-12-06): “Check indexing” on the keyword queue — the same Google search as the daily check
+ * (Serper, `site:` + the post's address), now. Found → INDEXED, and a waiting request is cancelled. Not found → the
+ * keyword says so; the automatic requests and searches go on as planned. An INDEXED keyword is never stepped back.
+ */
+export async function checkIndexNow(keywordId: string, now = new Date()): Promise<{ result: 'indexed' | 'not-yet' | 'not-published' | 'error'; message: string }> {
+  const kw = await db.workflowKeyword.findUniqueOrThrow({ where: { id: keywordId }, include: { workflow: { select: { website: { select: { name: true, language: true } } } } } });
+  if (!kw.publishedUrl || !['PUBLISHED', 'INDEXING_REQUESTED', 'INDEXED'].includes(kw.status)) return { result: 'not-published', message: `“${kw.keyword}” is not published yet.` };
+  const when = now.toISOString();
+  try {
+    const r = await googleIndexCheck(kw.publishedUrl, kw.workflow.website.language);
+    if (r.found) {
+      await db.workflowKeyword.update({ where: { id: kw.id }, data: { status: 'INDEXED', indexingStatus: `Google: found in Google search (${r.query}) · checked ${when} (Check indexing)`, indexCheckAt: null } });
+      await db.queueJob.updateMany({ where: { queue: 'gsc', idempotencyKey: `gsc-index:${kw.id}`, status: 'WAITING' }, data: { status: 'CANCELLED', finishedAt: now, error: 'Google search already shows the URL.' } });
+      await log({ category: 'search', message: `${kw.workflow.website.name}: “${kw.keyword}” is on Google — found in Google search (${r.query}), checked by the owner.` });
+      return { result: 'indexed', message: `“${kw.keyword}” is on Google.` };
+    }
+    const next = kw.status !== 'INDEXED' && kw.indexCheckAt ? ` The next automatic search is at ${kw.indexCheckAt.toISOString()}.` : '';
+    const note = kw.status === 'INDEXED' ? `Google: not in this search (${r.query}, ${r.results} result(s), checked ${when} with Check indexing); it was found in Google search before, so it stays indexed.` : `Google: not in Google search yet (${r.query}, ${r.results} result(s), checked ${when} with Check indexing).${next}`;
+    await db.workflowKeyword.update({ where: { id: kw.id }, data: { indexingStatus: note } });
+    return { result: 'not-yet', message: `“${kw.keyword}” is not in Google search yet.` };
+  } catch (error) {
+    const why = error instanceof IndexCheckError ? error.message : checkError(error);
+    return { result: 'error', message: `“${kw.keyword}”: Google search not checked (${why}).` };
+  }
+}
+
 /** Node's fetch says only “fetch failed”: name the network problem behind it. */
 function checkError(error: unknown): string {
   const cause = (error as { cause?: { code?: string; message?: string } } | null)?.cause;

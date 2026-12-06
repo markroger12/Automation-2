@@ -155,7 +155,7 @@ describe('move keywords to another day', () => {
     const tomorrow = new Date(Date.now() + 5 * 3_600_000 + 86_400_000).toISOString().slice(0, 10);
     const r = await wf.keywordAction(siteId, { keywordIds: [waiting.id], action: 'move', date: tomorrow, dryRun: true });
     expect(r).toMatchObject({ changed: 0, plan: [expect.objectContaining({ keyword: 'planned then skipped' })] });
-    expect(Date.parse((r as { plan: { to: string }[] }).plan[0].to)).toBeGreaterThanOrEqual(Date.parse(`${tomorrow}T00:00:00+05:00`));
+    expect(Date.parse((r as unknown as { plan: { to: string }[] }).plan[0].to)).toBeGreaterThanOrEqual(Date.parse(`${tomorrow}T00:00:00+05:00`));
   });
 });
 

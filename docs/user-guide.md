@@ -282,7 +282,8 @@ The editorial humanizer is **off by default**. To turn it on for a website, go t
   - the **keyword** opens its article page in the app (`/articles/<id>`) once an article was started for it; a keyword without an article yet stays plain text;
   - one line per keyword; Google's answer is shortened to one line with its times in Pakistan time — the arrow at its end shows the whole message;
   - **Links** are small buttons: live post, Search Console screenshot, inspect in Search Console;
-  - with keywords selected: Retry, Force continue, Request indexing, **Move to day** and Delete, and under **More** the writer, To top, Skip, Restore, Mark requested and Mark indexed;
+  - with keywords selected: Retry, Force continue, Request indexing, **Check indexing**, **Move to day** and Delete, and under **More** the writer, To top, Skip, Restore, Mark requested and Mark indexed;
+  - **Check indexing** searches Google now, with the same search as the daily check (Serper: `site:` + the post's address, one search per keyword, at most 50 per click; needs `SERPER_API_KEY` in `.env`). A post Google shows becomes **indexed** and a waiting indexing request is cancelled; a post not found yet says so on its line, and the automatic requests and searches go on as planned. The message sums it up (e.g. “2 on Google, 1 not in Google search yet”);
   - **Move to day** (e.g. select all → Tomorrow): the selected keywords take that day's free slots in queue order, and the window shows every new slot before anything changes. When the day has too few free slots, the rest go to the next day(s).
     - A post already scheduled in WordPress gets its new time in WordPress through the usual scheduling path (publishing permission, read back). A post WordPress publishes within 10 minutes is left as it is.
     - A keyword not started yet keeps its new slot and starts within the write-ahead time before it.

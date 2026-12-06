@@ -6,7 +6,7 @@ import type { UpdateCheck, UpdateStatus } from '@/lib/update/service';
 import type { AutoCheckState } from '@/lib/update/auto-check';
 import type { Toast } from '@/lib/notify/windows';
 
-/** Owner request (2026-11-05): “tool update ko notification” — say when GitHub has a new version of the app. */
+/** Owner request (2026-11-05): “a notification for tool updates” — say when GitHub has a new version of the app. */
 // The database is set up before the modules load (they open it when imported).
 let auto: typeof import('@/lib/update/auto-check');
 let settings: typeof import('@/lib/settings');

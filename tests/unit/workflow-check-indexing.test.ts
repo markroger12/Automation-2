@@ -5,8 +5,8 @@ import type { PrismaClient } from '@prisma/client';
 import { setupTestDb } from '../helpers/test-db';
 
 /**
- * Owner request (2026-12-06, screenshot of the keyword queue's selection bar): “check indexing ka option add krde na
- * throw serper ai” — whether the selected keywords' posts are on Google now, with the same Google search as the daily
+ * Owner request (2026-12-06, screenshot of the keyword queue's selection bar): “add a Check indexing option, through
+ * Serper” — whether the selected keywords' posts are on Google now, with the same Google search as the daily
  * check (Serper, `site:` + the post's address). A fake Serper shows the URLs in `onGoogle`.
  */
 let client: PrismaClient;

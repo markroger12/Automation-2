@@ -1,10 +1,10 @@
 # Windows test prompt for an AI agent
 
-Owner's note (Roman Urdu):
-- Yeh poora prompt apne laptop par kisi AI agent ko paste karein jis ke paas aap ke PC ka access ho (jaise Claude desktop app with computer use). Neeche "Prompt" wali line se aakhir tak copy karein.
-- Agent app install karke har cheez check karega aur aakhir me `report.md` dega. Woh report yahan paste kar dein, main bugs theek kar dunga.
-- Jahan password, API key, CAPTCHA, ya Google/ChatGPT/WordPress login aaye, agent ruk kar aap se kahega. Woh kaam aap khud karein.
-- Is me woh tests hain jo cloud me nahi ho sakte: Windows installer, tray aur taskbar, app ke tabs, asli ChatGPT, Search Console aur Gemini, updates, memory.
+Owner's note:
+- Paste this whole prompt into an AI agent on your laptop that has access to your PC (for example the Claude desktop app with computer use). Copy from the "Prompt" line below to the end.
+- The agent installs the app, checks everything and gives a `report.md` at the end. Paste that report here and the bugs will be fixed.
+- Where a password, an API key, a CAPTCHA, or a Google/ChatGPT/WordPress sign-in comes up, the agent stops and asks you. Do that part yourself.
+- It covers the tests that cannot run in the cloud: the Windows installer, the tray and taskbar, the app's tabs, the real ChatGPT, Search Console and Gemini, updates, memory.
 
 ---
 
@@ -107,9 +107,9 @@ You are testing a Windows desktop program, **Blog Automation Studio**, on this P
 1. **The key:** ask the owner to open **Settings → Help assistant**, paste their own Gemini API key, press **Save**, then **Test connection**. Do not read or copy the key yourself. Record what the test says.
 2. **Questions.** Click **Ask** in the top bar and ask, one at a time, waiting for each answer:
    1. `how do i add website`
-   2. `mera article kyun ruka?`
+   2. `why did my article stop?`
    3. `ChatGPT is not connected. What should I do?`
-   4. a follow-up to the last answer, for example `aur uske baad?`
+   4. a follow-up to the last answer, for example `and after that?`
 3. **Each answer:** record the answer's look (numbered steps, bold words, sub-points), how many seconds it took, and whether the page stayed usable.
 4. **If something breaks.** If at any point the dashboard shows "Application error", "This page ran into a problem", a white or empty page, or the Ask button turns amber:
    1. Screenshot it.

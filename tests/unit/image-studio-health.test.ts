@@ -88,8 +88,8 @@ describe('site health and upload names (database)', () => {
     expect(keywordFileStem('Jürgen Müller Vermögen', 'de')).toBe('juergen-mueller-vermoegen');
     expect(keywordFileStem('Straße', 'de')).toBe('strasse');
     // Nothing usable (another script): the earlier name.
-    expect(keywordFileStem('محمد صلاح')).toBeNull();
-    expect(wpUploadName(asset, { keyword: 'محمد صلاح', language: 'en', index: 1 })).toEqual(wpUploadName(asset));
+    expect(keywordFileStem('王菲')).toBeNull();
+    expect(wpUploadName(asset, { keyword: '王菲', language: 'en', index: 1 })).toEqual(wpUploadName(asset));
     expect(keywordFileStem('x'.repeat(200))).toHaveLength(80);
   });
 

@@ -1,6 +1,6 @@
 # Builds the Windows installer of the desktop app (owner request: “open the .exe and the app opens; no cmd”).
 # The installer is attached to the run as the artifact “Blog-Automation-Studio-Setup”. A build of main is also published
-# as a GitHub release, which the installed app updates from (owner's go-ahead, 2026-11-12: “haan, release publish kro”).
+# as a GitHub release, which the installed app updates from (owner's go-ahead, 2026-11-12: “yes, publish the release”).
 name: Desktop app (Windows installer)
 
 on:

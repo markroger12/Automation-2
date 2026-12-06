@@ -1,7 +1,7 @@
 import type { CustomWriterConfig, WriterBase, WriterStatus } from './types';
 
 /**
- * The writer file (Writers → Export / Import; owner request 2026-11-06: “writer import export ka option add kr”).
+ * The writer file (Writers → Export / Import; owner request 2026-11-06: “add a writer import/export option”).
  * Client-safe: the constants and shapes both the page and the server use. A file holds each writer's name, settings and
  * current prompts: no passwords, keys, websites or articles.
  */

@@ -17,7 +17,7 @@ import {
 } from './file-format';
 
 /**
- * Writers → Export / Import (owner request 2026-11-06: “writer import export ka option add kr”): a writer's settings and
+ * Writers → Export / Import (owner request 2026-11-06: “add a writer import/export option”): a writer's settings and
  * current prompts in one JSON file, to keep as a backup, move to another PC, or share. An import shows each writer of
  * the file first; a writer is added as a new draft (unless the owner asks to make the active ones active), or updates
  * the same writer here (its prompt becomes a new version, the old one stays under Versions). Nothing from the file is

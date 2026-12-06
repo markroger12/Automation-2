@@ -3,7 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { setupTestDb } from '../helpers/test-db';
 
 /**
- * Owner report (2026-12-05): “kabhi kabhi ya hota ke jo mare custom writers han vo use nahi hote, builtin use hote ha”.
+ * Owner report (2026-12-05): “sometimes my custom writers are not used; the built-in ones are used instead”.
  * The workflow's writer (Workflow settings → Writer: “Celebrity 2 for every keyword”) replaced every keyword's writer,
  * also the owner's own writer chosen for that keyword, while the queue kept showing the chosen one.
  */

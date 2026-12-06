@@ -128,7 +128,7 @@ describe('the keyword of a post the app did not write', () => {
   });
 });
 
-/** Owner request 2026-11-27: “yaha per filters toh add kr or sorting bhi add kr”. */
+/** Owner request 2026-11-27: “add filters here, and sorting too”. */
 describe('the list of posts: filters, order and counts', () => {
   const now = new Date('2026-11-27T12:00:00Z');
   const ago = (months: number) => new Date(now.getTime() - months * 30.44 * 86_400_000);

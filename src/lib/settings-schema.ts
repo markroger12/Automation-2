@@ -97,7 +97,7 @@ export const seoSettingsSchema = z.object({
   previousArticleLink: z.boolean().default(true),
   relatedArticleLink: z.boolean().default(true),
   /**
-   * “Update to latest” (owner request 2026-12-05: “1 sa 2 or internal links ajae article me kisi bhi word per”): new
+   * “Update to latest” (owner request 2026-12-05: “add 1 to 2 more internal links on any word of the article”): new
    * internal links an updated post gets, to published posts of the website it already mentions, on those words.
    */
   updateInternalLinks: z.number().int().min(0).max(2).default(2),

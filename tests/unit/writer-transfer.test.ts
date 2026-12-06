@@ -4,7 +4,7 @@ import { setupTestDb } from '../helpers/test-db';
 import type { ImportPreviewItem, ImportResult, WriterFile } from '@/lib/writers/file-format';
 
 /**
- * Owner request (2026-11-06): “writer import export ka option add kr” — a writer (or all of them) as a file, and the
+ * Owner request (2026-11-06): “add a writer import/export option” — a writer (or all of them) as a file, and the
  * file imported on another PC or as a backup: every writer is shown first, then added as a draft or updates the same
  * writer here; nothing broken or unknown gets in.
  */

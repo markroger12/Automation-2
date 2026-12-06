@@ -4,7 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import { Card, Chip, type ChipTone } from '@/components/ui';
 
 /**
- * The links of an update (owner request 2026-12-05: “external links bhi update ho or internal links bhi”): what the
+ * The links of an update (owner request 2026-12-05: “update the external links and the internal links too”): what the
  * app checked, kept, changed, removed and added, each with the reason. Mirrors lib/posts/links.ts LinkChange.
  */
 export interface LinkChange {

@@ -16,8 +16,8 @@ import { linksChanged, type LinkUpdateResult } from './links';
 import { viewPosts, type PostView } from './list-view';
 
 /**
- * “Update to latest” (owner request 2026-11-27: “old articles ko latest per update … jin articles ka data tool per
- * nahi ha vo bhi update kre data collect krke website sa”): the website's posts read into the app, each updated by
+ * “Update to latest” (owner request 2026-11-27: “update old articles to the latest … also the articles whose data
+ * is not in the tool, collecting the data from the website”): the website's posts read into the app, each updated by
  * ChatGPT on request, checked, compared, and written to the same WordPress post only after the owner approves it.
  */
 

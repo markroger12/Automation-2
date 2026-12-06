@@ -10,7 +10,7 @@ import { Checkbox, Field, Input, Select } from '@/components/form';
 import { Alert, Chip, cx } from '@/components/ui';
 
 /**
- * Writers → Import (owner request: “writer import export ka option add kr”). Choose a file made with Export; every writer
+ * Writers → Import (owner request: “add a writer import/export option”). Choose a file made with Export; every writer
  * of the file is shown with what will happen (add as a new draft, update the same writer here, or skip) before
  * anything is saved.
  */

@@ -84,7 +84,7 @@ describe('askGemini', () => {
 });
 
 describe('help assistant instructions', () => {
-  it('always ask for answers in English, also to a question in Roman Urdu (owner rule, 2026-11-13)', () => {
+  it('always ask for answers in English, whatever language the question is in (owner rule, 2026-11-13)', () => {
     expect(ASSISTANT_SYSTEM).toMatch(/Always answer in clear, simple English/);
     const all = assistantInstructions('Worker: online.');
     expect(all).toContain('The app right now:\nWorker: online.');

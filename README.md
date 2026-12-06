@@ -8,15 +8,15 @@ You give it keywords. It researches, writes, adds FAQs, a Quick Bio table, image
 
 ---
 
-## Jaldi shuru (Roman Urdu)
+## Quick start
 
-1. Upar wale link se **Setup .exe** download karein aur chalayein. Installer poochega kahan install karna hai; aam tor par default theek hai.
-2. Pehli baar app **data folder** poochegi. Purana folder hai (jaise `F:\claude\Automation-2\data`) to **Choose my data folder…**, warna **Start with a new data folder**.
-3. Overview par **Finish setting up** card aayega. Us ke teen step karein:
-   - **ChatGPT** tab (Ctrl+2) me sign in;
-   - **Websites → Add website** (WordPress user name aur password);
-   - **Single Article** se pehla article.
-4. Koi sawal ho to upar **Ask** button dabayein (help assistant, Settings me free Gemini key daal kar).
+1. Download the **Setup .exe** from the link above and run it. The installer asks where to install; the default is fine for most people.
+2. On first start the app asks for its **data folder**. If you already have one (for example `F:\claude\Automation-2\data`), choose **Choose my data folder…**; otherwise **Start with a new data folder**.
+3. The Overview shows a **Finish setting up** card. Do its three steps:
+   - sign in on the **ChatGPT** tab (Ctrl+2);
+   - **Websites → Add website** (WordPress user name and password);
+   - your first article from **Single Article**.
+4. Questions? Press **Ask** at the top (the help assistant; add a free Gemini key in Settings).
 
 ---
 
@@ -38,7 +38,7 @@ You give it keywords. It researches, writes, adds FAQs, a Quick Bio table, image
 | **Update old posts** | Read your published posts from WordPress, also those the app did not write, and let ChatGPT bring them up to date with sources. Dead and moved links are fixed, 1–2 internal links are added on words the post already uses, and the “Also read” line stays exactly as it is. The app checks each update, shows what changed, and writes it to the same post only after you approve, with undo. |
 | **Live progress** | Each article shows its steps live, with how long each took and about how long is left, from your own earlier articles. |
 | **Work at a glance** | The tray icon and the taskbar show what the app is doing; **Pause** stops new work with one click; **quiet hours** pause it every night. |
-| **Help assistant** | Ask questions about the app from the **Ask** button and get answers in English, also when you ask in Roman Urdu (optional, with your free Google Gemini key). |
+| **Help assistant** | Ask questions about the app from the **Ask** button and get answers in English, whatever language you ask in (optional, with your free Google Gemini key). |
 
 ## Install
 

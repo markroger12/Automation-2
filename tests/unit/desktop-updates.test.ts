@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Owner request (2026-11-12): “app me bhi update vala feature”. desktop/updates.cjs with a fake updater in place of
+ * Owner request (2026-11-12): “the update feature in the app too”. desktop/updates.cjs with a fake updater in place of
  * electron-updater: what the app shows at each step, and that it installs only a downloaded version, only when asked.
  */
 const require = createRequire(import.meta.url);

@@ -10,7 +10,7 @@ import type { WpClient } from './client';
 const GERMAN: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' };
 
 /**
- * The article's keyword as an image file name (owner request 2026-11-07: “image ka name keyword hi hona chahiye:
+ * The article's keyword as an image file name (owner request 2026-11-07: “the image's name should be the keyword:
  * example-keyword.png”): lower case, words joined by “-”, accents removed (German umlauts as ae/oe/ue). Null when
  * nothing usable is left (a keyword in another script).
  */

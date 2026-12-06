@@ -10,8 +10,8 @@
 !macroend
 
 ; ---------------------------------------------------------------------------------------------------------------------
-; App updates with a window (owner request 2026-11-13: “restart to update per click krne ke baad kuch asa show ho
-; installer ya updating jasa koi popup”). “Restart to update” runs this installer with --updated --force-run, no longer
+; App updates with a window (owner request 2026-11-13: “after clicking Restart to update, show something
+; like an installer or an updating popup”). “Restart to update” runs this installer with --updated --force-run, no longer
 ; silently (desktop/updates.cjs): its window shows the progress and it asks nothing. The install mode stays as it is,
 ; the folder page is left out by electron-builder already, the last page is left out here, and the new version opens
 ; by itself. A first install (the downloaded .exe, no --updated) shows every page as before.

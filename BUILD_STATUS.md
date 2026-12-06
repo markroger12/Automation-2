@@ -3166,7 +3166,7 @@ npx vitest run --config vitest.integration.config.ts tests/integration/extension
 
 ## Desktop app 3.2.0 (owner request, 2026-10-23): “the browser inside the app”
 
-The owner: “aby bhai app chrome toh jasa phale use ho rha tha vasa hi use ho rha ha mana bola tha browser bhi app ke ander hi ho.” (The app still used Chrome as before; the browser should be inside the app.)
+The owner: “the app still uses Chrome the same way as before; I said the browser should be inside the app.” (The app still used Chrome as before; the browser should be inside the app.)
 
 **Research first (owner asked to look up which browsers Google trusts):**
 - Google's sign-in accepts real browsers (Chrome, Edge, Firefox, Safari, Opera).
@@ -3625,7 +3625,7 @@ npx vitest run --config vitest.integration.config.ts tests/integration/extension
 
 ## Owner request (2026-10-30): Windows notifications
 
-“Just Windows notification … workflow ka bhi alert agher koi article review per ha.”
+“Just Windows notification … also an alert for the workflow when an article is waiting for review.”
 - **Shown by Windows itself** (`src/lib/notify/windows.ts`): a toast through the built-in Windows PowerShell 5.1 WinRT API, with PowerShell's own app id (no registration, nothing installed, no outside service).
   - The script goes in through stdin. The text goes in as XML (escaped) through an environment variable, so nothing the app writes is run as a command.
   - A click (or **Open**) opens the dashboard page.
@@ -3688,7 +3688,7 @@ node <scratch>/ideas.mjs <out>                   # results above
 
 ## Owner request (2026-10-30): every page good-looking and user friendly
 
-“Is page ko bhi good looking and user friendly bana. Pure tool ko hi bana har page ko” (with a screenshot of Website Control).
+“Make this page good looking and user friendly too. Do it for the whole tool, every page” (with a screenshot of Website Control).
 - **Method:** every page in the menu, plus an article, a website and a new campaign, was screenshotted on the scratch database at 1440 px. The worst ones were redone, then checked again in light, dark and at 390 px.
 - **Website Control:** summary tiles; one card per site with its health problem in one line, facts with icons, articles by state (review and failed link to the queue) and the controls in a footer; Copy settings in a window.
 - **Publishing Calendar:** a two-week grid (seven days per row), slots coloured by state with a legend, free slots on one dashed line, today outlined. 4,061 px → 1,141 px.
@@ -3720,7 +3720,7 @@ npx next build                                             # compiled successful
 
 ## Owner request (2026-10-30): Add website window, and automatic WordPress login
 
-“Add website popup ka UI sahi krde … manual login hata da, add website ke sath hi password dalne ka add krde, phir vo auto login krle.”
+“Fix the Add website popup's UI … remove the manual login, let me enter the password together with Add website, then it signs in by itself.”
 - **A rule changed at the owner's request.** Until now the tool never asked for, stored or typed a WordPress password (the owner logged in once in a visible window). The owner now wants the password given with the website and the app to log in by itself. How the password is protected:
   - **Storage:** `src/lib/wp-credentials.ts` stores the user name and password per website with AES-256-GCM, bound to the website id, in `data/credentials/wordpress-logins.json`. The random key is next to it in `wordpress-logins.key`; both files are mode 600.
   - **Where it never goes:** the database, logs (which also redact password keys), backups, the diagnostic bundle, and the browser. The dashboard API returns only the user name, when it was saved, and the last automatic login.
@@ -3881,7 +3881,7 @@ node tests/.tmp/ui/move.mjs <out> light|dark                               # res
 
 ## Owner request (2026-10-31): the article page, tidied
 
-Screenshots of the “morgan carey” article (Overview, Research, Images, Links, WordPress): “yaha koi ui bhi better krde”.
+Screenshots of the “morgan carey” article (Overview, Research, Images, Links, WordPress): “make the UI here better too”.
 - **Tabs on one row:** the technical tabs (Stages, Prompt / Response, Logs, Conversation) open from **More** (a new optional `more` list on the shared `Tabs`). The menu's tab shows the name of the open tab. Tab padding went from 12 to 10 px a side.
   - Measured: the row needs 926 px; there is 950 px at a 1280 px window. Before: 970 px of tabs, two rows from 1440 px down.
 - **Overview (`overview-tab.tsx`):**
@@ -3980,7 +3980,7 @@ npx tsx <scratch>/edges.mjs, featured-real.ts, enhance-compare.mjs        # resu
 
 ## Owner request (2026-10-31): the Quality report, tidied
 
-Screenshot of an article's Quality report (Mallory Plotnik: 1 hard stop, a long list of warnings with “RESEARCH_EVIDENCE” links): “abhi yaha ka ui sahi kr”.
+Screenshot of an article's Quality report (Mallory Plotnik: 1 hard stop, a long list of warnings with “RESEARCH_EVIDENCE” links): “fix the UI here now”.
 - **Shared parts:** the findings go through the same parser as the article's Notes (`parseReviewNote`). Its group and row rendering moved into `NoteGroups` / `NoteRow` in `review-notes.tsx`, used by both.
   - Each row has a short title (“4 unsupported family/relationship claims · paragraph 38”) and a one-line quote.
   - A click shows the research notes and what to do.
@@ -4133,7 +4133,7 @@ Screenshot of the Workflow queue: 42 keywords, the newest on “Page 5 of 5”.
 
 ## Owner request (2026-11-04): back to the code before the gallery fix (extension 3.5.4)
 
-Owner: “is fix ke baad se pura tool kharab hogya ha … is sa phale vala code hi laga da again”. Images were sometimes not taken, and ChatGPT had problems before the research stage completed.
+Owner: “since this fix the whole tool is broken … put the earlier code back again”. Images were sometimes not taken, and ChatGPT had problems before the research stage completed.
 - **Reverted:** `git revert` of 1b6a9d2 (Retry with a fresh prompt, extension 3.5.3 stall rule), cbb593b (extension 3.5.2) and c3501a8 (extension 3.5.1). The three sections above stay as history; their code is gone.
 - **Version 3.5.4:** the extension code is 3.5.0's again under a new number. An extension on 3.5.1–3.5.3 then sees a version mismatch and reloads itself from the folder when idle; the Automation Chrome page shows 3.5.4.
 - **Kept:** the keyword queue newest first, and everything before 3.5.1.
@@ -4155,10 +4155,10 @@ npx vitest run --config vitest.integration.config.ts tests/integration/extension
 
 ## Owner request (2026-11-04): a new writer “Celebrity 2” with the owner's own prompt
 
-Owner: “ek or celebrity writer ka module add kr celebrity 2 ke name sa”, with the full prompt, a video of ChatGPT's answer and the answer pasted (Andrea Soros).
-- **Images:** “images vala prompt apni use krle” (use the app's own image prompts).
+Owner: “add another celebrity writer module named Celebrity 2”, with the full prompt, a video of ChatGPT's answer and the answer pasted (Andrea Soros).
+- **Images:** “use its own images prompt” (use the app's own image prompts).
 - **Owner's answers to the questions:**
-  - Title: “title ka step rakhna ha” — with or without a title, a title is generated.
+  - Title: “keep the title step” — with or without a title, a title is generated.
   - Category: celebrity writers always use “Celebrity”; German websites use “Prominente”. This applies to both celebrity writers.
   - Writer: for a person keyword the owner chooses which writer writes it.
 
@@ -4291,7 +4291,7 @@ npx vitest run --config vitest.integration.config.ts tests/integration/wordpress
 
 ## Owner request (2026-11-04): one indexing request a day; “indexed” from Google search, not Search Console
 
-Owner: “din me ek article bas ek bar hi indexing ki request ho … check … google search ki api sa ho, search console sa nahi”. Answer to the question: “roz ek bar request or 24 hours ke baad check index howa ke nahi howa. or agher index nahi howa toh again request”.
+Owner: “request indexing for an article only once a day … check … with the Google search API, not Search Console”. Answer to the question: “one request a day, and after 24 hours check whether it was indexed. If it was not indexed, request again”.
 - **One request per article per day** (`REQUEST_EVERY_MS`, `nextRequestAllowedAt`): a request is not made within a day of the last one.
   - The last one is the last request Google accepted, or one the owner marked as made, or an attempt that ended in an error (the click may have reached Google).
   - The rule is applied when Automation Chrome takes a request, so it covers every way of asking: automatic, again after a search, the owner's **Request indexing** (“requested less than a day ago; the next request is made at …”), and **Request now**.
@@ -4343,7 +4343,7 @@ npx next build                                                                  
 
 ## Owner report (2026-11-05): two uploads, and ChatGPT's photo was not used
 
-Screenshot (Fausto Xavier Aguilera, Images tab): the two-photo featured image used the owner's two uploads. The one ChatGPT photo under “Collected photos” was not used anywhere. Owner: “jab tek me chatgpt ki images ki don't use nai krun jab tek use krni ha”.
+Screenshot (Fausto Xavier Aguilera, Images tab): the two-photo featured image used the owner's two uploads. The one ChatGPT photo under “Collected photos” was not used anywhere. Owner: “until I set ChatGPT's images to don't use, keep using them”.
 - **Cause (reproduced):** on Regenerate images, the uploads were too few for the 4 places, so the run searched ChatGPT again.
   - That search brought nothing, so the stage came back to ask once more in a new chat.
   - On that second pass, the photos collected before for the article (the ChatGPT photo) were not added to the gallery any more: the code skipped them after an empty search.
@@ -4404,7 +4404,7 @@ npx next build                                                                  
 
 ## Owner request (2026-11-05): 30 secondary keywords instead of 20
 
-Screenshot: a workflow/import row was **invalid**: “More than 20 secondary keywords.” The owner: “30 krde isko bhi”.
+Screenshot: a workflow/import row was **invalid**: “More than 20 secondary keywords.” The owner: “make this one 30 too”.
 - **Change:** one limit, `MAX_SECONDARY_KEYWORDS = 30` (`src/lib/content/text.ts`), used by both checks:
   - the import / workflow keyword parser (`src/lib/campaigns/parse.ts`): “More than 30 secondary keywords.”;
   - the article input (`src/lib/tasks/create.ts`, Single Article, bulk rows, workflow tasks): “At most 30 secondary keywords”.
@@ -4424,7 +4424,7 @@ npx tsc --noEmit                              # 0 errors
 
 ## Owner request (2026-11-05): a notification when the tool has an update
 
-The owner: “tool update ko notification vagera kuch asa set krde”. Before, a new version was only seen after pressing **Check for updates** in Settings → App updates.
+The owner: “set up something like a notification for tool updates”. Before, a new version was only seen after pressing **Check for updates** in Settings → App updates.
 - **The worker looks by itself** (`src/lib/update/auto-check.ts`, loop `app-update-check`, a tick every 5 min):
   - It looks at GitHub every hour, and at once after it starts, so a finished update or a `git pull` is seen right away. The look is the same `git fetch` comparison as Check for updates.
   - It does not look in the desktop app (that updates with its installer) or while an update runs.
@@ -4555,7 +4555,7 @@ npx next build                                        # compiled
 
 ## Owner request (2026-11-05): writers built in the app (Writers → New writer), “fully advanced + user friendly”
 
-The owner: “ab mujhe agher koi new write add krna ha toh tujhe bolna parta ha … me jab chaon module add krlon” — then chose Option 1 (a writer builder in the app).
+The owner: “now when I want to add a new writer I have to ask you … I should be able to add a module whenever I want” — then chose Option 1 (a writer builder in the app).
 - **Data:**
   - `CustomWriter` (new migration `20261105150000_custom_writers`, a new table only). The writer's prompts are `PromptTemplate` rows under its key `custom-…`, so every save is a version and Prompt Manager lists them under the writer's name.
   - Settings (`src/lib/writers/types.ts`):
@@ -4619,7 +4619,7 @@ node scratchpad/cw-smoke.mjs, cw-smoke2.mjs                              # Chrom
 
 ## Owner request (2026-11-05): “Use in featured / Use in body” on uploaded and ChatGPT photos
 
-Screenshot: the Images tab of an article, with one upload (Your photos) and one ChatGPT photo (Collected photos), each offering only “Don't use”. The owner: “images me ek option hi add krde … use in featured use in body … uploaded images me bhi or chatgpt vali images me bhi”.
+Screenshot: the Images tab of an article, with one upload (Your photos) and one ChatGPT photo (Collected photos), each offering only “Don't use”. The owner: “add an option for images … use in featured, use in body … for uploaded images and for ChatGPT's images too”.
 - **Data:** `MediaAsset.usePlace` (FEATURED | BODY | null), new migration `20261105170000_media_use_place` (ADD COLUMN, no data change).
   - It is set with `setTaskImagePlace` through `PATCH /api/tasks/[id]/images/[assetId]` (`{ place }`).
   - Only an upload or a collected photo the article may use can be given a place.
@@ -4714,7 +4714,7 @@ node scripts/ensure-prisma-client.mjs                                           
 npx vitest run                                                                                        # 65 files, 453 tests pass
 ```
 
-## Owner request (2026-11-06): “writer import export ka option add kr”
+## Owner request (2026-11-06): “add a writer import/export option”
 
 Your own writers can now be saved to a file and brought back, on this PC or another one.
 - **Export:**
@@ -4771,7 +4771,7 @@ npx next build                                         # compiled (/api/writers/
 node scratchpad/transfer-smoke.mjs                     # Chromium: export, import preview, import, again, phone dark
 ```
 
-## Owner request (2026-11-07): “again indexing ko 48 hours ke baad krde”
+## Owner request (2026-11-07): “request indexing again after 48 hours”
 
 When Google search does not show a published workflow post, indexing is now requested again 48 hours after the last request. Before, it was requested again at once, a day after the last request.
 - **Flow:**
@@ -4834,7 +4834,7 @@ npx vitest run                                                                  
 npx tsc --noEmit                                                                        # 0 errors
 ```
 
-## Owner request (2026-11-07): “custom writer me photos ka custom prompt”
+## Owner request (2026-11-07): “a custom photo prompt in a custom writer”
 
 A writer of your own can now use its own photo prompts instead of the app's.
 - **Setting:** `config.photoPrompts` (`app` by default, or `own`) in `src/lib/writers/types.ts`. The Photos & links section shows it when photos are on.
@@ -4875,7 +4875,7 @@ npx tsc --noEmit                                                                
 
 ## Desktop app (2026-11-08): all features of the main branch, and several ChatGPT prompts at once
 
-Owner request: “sare features app me bhi krde”, and “app me sirf ek hi chatgpt chalti hai, ek bar me ek hi tab active hota hai”. The desktop app stays on its own branch (`claude/desktop-app`), as the owner asked.
+Owner request: “put all the features in the app too”, and “only one ChatGPT runs in the app; only one tab is active at a time”. The desktop app stays on its own branch (`claude/desktop-app`), as the owner asked.
 - **Merge:** `claude/confident-brown-pwlrz6` (up to d564901) merged into `claude/desktop-app`. It brings the features since the upload-order fix: custom writers, writer import/export, own photo prompts, keyword image names, photo places, the missed-schedule fix, 48-hour indexing, update notifications and the rest.
   - One conflict, in `src/worker/runtime.ts`: the worker now stops over IPC for both the desktop app (`shutdown`) and `npm run start:all` (`bas:shutdown`).
 - **Cause of the one-at-a-time:** the app's ChatGPT agent (`desktop/chatgpt-agent.cjs`) knew a single tab (`app-1`). Automation Chrome's extension runs 1–5 tabs (Settings → ChatGPT tabs; the dashboard already sends `maxTabs`/`wantedTabs` per hello and owns jobs per tab).
@@ -4917,7 +4917,7 @@ npx tsc --noEmit                                                                
 
 ## Desktop app (2026-11-08): a Search Console tab, for the owner's Google sign-in test
 
-Owner request: “search console ko bhi app me add krde, check krta hon login kr ke”.
+Owner request: “add Search Console to the app too; I will check it by signing in”.
 - **The tab:**
   - New **Search Console** tab in the app's tab bar, and in the App and tray menus.
   - **`desktop/google-tab.cjs`:** a sandboxed, context-isolated `WebContentsView` with storage of its own (`persist:google`). It has no preload and runs no scripts; the app reads nothing from it, and the owner types the Google sign-in.
@@ -4940,7 +4940,7 @@ npx tsc --noEmit                                                                
 
 ## Desktop app (2026-11-12): the app on the main line, Search Console requests in the app, a stuck-tab watchdog, app updates, the tool's theme
 
-Owner request: “app ko final kr ke main branch me krde or npm vale ko dusri branch me kr de. or app me bhi update vala feature add krde. or search console app vala hi use ho … chatgpt app me kabhi kabhi stuck ho jata ha ya bhi fix krde. or app ko fully advanced user friendly or uski theme bhi set kr de tool vali krde.”
+Owner request: “finish the app and put it on the main branch, and move the npm version to another branch. Add the update feature to the app too. Use the app's own Search Console … ChatGPT sometimes gets stuck in the app, fix that too. Make the app fully advanced and user friendly, and give it the tool's theme.”
 - **Branches:**
   - `claude/npm-version`: the npm-only version as it was before the app joined the main line (d564901).
   - `claude/confident-brown-pwlrz6` (PR #2 → `main`) now carries the app too (the desktop line was fast-forwarded into it, so PR #3 is merged with it).
@@ -4956,7 +4956,7 @@ Owner request: “app ko final kr ke main branch me krde or npm vale ko dusri br
 - **App updates (`desktop/updates.cjs`, electron-updater 6.8.12):**
   - The installed app checks the repository's GitHub Releases 30 s after start and every 6 h (and *Check for updates* in the menus), downloads in the background, then shows **Restart to update**; that stops the work as Quit does, then installs silently and starts the new version. Off in the smoke test and when started from the repository.
   - Each workflow run sets the version to 3.3.*run number*; `electron-builder.yml` has the GitHub `publish` settings.
-  - **Releases (owner's go-ahead: “haan, release publish kro”):** a new `publish` job in the Windows workflow, after the build job passed, for `main` only. It is the only job with `contents: write`, runs on Ubuntu, checks out nothing and runs no code of the repository or its packages: it downloads the build's update artifact and runs `gh release create v3.3.N` with the installer, its blockmap and `latest.yml`. The build job checks on every branch that the three files exist and that `latest.yml` names the version and the installer.
+  - **Releases (owner's go-ahead: “yes, publish the release”):** a new `publish` job in the Windows workflow, after the build job passed, for `main` only. It is the only job with `contents: write`, runs on Ubuntu, checks out nothing and runs no code of the repository or its packages: it downloads the build's update artifact and runs `gh release create v3.3.N` with the installer, its blockmap and `latest.yml`. The build job checks on every branch that the three files exist and that `latest.yml` names the version and the installer.
 - **The tool's theme in the app's tab bar (`desktop/shell.html`):**
   - The dashboard's greys, dark main button and Segoe UI font; light and dark follow the dashboard's own switch (read from its page every 3 s) or Windows.
   - Icons on the tabs; status chips for ChatGPT and Search Console (green, amber, red, or pulsing while working; hover for the whole text); the version; the update button.
@@ -4978,7 +4978,7 @@ npx tsc --noEmit                                                                
 
 ## Desktop app (2026-11-12): a professional finish, and a test prompt for the owner's PC
 
-Owner request: “installer sa la kr app ke z tek isko professional, smooth, advanced and user friendly bana da … asa lage ke hum koi professional app use kr rahe han … additional features bhi add krde or sare bugs bhi check kr le … agher tu check nahi kr sakhta toh mujhe koi prompt da de”.
+Owner request: “make it professional, smooth, advanced and user friendly, from the installer to every corner of the app … it should feel like we are using a professional app … add more features too and check for every bug … if you cannot check it, give me a prompt”.
 - **First release:** `main` (f27c0b6) built and published **v3.3.19** with the installer, its blockmap and `latest.yml` (run 43134633799, `publish` job green).
 - **The window (`desktop/ux.cjs`, `desktop/main.cjs`):**
   - Right-click menu in every page but the tab bar: undo/redo/cut/copy/paste/select all in text boxes, Copy for a selection, Copy link address, and Open link in browser for website links (never other schemes).
@@ -5013,7 +5013,7 @@ node crawl.cjs   # 27 pages in desktop mode: 200, no console errors
 
 ## Desktop app (2026-11-12): less lag and less memory, from the installer on
 
-Owner request: “app ka sara lagg khatam kr de installar sa la kr app ke z tek or ramm free bhi bana da”.
+Owner request: “remove all of the app's lag, from the installer to every corner of the app, and free up RAM too”.
 - **What was measured first:**
   - Windows run 43134633799: installing took about **110 s** for 787 MB (the start itself took about 6 s).
   - The bundle had **18,037 files / 464 MB**, of which about 7,500 files / 117 MB were only for developers.
@@ -5055,9 +5055,9 @@ npx tsc --noEmit                               # 0 errors
 ## Desktop app (2026-11-12): an installer that asks where to install, ChatGPT tabs as in Chrome, fewer files again
 
 Owner reports:
-- “install me itna time kyu lag rha ha or isne pucha bhi nahi kaha install krna ha … har chiz user friendly hone chahiya ha or advanced”;
-- “ya koi 5 min sa yahi per ruka howa ha” (the one-click installer at about 60 %);
-- “yaha per chatgpt ke 2 tabs krde or agher settings me 1 active tab ho toh dusra hat jai asa chrome ki tarha ek hi tab me dono use na ho”.
+- “why does the install take so long, and it did not even ask where to install … everything should be user friendly and advanced”;
+- “it has been stuck here for about 5 minutes” (the one-click installer at about 60 %);
+- “make 2 ChatGPT tabs here, and when Settings has 1 active tab the second one goes away, not both in one tab like in Chrome”.
 
 - **Installer (`desktop/electron-builder.yml`, `desktop/build/`):**
   - An assisted installer instead of one click: welcome, the install folder, progress and a last page that starts the app, with the tool's own sidebar and header images (drawn to 164 × 314 and 150 × 57 BMP).
@@ -5127,7 +5127,7 @@ BAS_DATA_DIR=… npx tsx scripts/migrate.ts   # twice: applied, then skipped in 
 
 ## Desktop app (2026-11-12): setup checklist, tray and taskbar status, live article timeline, pause and quiet hours, help assistant
 
-Owner request: “1, 3, 4, 5 krde … Gemini Flash krde 6 bhi add krde” (from the list of ideas for a more advanced, user-friendly app).
+Owner request: “do 1, 3, 4, 5 … use Gemini Flash, add 6 too” (from the list of ideas for a more advanced, user-friendly app).
 
 - **1 · Setup checklist** (`src/lib/setup.ts`, `src/components/setup-checklist.tsx`, `/setup`, `/api/setup`):
   - Every step is read from the app's real state:
@@ -5154,7 +5154,7 @@ Owner request: “1, 3, 4, 5 krde … Gemini Flash krde 6 bhi add krde” (from 
     - sent only in the `x-goog-api-key` header, never in the address. Logs also redact `AIza…` keys and `x-goog-api-key`. Backups copy only the database and media.
   - **Models:** default `gemini-flash-latest`, with `gemini-flash-lite-latest` or any typed name. Plain messages for a refused key, a used-up free quota, an unknown model, no answer, or an unreachable service.
   - **What a question sends:** the question, the last 10 turns, and `appContext()`, a short status (worker, ChatGPT, pause, counts, website names and session states, a few settings, stopped or waiting articles with the app's own messages, the last day's warnings). No passwords, keys, cookies, prompts or article texts. The panel shows that text under “What the assistant sees”.
-  - **Where to ask:** the top bar's **Ask** (Sparkles), Ctrl+K “Ask the help assistant”, or Help / Setup. Suggested questions include Roman Urdu.
+  - **Where to ask:** the top bar's **Ask** (Sparkles), Ctrl+K “Ask the help assistant”, or Help / Setup. Suggested questions are in plain English.
   - **What it does:** it explains and points to pages; it cannot change anything. The ChatGPT tab stays for articles only.
 - **Checked here:**
   - unit suite 76 files / 523 tests, with the new tests: setup checklist, help assistant with mocked fetch (header, errors, encryption, redaction), work pause, desktop status, article timeline;
@@ -5173,10 +5173,10 @@ BAS_DATA_DIR=<scratch> npx tsx scripts/setup.ts # fresh data folder for the Chro
 
 ### Follow-up: a README for the app
 
-Owner request: “readme bhi app ke hisab bana dena new”.
+Owner request: “also write a new README for the app”.
 
 - **`README.md`** is now about the desktop app:
-  - the download link, a short Roman Urdu quick start, and a feature table;
+  - the download link, a short quick start, and a feature table;
   - installing, the first start and the Setup checklist;
   - everyday use: tabs, Ctrl+K, tray and taskbar, articles, pause and quiet hours, help;
   - updates, the data folder, privacy and security, an app troubleshooting table, and links.
@@ -5190,7 +5190,7 @@ Owner request: “readme bhi app ke hisab bana dena new”.
 Owner report (3.3.31): after saving the Gemini key and asking “how do i add website”, the dashboard tab showed only “Application error: a client-side exception has occurred while loading localhost”.
 
 - **Not reproduced here.** These showed the same flow with list answers, follow-up questions and reopening the panel, all without an error:
-  - the dev server, from Settings and from the Overview, with Gemini-style Markdown answers in English and Roman Urdu;
+  - the dev server, from Settings and from the Overview, with Gemini-style Markdown answers to questions in English and in other languages;
   - the answer renderer minified with Next.js's own SWC minifier and rendered.
   The exact cause on Windows is still open: the changes below keep the page alive and record the error with its stack.
 - **Error boundaries everywhere it matters:**
@@ -5285,14 +5285,14 @@ TMPDIR=/tmp/bq xvfb-run -a npx vitest run --config vitest.integration.config.ts 
 
 ### Follow-up: the help assistant always answers in English
 
-Owner (2026-11-13, with a screenshot of an English question answered in Roman Urdu): "ans eng me hi hona chahiya ha".
+Owner (2026-11-13, with a screenshot of an English question answered in another language): "the answer should be in English only".
 
 - **Instructions:**
-  - The assistant's instructions now say: always answer in clear, simple English, also when the question is in Roman Urdu, Urdu or another language.
+  - The assistant's instructions now say: always answer in clear, simple English, whatever language the question is in.
   - The request repeats it as its last line (`assistantInstructions()`, used by `/api/assistant`, with a test).
 - **Panel:**
-  - It says it "answers in English (you can also ask in Roman Urdu)".
-  - The Roman Urdu suggestion became "Why was no WordPress draft made for my article?".
+  - It says it "answers in English (you can ask in any language)".
+  - The suggestion that was not in English became "Why was no WordPress draft made for my article?".
 - **Text elsewhere:** the setup step, README and user guide say the same.
 - **Checked here:** `tsc` 0 errors; help assistant and setup checklist tests, 11 passed.
 - **Not checked here:** Gemini's actual reply. It follows the instruction, but no key is available here to see it.
@@ -5346,7 +5346,7 @@ Owner report (app 3.3.40, two screenshots: a gallery of 3 tiles with "10" on the
 
 ## Desktop app (2026-11-13): “Restart to update” shows the update, and no longer ends with a main-process error
 
-Owner report (app 3.3.46, screenshot): after **Restart to update**, a Windows dialog said "A JavaScript error occurred in the main process … Error [ERR_STREAM_WRITE_AFTER_END]: write after end … at logLine … at NsisUpdater.quitAndInstall". It went away by itself and the update still installed. The owner also asked for something on screen after the click: "installer ya updating jasa koi popup".
+Owner report (app 3.3.46, screenshot): after **Restart to update**, a Windows dialog said "A JavaScript error occurred in the main process … Error [ERR_STREAM_WRITE_AFTER_END]: write after end … at logLine … at NsisUpdater.quitAndInstall". It went away by itself and the update still installed. The owner also asked for something on screen after the click: "a popup like an installer or an updating window".
 
 - **Cause of the error:**
   - Once its work had stopped, the app closed its log file and only then called the updater.
@@ -5379,7 +5379,7 @@ Owner report (app 3.3.46, screenshot): after **Restart to update**, a Windows di
 
 ## Internal links (2026-11-15): the previous article at the end and a related article in the middle
 
-Owner request: "internal links ka option add krna ha. kisi bhi related article ka link lage … article ki beach me ya kisi word per". After the plan, the owner's decision: "2 internal links both han, ek previous or ek related, or settings me on off ka button".
+Owner request: "add an internal links option: a link to a related article … in the middle of the article or on a word". After the plan, the owner's decision: "2 internal links are enough, one previous and one related, with an on/off button in Settings".
 
 - **Before:**
   - One "Also read:" line at the end. Its post was the previous article or the most related post (a setting chose which).
@@ -5461,7 +5461,7 @@ Owner report (screenshot): three keywords stayed "scheduled" with "Could not che
 
 ## Update to Latest (2026-11-27): old published posts brought up to date, also those the app did not write
 
-Owner request: "ek old articles ko latest per update krne vala add kren? or jin articles ka data tool per nahi ha vo bhi update kre data collect krke website sa". Their decisions on the plan: phase 1 (read the posts from WordPress) yes; phase 2: give ChatGPT the whole article with a good prompt ("Update this article to latest information jis sa mare website ka article again rank kr jai or google website ko plannalized nahi kre … or is prompt ko bhi bhater krde"); phases 3 (checks, compare) and 4 (write to the same post, undo, reindex) yes; phase 5 (a daily queue) removed.
+Owner request: "shall we add a way to update old articles to the latest? Also update the articles whose data is not in the tool, collecting the data from the website". Their decisions on the plan: phase 1 (read the posts from WordPress) yes; phase 2: give ChatGPT the whole article with a good prompt ("Update this article to latest information so that my website's article ranks again and Google does not penalize the website … and make this prompt better too"); phases 3 (checks, compare) and 4 (write to the same post, undo, reindex) yes; phase 5 (a daily queue) removed.
 
 - **Where:** Editorial Tools → **Update to Latest** (`/update-posts`), and a card on the Editorial Tools page.
 - **1 · Read the posts (`importSitePosts`, `WpClient.listPublishedPosts`):**
@@ -5529,7 +5529,7 @@ npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamode
 
 ### Follow-up: filters and sorting on the Update to Latest list
 
-The owner's screenshot showed 717 posts in one list with only a title search and one checkbox: "aby bhai yaha per filters toh add kr or sorting bhi add kr mana tujhe bola bhi ha har chiz user friendly banya kr".
+The owner's screenshot showed 717 posts in one list with only a title search and one checkbox: "add filters here, and sorting too; I told you to make everything user friendly".
 
 - **State buttons with counts:** All posts, Not updated yet, In progress, Ready for your approval, Updated, Nothing outdated, Needs attention, Rejected or undone. A state with no posts is hidden, unless it is the one chosen.
 - **Filters:**
@@ -5573,7 +5573,7 @@ TMPDIR=/tmp/bq xvfb-run -a npx vitest run --config vitest.integration.config.ts 
 
 ### Follow-up: links brought up to date by Update to Latest
 
-The owner's request: "yr update vala me asa kr ke. external links bhi update ho or internal links bhi. previous article ki jo han vo hi rahne da. 1 sa 2 or internal links ajae article me kisi bhi word per".
+The owner's request: "in Update, do this: update the external links and the internal links too. Keep the previous article's ones exactly as they are. Add 1 to 2 more internal links on any word of the article".
 
 - **The "Also read" lines stay exactly as they are** (`src/lib/posts/editable.ts`):
   - A paragraph with one link to the same website and at most a short label before it is an internal-link line. Examples: "Also read:", "Das könnte Ihnen gefallen:", the website's own line label, or the app's `data-bas-internal-link`.
@@ -5859,7 +5859,7 @@ node <chromium checks above>       # results above
 
 ## Owner request (2026-12-06): “Check indexing” on the keyword queue, through Serper
 
-Owner (screenshot of the selection bar: Retry, Force continue, Request indexing, Move to day, More, Delete): “check indexing ka option add krde na throw serper ai”.
+Owner (screenshot of the selection bar: Retry, Force continue, Request indexing, Move to day, More, Delete): “add a Check indexing option, through Serper”.
 
 **Before:** whether a post is on Google was only checked automatically, a day after publishing and then a day after each request (`indexingTick`, Serper `site:` search since 2026-11-04). The owner could only mark a keyword “indexed” by hand.
 
@@ -5889,6 +5889,29 @@ The move test's type cast reads the action's result through `unknown`, because t
 **Commands run**
 ```
 npx vitest run tests/unit/workflow-check-indexing.test.ts   # 3 passed
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 82 files, 575 tests passed
+```
+
+## Owner request (2026-12-06): English only on GitHub
+
+The owner asked for every Roman Urdu text in the repository to be replaced with English.
+
+**What changed** (wording only; no behaviour changes):
+- **README:** the quick start is now in English (“Quick start”), and the help assistant row says it answers in English whatever language you ask in.
+- **Docs:** `docs/user-guide.md` (help assistant) and `docs/windows-qa-prompt.md` (the owner's note and the two sample questions) are in English.
+- **Owner quotes in code comments and test descriptions** are now English translations: desktop (`google-tab.cjs`, `google-hosts.cjs`, `main.cjs`, `updates.cjs`, `build/installer.nsh`), `.github/workflows/desktop.yml`, `src/` (assistant, writers transfer, post updates and links, settings schema, media names, request indexing, auto update check, Celebrity 2), the writer import page, the links card, the post-update prompt's description, and the matching unit tests.
+- **Help assistant:**
+  - The panel's hint reads “answers in English (you can ask in any language)”.
+  - Its instructions say “Always answer in clear, simple English, whatever language the question is in”.
+  - It still always answers in English.
+- **Test data:** the “keyword in another script” example in `image-studio-health.test.ts` is now Chinese (王菲) instead of Arabic script; the test still checks that such a keyword gives no file name.
+- **This file:** the owner's quotes and the mentions of Roman Urdu are in English.
+
+**Not changed:** messages of commits already on `main` stay as they are, because changing them would rewrite the branch's history.
+
+**Commands run**
+```
 npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 82 files, 575 tests passed
 ```

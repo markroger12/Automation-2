@@ -19,6 +19,7 @@ import {
   Save,
   ScanSearch,
   Search,
+  SearchCheck,
   Send,
   Settings2,
   SlidersHorizontal,
@@ -470,6 +471,10 @@ export function WorkflowPage({ sites, initialSiteId, description, place }: { sit
             </Button>
             <Button size="sm" onClick={() => void action('request-indexing', {}, (n) => `Automation Chrome requests indexing in Search Console for ${plural(n, 'keyword')} now; Google's answer shows on each keyword.`)} title="Automation Chrome inspects the post URL in Search Console and clicks REQUEST INDEXING now">
               <Send className="h-3.5 w-3.5" /> Request indexing
+            </Button>
+            {/* Owner request (2026-12-06): is it on Google now? The same Google search as the daily check (Serper). */}
+            <Button size="sm" onClick={() => void action('check-indexing', {}, (n) => `${plural(n, 'keyword')} found on Google.`)} title="Searches Google now (through Serper: site: + the post's address) and marks a post that Google shows as indexed. One search per keyword.">
+              <SearchCheck className="h-3.5 w-3.5" /> Check indexing
             </Button>
             <Button size="sm" onClick={() => setMoveOpen(true)} title="Move the selected keywords to another day's slots (e.g. all to tomorrow)">
               <CalendarClock className="h-3.5 w-3.5" /> Move to day

@@ -18,6 +18,8 @@ import { enqueue } from '../queue';
 import { normalizeSearchConsoleProperty } from './search-console';
 import { proofsFor } from '../gsc/proof';
 import { requestIndexingNow, requestProperty } from '../gsc/request-indexing';
+import { checkIndexNow } from '../gsc/sync';
+import { indexCheckConfigured } from '../gsc/google-index';
 
 /**
  * Per-website publishing workflow: settings (slots in Asia/Karachi by
@@ -150,7 +152,7 @@ export async function addKeywords(websiteId: string, raw: unknown) {
 
 export const keywordActionSchema = z.object({
   keywordIds: z.array(z.string().max(40)).min(1).max(500),
-  action: z.enum(['writer', 'skip', 'restore', 'top', 'retry', 'force', 'request-indexing', 'indexing-requested', 'indexed', 'delete', 'move']),
+  action: z.enum(['writer', 'skip', 'restore', 'top', 'retry', 'force', 'request-indexing', 'check-indexing', 'indexing-requested', 'indexed', 'delete', 'move']),
   // The owner's writers have keys of up to about 50 characters (custom-… from the name).
   writer: z.string().max(80).optional(),
   /** With “delete”: also delete the keywords' articles from the app (WordPress is never changed). */
@@ -159,6 +161,30 @@ export const keywordActionSchema = z.object({
   date: z.string().max(10).optional(),
   dryRun: z.boolean().optional(),
 });
+
+/** One Google search per keyword (one Serper credit each): at most this many per click. */
+export const CHECK_INDEXING_MAX = 50;
+
+/**
+ * Owner request (2026-12-06): “Check indexing” — whether the selected keywords' posts are on Google now, with the
+ * same Google search as the daily check (src/lib/gsc/sync.ts → checkIndexNow). The first note sums it up.
+ */
+async function checkIndexing(websiteId: string, keywordIds: string[]) {
+  if (!indexCheckConfigured()) throw badRequest('Check indexing needs a Serper key: add SERPER_API_KEY=… (serper.dev) to the .env file, then restart the app.');
+  const wf = await ensureWorkflow(websiteId);
+  const rows = await db.workflowKeyword.findMany({ where: { workflowId: wf.id, id: { in: keywordIds } }, orderBy: { position: 'asc' }, select: { id: true } });
+  const results: Awaited<ReturnType<typeof checkIndexNow>>[] = [];
+  for (const kw of rows.slice(0, CHECK_INDEXING_MAX)) results.push(await checkIndexNow(kw.id));
+  const count = (r: string) => results.filter((x) => x.result === r).length;
+  const parts = [`${count('indexed')} on Google`, `${count('not-yet')} not in Google search yet`];
+  if (count('not-published')) parts.push(`${count('not-published')} not published yet`);
+  if (count('error')) parts.push(`${count('error')} not checked`);
+  const notes = [`Google search: ${parts.join(', ')}.`];
+  if (rows.length > CHECK_INDEXING_MAX) notes.push(`Only the first ${CHECK_INDEXING_MAX} were checked (one search each); select the rest and check again.`);
+  notes.push(...results.filter((r) => r.result === 'error').map((r) => r.message));
+  await audit('workflow.keywords.action', 'Workflow', wf.id, { action: 'check-indexing', keywords: keywordIds.length, checked: results.length });
+  return { ok: true, changed: count('indexed'), notes };
+}
 
 /** A scheduled post closer than this to its time is left to WordPress: changing it might race WordPress publishing it. */
 export const MOVE_MARGIN_MS = 10 * 60_000;
@@ -267,6 +293,7 @@ export async function keywordAction(websiteId: string, raw: unknown) {
   await ensureCustomWriters();
   const input = keywordActionSchema.parse(raw);
   if (input.action === 'move') return moveKeywords(websiteId, { keywordIds: input.keywordIds, date: input.date, dryRun: input.dryRun });
+  if (input.action === 'check-indexing') return checkIndexing(websiteId, input.keywordIds);
   const wf = await ensureWorkflow(websiteId);
   const rows = await db.workflowKeyword.findMany({ where: { workflowId: wf.id, id: { in: input.keywordIds } } });
   let changed = 0;

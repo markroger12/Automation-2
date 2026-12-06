@@ -5856,3 +5856,39 @@ npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 81 files, 572 tests passed
 node <chromium checks above>       # results above
 ```
+
+## Owner request (2026-12-06): “Check indexing” on the keyword queue, through Serper
+
+Owner (screenshot of the selection bar: Retry, Force continue, Request indexing, Move to day, More, Delete): “check indexing ka option add krde na throw serper ai”.
+
+**Before:** whether a post is on Google was only checked automatically, a day after publishing and then a day after each request (`indexingTick`, Serper `site:` search since 2026-11-04). The owner could only mark a keyword “indexed” by hand.
+
+**Now — Check indexing** (selection bar, beside Request indexing):
+- **`checkIndexNow`** (`src/lib/gsc/sync.ts`) runs the same Google search as the daily check (`googleIndexCheck`: Serper, `site:` + the post's address, the same address comparison), now.
+  - **Found:** INDEXED, “Google: found in Google search (…) · checked … (Check indexing)”, and a waiting request in Search Console is cancelled.
+  - **Not found:** the line says “not in Google search yet (…, checked … with Check indexing). The next automatic search is at …”. The automatic schedule is left as it was.
+  - **An INDEXED keyword is never stepped back:** a search that does not show it says it stays indexed.
+  - **Search API errors** (key, credits, network) are reported per keyword and change nothing.
+- **`keywordAction('check-indexing')`** (`src/lib/workflow/service.ts`):
+  - **Limit:** at most 50 keywords per click, one search each.
+  - **Not published yet:** a keyword without a post is counted as such and not searched.
+  - **Message:** the first note sums it up: “Google search: 2 on Google, 1 not in Google search yet, 1 not published yet.”
+  - **No key:** it says to add `SERPER_API_KEY` and searches nothing.
+
+**Tests:** new `tests/unit/workflow-check-indexing.test.ts` (3), with a fake Serper that shows Google's own spelling of the address (“www.”, no slash):
+- **Mixed keywords:** found → INDEXED with its waiting request cancelled; not found → note and schedule kept; not published → counted. The searches made are exactly the two `site:` queries.
+- **Edge cases:** an indexed post not in this search stays indexed; Serper's 429 → reported and nothing changed.
+- **No key:** the message, and no search.
+
+The move test's type cast reads the action's result through `unknown`, because the result type gained this action's shape.
+
+**UI, checked in Chromium** (scratch database, no Serper key there): the button sits beside Request indexing with its tooltip. A click shows “Check indexing needs a Serper key: add SERPER_API_KEY=… (serper.dev) to the .env file, then restart the app.” No page errors.
+
+**Not verified here:** Serper's real answers for the owner's posts (the owner's key is on their PC).
+
+**Commands run**
+```
+npx vitest run tests/unit/workflow-check-indexing.test.ts   # 3 passed
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 82 files, 575 tests passed
+```

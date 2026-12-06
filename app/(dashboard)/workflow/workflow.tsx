@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpToLine,
   CalendarClock,
@@ -26,10 +26,11 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/client/api';
-import { Button, ConfirmDialog, DialogSection, Modal, useToast } from '@/components/client';
+import { Button, ConfirmDialog, DialogSection, Modal, useScrollPlace, useToast } from '@/components/client';
 import { Menu, MenuCheck, MenuItem, MenuLabel, Pagination, pageSlice, usePageSize } from '@/components/data-table';
 import { TimePicker } from '@/components/time-picker';
 import { IndexingPanel } from '@/components/indexing-panel';
+import { notePlace } from '@/components/nav-trail';
 import { ScreenshotModal } from '@/components/screenshot-modal';
 import { KeywordIdeas } from './keyword-ideas';
 import { MoveKeywords } from './move-keywords';
@@ -103,11 +104,34 @@ const COLUMNS = [
 ] as const;
 type ColumnId = (typeof COLUMNS)[number]['id'];
 const COLUMNS_KEY = 'bas:workflow-columns';
+/** The website last shown (opened again when the address names none). */
+const SITE_KEY = 'bas:workflow-site';
+
+/** Where the owner was in the queue: from the page's address (owner report 2026-12-06). */
+export interface WorkflowPlace {
+  siteFromUrl: boolean;
+  q: string;
+  statuses: string[];
+  page: number;
+}
 const ORDER_KEY = 'bas:workflow-order';
 
-export function WorkflowPage({ sites, initialSiteId, description }: { sites: Site[]; initialSiteId: string; description: string }) {
+export function WorkflowPage({ sites, initialSiteId, description, place }: { sites: Site[]; initialSiteId: string; description: string; place?: WorkflowPlace }) {
   const toast = useToast();
   const [siteId, setSiteId] = useState(initialSiteId);
+  // Without a website in the address, the one shown last is opened (decided once, before the queue loads).
+  const [ready, setReady] = useState(Boolean(place?.siteFromUrl));
+  useEffect(() => {
+    if (ready) return;
+    try {
+      const last = localStorage.getItem(SITE_KEY);
+      if (last && last !== initialSiteId && sites.some((s) => s.id === last)) setSiteId(last);
+    } catch {
+      /* storage unavailable: the first website */
+    }
+    setReady(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [view, setView] = useState<View | null>(null);
   const [form, setForm] = useState({ active: false, writerPreference: 'AUTO', slots: ['9:00 AM'], weekdays: [] as number[], writeAheadHours: 24, maxBacklog: 10, imagesOverride: 'inherit', requestIndexing: false, searchConsoleProperty: '', maxRetries: 3 });
   const [newSlot, setNewSlot] = useState('');
@@ -132,9 +156,9 @@ export function WorkflowPage({ sites, initialSiteId, description }: { sites: Sit
   // Owner request: “I have to scroll so much” — settings and new keywords open in a window, the queue has pages.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const [statuses, setStatuses] = useState<string[]>([]);
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useState(place?.q ?? '');
+  const [statuses, setStatuses] = useState<string[]>(place?.statuses ?? []);
+  const [page, setPage] = useState(place?.page ?? 1);
   const [pageSize, setPageSize] = usePageSize('workflow-keywords', 20);
   const [hidden, setHidden] = useState<ColumnId[]>([]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -186,10 +210,34 @@ export function WorkflowPage({ sites, initialSiteId, description }: { sites: Sit
   }, [siteId]);
 
   useEffect(() => {
+    if (!ready) return;
     void load().then(fillForm);
     const t = setInterval(() => void load().catch(() => {}), 15_000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, ready]);
+
+  // Owner report (2026-12-06): back from an article, the Workflow page started over (first website, first page, top of
+  // the page). The website, search, filter and page are kept in the address — the article's “← Workflow / Calendar”
+  // and the browser's Back return to it — and the website is remembered for the next visit.
+  useEffect(() => {
+    if (!ready) return;
+    const params = new URLSearchParams();
+    params.set('site', siteId);
+    if (q.trim()) params.set('q', q.trim());
+    if (statuses.length) params.set('status', statuses.join(','));
+    if (page > 1) params.set('page', String(page));
+    const next = `${window.location.pathname}?${params.toString()}`;
+    if (`${window.location.pathname}${window.location.search}` !== next) window.history.replaceState(window.history.state, '', next);
+    notePlace(next);
+    try {
+      localStorage.setItem(SITE_KEY, siteId);
+    } catch {
+      /* storage unavailable */
+    }
+  }, [ready, siteId, q, statuses, page]);
+
+  // …and where the page was scrolled to, for that same place (website, search, filter, page).
+  useScrollPlace(`workflow:${siteId}|${q.trim()}|${statuses.join(',')}|${page}`, Boolean(view));
 
   async function save() {
     setSaving(true);
@@ -260,10 +308,14 @@ export function WorkflowPage({ sites, initialSiteId, description }: { sites: Sit
   const counts = useMemo(() => statusCounts(view?.keywords ?? []), [view]);
   const rows = useMemo(() => sortKeywords(filterKeywords(view?.keywords ?? [], { q, statuses }), order), [view, q, statuses, order]);
   const shown = pageSlice(rows, page, pageSize);
-  // A new search or filter starts on the first page.
+  // A new search, filter or website starts on the first page (not the page the address brought back).
+  const filterKey = JSON.stringify([q, statuses, siteId]);
+  const lastFilterKey = useRef(filterKey);
   useEffect(() => {
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
     setPage(1);
-  }, [q, statuses, siteId]);
+  }, [filterKey]);
 
   const siteSelect = (
     <Select

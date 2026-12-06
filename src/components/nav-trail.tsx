@@ -37,6 +37,21 @@ export function NavTrail() {
 }
 
 /**
+ * A page that keeps its place in its own address without navigating (history.replaceState, e.g. Workflow's website,
+ * filter and page): the trail takes the new address, so “← back” returns to that place (owner report 2026-12-06).
+ */
+export function notePlace(url: string): void {
+  const trail = readTrail();
+  if (trail.length && trail[trail.length - 1].split('?')[0] === url.split('?')[0]) trail.pop();
+  trail.push(url);
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(trail.slice(-MAX)));
+  } catch {
+    /* storage unavailable: the links use their fallback */
+  }
+}
+
+/**
  * “← Workflow / Calendar”, “← Article History” …: back to the page this one was opened from, with its filters (owner
  * request 2026-11-13). Without such a page (opened directly, a new window): the fallback, e.g. Article Queue.
  */

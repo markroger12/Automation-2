@@ -5821,3 +5821,38 @@ npx vitest run --config vitest.integration.config.ts tests/integration/desktop-c
 npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 81 files, 572 tests passed
 ```
+
+## Owner report (2026-12-06): back from an article, the Workflow page started over
+
+The owner was on Workflow (Techeflux, scrolled down the keyword queue). After opening an article and going back, Workflow started over: the first website, page 1, the top of the page.
+
+**Cause:**
+- **Workflow:** the website, search, status filter and page lived only in the page's memory, and a return mounts the page again.
+- **Article Queue / Article History:** they kept their filters (sessionStorage) but not the page.
+  - `usePersistentState` saved its initial value before the stored one was shown. In development, the double effect run then lost the stored value.
+  - A list's scroll position was not kept anywhere.
+
+**Fix:**
+- **Workflow (`app/(dashboard)/workflow`):**
+  - The website, search, status filter and page are kept in the address (`?site=…&q=…&status=…&page=…`, `history.replaceState`). `page.tsx` reads them back.
+  - `notePlace()` (`src/components/nav-trail.tsx`) gives the back trail that address. The article's “← Workflow / Calendar” and the browser's Back both return to it.
+  - Without a website in the address, the one looked at last is opened (localStorage).
+  - A search, filter or website change starts on page 1. The page brought back by the address is no longer reset when the page opens.
+- **Scroll position (`useScrollPlace`, `src/components/client.tsx`):**
+  - **Saving:** it is kept per place (website, search, filter, page, or the list's query) while scrolling. It is also taken when a link is clicked. Nothing after that click counts, because opening the next page first shows a shorter loading page and the browser scrolls up.
+  - **Restoring:** the position comes back once the list has loaded. It is tried again for up to 2.5 s while the rest of the page loads, and never against the owner's own scrolling.
+  - **Where:** used by Workflow and by the Article Queue and Article History lists (`task-table.tsx`).
+- **Article Queue / History:** the page is kept with the filters (`usePersistentState`), and a filter or sort change sets page 1 where the owner makes it. `usePersistentState` now saves only once the stored value is shown.
+
+**Checked in Chromium** (`next dev` on a scratch database, 2 websites, 37 started keywords), no page errors:
+- **Workflow:** Techeflux, page 2, scrolled; then an article; then “← Workflow / Calendar”. Back on Techeflux, page 2, the same scroll. The browser's Back gives the same.
+- **Workflow from the sidebar:** Techeflux again, page 1 at the top.
+- **Workflow page 1 scrolled to 619:** after opening an on-screen article link and coming back, 619 again.
+- **Article Queue and Article History, page 2 scrolled to 600:** back on page 2 at 600. Before the fix: page 1 at the top.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 81 files, 572 tests passed
+node <chromium checks above>       # results above
+```

@@ -350,7 +350,9 @@ export function ThemeToggle() {
 
 export function usePersistentState<T>(key: string, initial: T): [T, (v: T | ((p: T) => T)) => void] {
   const [value, setValue] = useState<T>(initial);
-  const loaded = useRef(false);
+  // Saved only once the stored value is the one shown: saving earlier wrote the initial value over the stored one
+  // (owner report 2026-12-06: back from an article, the list was on page 1 again).
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(`bas:${key}`);
@@ -358,17 +360,93 @@ export function usePersistentState<T>(key: string, initial: T): [T, (v: T | ((p:
     } catch {
       /* ignore */
     }
-    loaded.current = true;
+    setLoaded(true);
   }, [key]);
   useEffect(() => {
-    if (!loaded.current) return;
+    if (!loaded) return;
     try {
       sessionStorage.setItem(`bas:${key}`, JSON.stringify(value));
     } catch {
       /* ignore */
     }
-  }, [key, value]);
+  }, [key, value, loaded]);
   return [value, setValue];
+}
+
+/**
+ * Where a list page was scrolled to, kept per place (owner report 2026-12-06: back from an article, the list started
+ * at the top again). `place` names what is shown (e.g. website, filters and page); `ready` is true once the list has
+ * loaded. The first time it is ready, the place's saved position is given back; scrolling keeps it up to date.
+ */
+export function useScrollPlace(place: string, ready: boolean): void {
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  const restored = useRef(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    // Opening another page first swaps this one for a shorter “loading” page, and the browser scrolls up by itself:
+    // the position is taken when a link is clicked, and nothing after that click counts.
+    let leaving: ReturnType<typeof setTimeout> | null = null;
+    const save = () => {
+      if (!restored.current) return; // not given back yet: the saved position stays
+      try {
+        sessionStorage.setItem(`bas:scroll:${placeRef.current}`, String(Math.round(window.scrollY)));
+      } catch {
+        /* storage unavailable */
+      }
+    };
+    const keep = () => {
+      if (timer || leaving) return;
+      timer = setTimeout(() => {
+        timer = null;
+        if (!leaving) save();
+      }, 150);
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest('a[href]')) return;
+      if (!leaving) save();
+      if (leaving) clearTimeout(leaving);
+      // A link that opened nothing here (a new tab, the same page): this page's scrolling counts again.
+      leaving = setTimeout(() => {
+        leaving = null;
+      }, 3000);
+    };
+    window.addEventListener('scroll', keep, { passive: true });
+    document.addEventListener('click', onClick, true);
+    return () => {
+      window.removeEventListener('scroll', keep);
+      document.removeEventListener('click', onClick, true);
+      if (timer) clearTimeout(timer);
+      if (leaving) clearTimeout(leaving);
+    };
+  }, []);
+  useEffect(() => {
+    if (!ready || restored.current) return;
+    restored.current = true;
+    let y = 0;
+    try {
+      y = Number(sessionStorage.getItem(`bas:scroll:${placeRef.current}`)) || 0;
+    } catch {
+      /* storage unavailable */
+    }
+    if (y <= 0) return;
+    // The rest of the page (panels, pictures) can still be loading: tried again for a moment until the page is long
+    // enough, and never against the owner's own scrolling.
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+    };
+    const events = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const;
+    for (const e of events) window.addEventListener(e, stop, { passive: true, once: true });
+    const started = Date.now();
+    const tryScroll = () => {
+      if (stopped) return;
+      window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
+      if (Math.abs(window.scrollY - y) > 2 && Date.now() - started < 2500) setTimeout(tryScroll, 100);
+      else for (const e of events) window.removeEventListener(e, stop);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(tryScroll));
+  }, [ready]);
 }
 
 /** "12s ago"-style time. Server and browser render it a moment apart, so a small text difference is expected. */

@@ -6,7 +6,7 @@ import { Ban, CheckCircle2, ExternalLink, Play, RotateCcw, Search, Trash2 } from
 import { api } from '@/lib/client/api';
 import { moduleDisplayName } from '@/lib/domain';
 import type { TaskListRow } from '@/lib/tasks/query';
-import { Button, ConfirmDialog, usePersistentState, useToast, RelativeTime } from './client';
+import { Button, ConfirmDialog, usePersistentState, useScrollPlace, useToast, RelativeTime } from './client';
 import { Pagination, pageCount, usePageSize } from './data-table';
 import { DatePicker } from './date-picker';
 import { Chip, EmptyState, ProgressBar, StatusChip, cx, formatDateTime, plural } from './ui';
@@ -65,7 +65,8 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
   const [confirm, setConfirm] = useState<{ action: 'cancel' | 'retry' | 'approve' | 'delete'; ids: string[] } | null>(null);
   const [approveReason, setApproveReason] = useState('');
   // Owner request: pages instead of one long list (“Results per page”, “Page 1 of N”).
-  const [page, setPage] = useState(1);
+  // Kept with the filters (owner report 2026-12-06: back from an article, the list was on page 1 again).
+  const [page, setPage] = usePersistentState<number>(`${storageKey}${campaignId ? `:${campaignId}` : ''}:page`, 1);
   const [pageSize, setPageSize] = usePageSize(`tasks-${mode}`, 20);
   const lastLoad = useRef<Date | null>(null);
 
@@ -78,10 +79,8 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery]);
 
-  // A new filter, search or sort starts on the first page.
-  useEffect(() => {
-    setPage(1);
-  }, [filters, campaignId]);
+  // A new filter, search or sort starts on the first page (set where the owner changes them: the filters and page
+  // brought back on returning to the list are kept).
 
   const query = useMemo(() => {
     const p = new URLSearchParams({ group: filters.group, sort: filters.sort, dir: filters.dir, limit: String(pageSize), offset: String((page - 1) * pageSize) });
@@ -94,16 +93,22 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
     return p.toString();
   }, [filters, page, pageSize, campaignId]);
 
+  // The query the rows on screen belong to (the list's place is given back once its own rows are shown).
+  const [shownQuery, setShownQuery] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
       const res = await api<{ rows: TaskListRow[]; total: number; counts: Record<string, number> }>(`/api/tasks?${query}`);
       setData(res);
+      setShownQuery(query);
       setError(null);
       lastLoad.current = new Date();
     } catch (e) {
       setError((e as Error).message);
     }
   }, [query]);
+
+  // Where the list was scrolled to, for the same filters and page (owner report 2026-12-06).
+  useScrollPlace(`tasks:${storageKey}${campaignId ? `:${campaignId}` : ''}|${query}`, Boolean(data) && shownQuery === query);
 
   useEffect(() => {
     void load();
@@ -149,7 +154,10 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
   // Approving a task that needs review asks for a reason (audited), as on its article page.
   const reviewInApproval = confirm?.action === 'approve' && confirm.ids.some((id) => rows.find((r) => r.id === id)?.status === 'NEEDS_REVIEW');
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
-  const set = <K extends keyof Filters>(key: K, value: Filters[K]) => setFilters((f) => ({ ...f, [key]: value }));
+  const set = <K extends keyof Filters>(key: K, value: Filters[K]) => {
+    setFilters((f) => ({ ...f, [key]: value }));
+    setPage(1);
+  };
 
   return (
     <div className="surface rounded-xl border">
@@ -220,6 +228,7 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
           onChange={(e) => {
             const [sort, dir] = e.target.value.split(':') as [Filters['sort'], Filters['dir']];
             setFilters((f) => ({ ...f, sort, dir }));
+            setPage(1);
           }}
           className="surface rounded-lg border px-2 py-2 text-sm"
         >

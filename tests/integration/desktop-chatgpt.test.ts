@@ -45,7 +45,10 @@ function launch(fake: FakeChatGptConfig, opts: { hidden?: boolean; covered?: boo
   const headless = process.platform === 'linux' && !process.env.DISPLAY;
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const child = headless ? spawn('xvfb-run', ['-a', electron, ...args], { env }) : spawn(electron, args, { env });
+  // Its own process group (not on Windows): stopping the test stops xvfb-run and the Electron it started. Killing
+  // xvfb-run alone left the app running, whose agent then claimed the next test's prompt (the sign-in test timed out).
+  const detached = process.platform !== 'win32';
+  const child = headless ? spawn('xvfb-run', ['-a', electron, ...args], { env, detached }) : spawn(electron, args, { env, detached });
   const lines: string[] = [];
   const read = (d: Buffer) => lines.push(...d.toString('utf8').split('\n').filter(Boolean));
   child.stdout!.on('data', read);
@@ -92,7 +95,12 @@ beforeAll(async () => {
 
 afterEach(async () => {
   if (app) {
-    app.child.kill('SIGTERM');
+    try {
+      if (process.platform !== 'win32' && app.child.pid) process.kill(-app.child.pid, 'SIGTERM');
+      else app.child.kill('SIGTERM');
+    } catch {
+      app.child.kill('SIGTERM');
+    }
     await new Promise((r) => setTimeout(r, 500));
     fs.rmSync(app.dir, { recursive: true, force: true });
     app = null;

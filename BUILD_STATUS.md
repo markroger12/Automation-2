@@ -5771,6 +5771,57 @@ npx tsc --noEmit                                     # 0 errors
 npx vitest run                                       # 81 files, 572 tests passed
 ```
 
+## Owner report (2026-12-06): photos shown as “Unverified image”, and an article stuck 40 minutes on its photo search (ChatGPT scripts 3.5.8)
+
+**What the owner sent:**
+- **Article 1 (Eric Keoghan): stuck about 40 minutes on IMAGES.**
+  - Its log shows 4 × “No complete answer within 600s” (02:33–03:07), then the stage was retried.
+  - **03:10:** an answer of 54 chars and no gallery.
+  - **03:12, second try in a new chat:** “1 picture(s) …, 1 reported as link(s)”. The page structure copy shows one picture from goss.ie (not loaded) and one “Load image” placeholder.
+  - The Images tab: 0 of 3 images.
+- **Screenshots:** ChatGPT now shows photos from other websites as **“Unverified image”** with a **“Load image”** button. It opens “Load image from evoke.ie? Loading contacts this website …” with the picture's address and its own “Load image” and “Cancel”. Only then the photo shows. The owner loads them by hand.
+
+**Cause of the missing photos:** the gallery step knew only pictures in the page.
+- With all photos as “Unverified image” there was no picture at all. It waited 90 s and said “ChatGPT showed no picture gallery”.
+- With one shown, it took that one.
+
+**Reproduced first:** the fake ChatGPT page gains these answers (`galleryUnverified`, `galleryLoadedFirst`: placeholders, the question with the address, the picture after “Load image”). On 3.5.7: **0 of 3** links (all placeholders, after the 90 s wait), and **1 of 3** (the first shown), the owner's two results.
+
+**Fix (scripts 3.5.8, `extension/content.js`, `extension/adapter.js`):**
+- **Loading:** in the gallery step, each “Load image” button of this prompt's answer is pressed, as the owner does. Never one in a dialog, the composer or another turn, and at most 12.
+  - The tab first comes to the front if its page is not drawn.
+  - The question's address is kept and its “Load image” pressed.
+  - When the question does not come, the button is passed over.
+- **Addresses:** the kept addresses go to the app as links. The app downloads them like any picture of another website (its safe fetcher), also when the page did not show the picture.
+- **Waiting:** a gallery made only of such pictures no longer waits 90 s for one.
+- **Task log:** adds “N “Load image” picture(s) loaded”.
+
+**Test cleanup (`tests/integration/desktop-chatgpt.test.ts`):**
+- On Linux the Electron test app runs under `xvfb-run`. Stopping the test killed `xvfb-run` but left the app running, and its agent then claimed the next test's prompt. The sign-in test timed out after the gallery tests, also on the unchanged `main`.
+- The app now runs in its own process group and the whole group is stopped. The Windows build, without `xvfb-run`, is unchanged.
+
+**Tests:**
+- **Chrome extension (+2):** all three as “Unverified image”, and the first shown with two placeholders. Each gives the 3 addresses, “N “Load image” picture(s) loaded”, no placeholder left, a question asked per placeholder only, and the prompt sent once. On 3.5.7: 0 and 1 links.
+- **The other gallery tests:** “+10”, broken pictures, carousel, fade, lightbox, 3 tiles with “5” (arrows, keys), the overlay, ChatGPT's tiles ×2 and the structure copy all pass. The filmstrip test fails here as on the unchanged `main` (this container's Chromium).
+- **Desktop app:** 8/8, and no test app left running.
+
+**Not fixed yet: the 40-minute wait.**
+- For 40 minutes the tool did not see ChatGPT's answer to the photo prompt, although the screenshot shows it (photos and a caption with a source chip).
+- The page snapshots of those 4 failures (Logs / Diagnostics → Failing page snapshots) say how many answers the page had and how long the last one was. The owner is asked for one; the fix waits for it.
+
+**Not verified here:**
+- the real ChatGPT “Load image” question;
+- whether the websites of those photos let the app download them (the goss.ie photo of 2026-12-05 was not downloaded; the reason is in the Images tab's “How the images were made”).
+
+**Commands run**
+```
+npx vitest run --config vitest.integration.config.ts tests/integration/extension.test.ts -t "Unverified image"   # 3.5.7: 0/3 and 1/3 links (fail); 3.5.8: 2 passed
+npx vitest run --config vitest.integration.config.ts tests/integration/extension.test.ts -t "gallery|image search|viewer|tiles|thumbnails|broken|Unverified"   # 14 passed, filmstrip failed (same on main)
+npx vitest run --config vitest.integration.config.ts tests/integration/desktop-chatgpt.test.ts   # 8 passed, no harness left (before the cleanup fix: sign-in timed out, also on main)
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 81 files, 572 tests passed
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

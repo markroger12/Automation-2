@@ -159,12 +159,13 @@
           t.galleryBroken && t.galleryBroken.length && doneStreaming
             ? `<div class="grid" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${t.galleryBroken.map((u, k) => `<div><div style="width:470px;height:280px;display:flex;align-items:center;justify-content:center;background:#eee;border-radius:12px"><img src="${esc(u)}" alt="Photo ${k + 1} of the person"></div><div>${k + 1}. Photo ${k + 1}</div></div>`).join('')}</div>`
             : '';
-        const content = `${tool}${img}<div class="${std ? 'markdown prose' : 'prose'}">${md(t.text || '')}</div>${gallery}${cards}`;
+        const unverified = t.unverified && doneStreaming ? unverifiedPictures(i, t.unverified) : '';
+        const content = `${tool}${img}${unverified ? `<div class="${std ? 'markdown prose' : 'prose'}">${unverified}</div>` : ''}<div class="${std ? 'markdown prose' : 'prose'}">${md(t.text || '')}</div>${gallery}${cards}`;
         if (C.turnMarkup === 'article') return `<article data-testid="conversation-turn-${i}" data-turn="assistant"><h6 class="sr-only">ChatGPT said:</h6><div data-message-author-role="assistant">${content}</div></article>`;
         if (C.turnMarkup === 'units') {
           // writingBlock: the answer inside ChatGPT's writing block, under its “Writing” label (owner report).
           const answerHtml = C.writingBlock ? `<div data-writing-block="true"><div class="wb-header"><span>Writing</span><button aria-label="Copy">⧉</button><button aria-label="Expand">⤢</button></div>${md(t.text || '')}</div>` : md(t.text || '');
-          return `<div data-turn-key="turn-${i}"><div data-content-search-unit-key="${id}:${i}:assistant">${tool}${img}<div data-markdown-text-style="assistant-message">${answerHtml}</div>${gallery}${cards}<div class="turn-action-controls"><button aria-label="Copy">⧉</button></div></div></div>`;
+          return `<div data-turn-key="turn-${i}"><div data-content-search-unit-key="${id}:${i}:assistant">${tool}${img}<div data-markdown-text-style="assistant-message">${unverified}${answerHtml}</div>${gallery}${cards}<div class="turn-action-controls"><button aria-label="Copy">⧉</button></div></div></div>`;
         }
         return std
           ? `<div data-testid="conversation-turn-${i}"><div data-message-author-role="assistant">${content}</div></div>`
@@ -221,7 +222,10 @@
     const hiddenDialog = C.galleryViewer === 'overlay' ? '<div role="dialog" aria-label="Search chats" style="display:none"><img src="/backend-api/estuary/content?id=gal_1" alt=""></div>' : '';
     // Signed out, ChatGPT still shows its composer (anyone may chat) with sign-in buttons in the header (owner's QA report).
     const header = C.mode === 'login-composer' ? `<header><button data-testid="login-button">Log in</button><button data-testid="signup-button">Sign up for free</button></header>` : '';
-    const page = `${header}${hiddenDialog}<main><div class="thread">${turnHtml}</div>${cont}<form class="composer"${stuck === 'composer' ? ' style="display:none"' : ''}>${chips}${files}${composer}${button}</form>${stale}</main>${dialog}`;
+    const ld = window.__loadDialog;
+    // galleryUnverified: “Load image from news.example?” with the picture's address (owner's screenshots, 2026-12-06).
+    const loadDialog = ld ? `<div role="dialog" aria-modal="true" class="load-dialog" style="position:fixed;left:120px;top:200px;width:480px;padding:20px;background:#222;color:#fff;z-index:60;border-radius:16px"><h2>Load image from news.example?</h2><p>Loading contacts this website. It may receive your IP address and information included in the image URL.</p><div class="ld-url" style="background:#111;padding:8px;word-break:break-all">${esc(ld.url)}</div><button type="button" class="ld-cancel">Cancel</button> <button type="button" class="ld-load">Load image</button></div>` : '';
+    const page = `${header}${hiddenDialog}<main><div class="thread">${turnHtml}</div>${cont}<form class="composer"${stuck === 'composer' ? ' style="display:none"' : ''}>${chips}${files}${composer}${button}</form>${stale}</main>${dialog}${loadDialog}`;
     root.innerHTML = C.workLayout ? `<div class="work-canvas-layout bg-token-canvas">${page}</div>` : page;
     if (C.galleryViewer === 'codex') sizeCodexPicture();
     const ed = document.querySelector('#prompt-textarea, textarea');
@@ -251,6 +255,21 @@
    *   that gives it its size only once the page draws (2×2 before; loading="lazy"), and “1 of 4” (role="status") with
    *   the source's link at the bottom (the 2026-11-30 copies: the picture stayed 2×2 and unloaded).
    */
+  /**
+   * galleryUnverified (owner's screenshots, 2026-12-06): pictures from other websites shown as “Unverified image” with
+   * a “Load image” button; the button asks “Load image from …?” with the picture's address, and “Load image” there
+   * shows the picture. galleryLoadedFirst: the first one already shows (as the 12-05 copy's goss.ie picture).
+   */
+  const unverifiedUrl = (turn, k) => `https://news.example/uploads/2025/04/photo-${turn}-${k + 1}.jpg?w=500`;
+  function unverifiedPictures(turn, count) {
+    const loaded = window.__unverifiedLoaded || {};
+    const one = (k) =>
+      loaded[`${turn}:${k}`] || (C.galleryLoadedFirst && k === 0)
+        ? `<button type="button" class="cursor-zoom-in" aria-label="Photo ${k + 1} of the person"><img class="my-3 block h-auto rounded-md" src="${unverifiedUrl(turn, k)}" alt="Photo ${k + 1} of the person" width="239" height="160"></button>`
+        : `<span class="my-3 block h-auto rounded-md" style="display:inline-block;width:129px;height:112px;background:#333"><span class="flex flex-col items-center gap-2"><span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">Unverified image from another site</span><svg width="28" height="28" aria-hidden="true"><rect x="2" y="2" width="24" height="24"/></svg><span>Unverified image</span><button type="button" class="ph-load" data-turn="${turn}" data-k="${k}">Load image</button></span></span>`;
+    return `<p class="unverified-row">${Array.from({ length: count }, (_, k) => one(k)).join(' ')}</p>`;
+  }
+
   function codexTiles(count) {
     const shown = Math.min(count, C.galleryShown || count);
     const tile = (k) => `<div class="group/generated-image-preview relative min-h-0 min-w-0" style="position:relative;width:252px;height:201px;flex:none"><button type="button" class="relative h-full w-full cursor-interaction codex-open" aria-label="Open image ${k + 1}" data-k="${k}" style="display:block;position:relative;width:100%;height:100%;padding:0;border:0;background:none"><div class="absolute inset-0" style="position:absolute;inset:0"></div><img class="relative h-full w-full object-cover" src="/backend-api/estuary/content?id=gal_${k + 1}&thumb=1" alt="" style="position:relative;width:100%;height:100%;object-fit:cover">${C.galleryLayer ? `<img class="pointer-events-none absolute inset-0 h-full" src="/backend-api/estuary/content?id=gal_${k + 1}&thumb=1&layer=1" alt="" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0">` : ''}</button><div class="pointer-events-none absolute inset-0 z-10" style="position:absolute;inset:0;pointer-events:none;z-index:10"><div style="position:absolute;right:12px;top:12px;display:flex"><span><button type="button" aria-label="Share image" style="pointer-events:auto">⇪</button></span><div style="opacity:0"><button type="button" aria-label="Add to Favorites" style="pointer-events:none">☆</button></div></div></div>${k === shown - 1 && count > shown ? `<div class="pointer-events-none absolute end-3 bottom-3" style="position:absolute;right:12px;bottom:12px;pointer-events:none"><svg width="16" height="16" aria-hidden="true"><rect x="2" y="2" width="12" height="12"/></svg><span class="tabular-nums" aria-hidden="true">${count}</span><span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">${count} images</span></div>` : ''}</div>`;
@@ -318,6 +337,25 @@
   document.addEventListener('click', (e) => {
     const t = e.target;
     if (!(t instanceof Element)) return;
+    const ph = t.closest('.ph-load');
+    if (ph) {
+      window.__loadDialog = { turn: ph.getAttribute('data-turn'), k: Number(ph.getAttribute('data-k')), url: unverifiedUrl(ph.getAttribute('data-turn'), Number(ph.getAttribute('data-k'))) };
+      window.__loadAsked = (window.__loadAsked || 0) + 1;
+      render();
+      return;
+    }
+    if (t.closest('.load-dialog .ld-load') && window.__loadDialog) {
+      const d = window.__loadDialog;
+      window.__unverifiedLoaded = { ...(window.__unverifiedLoaded || {}), [`${d.turn}:${d.k}`]: true };
+      window.__loadDialog = null;
+      render();
+      return;
+    }
+    if (t.closest('.load-dialog .ld-cancel')) {
+      window.__loadDialog = null;
+      render();
+      return;
+    }
     const codexOpen = t.closest('.codex-open');
     if (codexOpen) {
       openCodexViewer(codexOpen);
@@ -506,9 +544,9 @@
       image = `/backend-api/estuary/content?id=file_${S.sends}&sig=test`;
       full = full.slice(6).trim();
     }
-    const galleryAnswer = (C.galleryCount || C.galleryBroken) && /image gallery/i.test(text);
+    const galleryAnswer = (C.galleryCount || C.galleryBroken || C.galleryUnverified) && /image gallery/i.test(text);
     if (galleryAnswer) full = 'Here are recent photos.';
-    turns.push({ role: 'assistant', text: '', tool: C.mode === 'tool-preamble', target: full, pos: 0, image, gallery: galleryAnswer ? C.galleryCount || 0 : 0, galleryLinks: galleryAnswer ? C.galleryLinks || [] : [], galleryBroken: galleryAnswer ? C.galleryBroken || [] : [] });
+    turns.push({ role: 'assistant', text: '', tool: C.mode === 'tool-preamble', target: full, pos: 0, image, gallery: galleryAnswer ? C.galleryCount || 0 : 0, galleryLinks: galleryAnswer ? C.galleryLinks || [] : [], galleryBroken: galleryAnswer ? C.galleryBroken || [] : [], unverified: galleryAnswer ? C.galleryUnverified || 0 : 0 });
     save(id, turns);
     window.__generating = true;
     render();

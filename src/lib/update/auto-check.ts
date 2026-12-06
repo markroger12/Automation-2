@@ -5,7 +5,7 @@ import { showToast, type Toast } from '../notify/windows';
 import { checkForUpdates, readStatus, type UpdateCheck, type UpdateStatus, type Version } from './service';
 
 /**
- * Owner request (2026-11-05): “tool update ko notification” — the app tells the owner when GitHub has a new version,
+ * Owner request (2026-11-05): “a notification for tool updates” — the app tells the owner when GitHub has a new version,
  * instead of the owner having to press Check for updates. The worker looks every hour (and right after it starts, so a
  * finished update or a `git pull` is seen at once):
  *  - a Windows notification, once per new version (Settings → Notifications → “A new app version is available”);

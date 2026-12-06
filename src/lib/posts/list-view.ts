@@ -1,5 +1,5 @@
 /**
- * The “Update to latest” list (owner request 2026-11-27: “yaha per filters toh add kr or sorting bhi add kr”): which of
+ * The “Update to latest” list (owner request 2026-11-27: “add filters here, and sorting too”): which of
  * the website's posts are shown, in which order, and how many posts each filter choice has. Pure, so it is tested
  * without a database; a website has at most 5,000 posts read (IMPORT_MAX_POSTS), so the list is filtered in memory.
  */

@@ -1,7 +1,7 @@
 'use strict';
 /**
- * The Search Console tab of the app's window (owner request 2026-11-08: “search console ko bhi app me add krde, check
- * krta hon login kr ke”). Google's own pages in a sandboxed, context-isolated tab with storage of its own
+ * The Search Console tab of the app's window (owner request 2026-11-08: “add Search Console to the app too; I will
+ * check it by signing in”). Google's own pages in a sandboxed, context-isolated tab with storage of its own
  * (persist:google, apart from ChatGPT and the dashboard), for the owner to sign in to Google here and use Search Console.
  *
  * - The app's normal user agent (never disguised as Chrome). Google may refuse sign-ins in a browser built into an app

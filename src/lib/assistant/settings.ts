@@ -5,7 +5,7 @@ import { badRequest } from '../errors';
 import { dataPaths } from '../paths';
 
 /**
- * The help assistant's settings (owner request 2026-11-12: “Gemini Flash krde”): the owner's own Gemini API key and the
+ * The help assistant's settings (owner request 2026-11-12: “use Gemini Flash”): the owner's own Gemini API key and the
  * model. The key is encrypted with AES-256-GCM in data/credentials (file mode 600), next to its random key, as the
  * WordPress sign-ins are. It is never written to the database, a log, a backup or a diagnostic bundle, and never sent
  * back to the browser: the dashboard only learns whether a key is saved and its last 4 characters.

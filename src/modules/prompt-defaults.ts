@@ -340,7 +340,7 @@ Article:
     stageKey: 'POST_UPDATE',
     name: 'Shared — Update a post to the latest information',
     description:
-      'Owner request (2026-11-27): the whole post goes to ChatGPT, which checks it against current sources and updates what is outdated, so the page can rank again without anything Google treats as spam. The answer has a fixed format the app reads (===TITLE=== … ===END===); the app keeps images, embeds and shortcodes ({K1}…) and links ({L1}…{/L1}) itself. v2 (2026-12-05, “external links bhi update ho”): ChatGPT also gives newer pages for outdated external links and up to two new source links (===LINKS===); the app opens and checks each one, and adds the internal links itself.',
+      'Owner request (2026-11-27): the whole post goes to ChatGPT, which checks it against current sources and updates what is outdated, so the page can rank again without anything Google treats as spam. The answer has a fixed format the app reads (===TITLE=== … ===END===); the app keeps images, embeds and shortcodes ({K1}…) and links ({L1}…{/L1}) itself. v2 (2026-12-05, “update the external links too”): ChatGPT also gives newer pages for outdated external links and up to two new source links (===LINKS===); the app opens and checks each one, and adds the internal links itself.',
     version: 2,
     kind: 'text',
     // v1 (2026-11-27) had no ===LINKS=== part.

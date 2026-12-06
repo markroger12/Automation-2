@@ -442,7 +442,7 @@ function guardDashboard(view) {
 }
 
 /**
- * Memory saver (owner request 2026-11-12: “app ka sara lagg khatam kr de … ramm free”). Every minute, pages that are
+ * Memory saver (owner request 2026-11-12: “remove all of the app's lag … free up RAM”). Every minute, pages that are
  * not shown and have nothing to do give their memory back; nothing the owner sees or a job needs is touched:
  * - Search Console: put away 10 minutes after it was last shown or made a request (the Google sign-in stays; the
  *   page loads again when the tab is opened or a request comes).
@@ -976,7 +976,7 @@ function notifyOwner(title, body, onClick) {
 
 /**
  * “Restart to update”: the app stops its work safely (prompts back to the queue, the worker stopped), then installs.
- * Owner request 2026-11-13 (“restart to update per click krne ke baad kuch asa show ho installer ya updating jasa koi
+ * Owner request 2026-11-13 (“after clicking Restart to update, show something like an installer or an updating
  * popup”): a window says what happens at once, and the installer's own window shows the progress after it.
  */
 function restartToUpdate() {

@@ -8,9 +8,9 @@ import type { LinkProposals } from './answer';
 import { sameSite } from './editable';
 
 /**
- * “Update to latest”: the post's links brought up to date too (owner request 2026-12-05: “external links bhi update ho
- * or internal links bhi. previous article ki jo han vo hi rahne da. 1 sa 2 or internal links ajae article me kisi bhi
- * word per”).
+ * “Update to latest”: the post's links brought up to date too (owner request 2026-12-05: “update the external links and the
+ * internal links too. Keep the previous article's ones exactly as they are. Add 1 to 2 more internal links on any
+ * word of the article”).
  *
  * - The internal-link lines (“Also read: <the previous article>”) are kept parts of the post (editable.ts): never
  *   given to ChatGPT, never changed here, and the posts they link are not linked a second time.

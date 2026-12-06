@@ -20,8 +20,8 @@ async function rejectAndRetry(ctx: PipelineContext, responseId: string, reason: 
 }
 
 /**
- * Celebrity 2 (owner request, 2026-11-04). The title step is the Celebrity writer's (owner: “title ka step rakhna
- * ha”: with or without a title from the owner, a title is generated; the owner's title is the example). The approved
+ * Celebrity 2 (owner request, 2026-11-04). The title step is the Celebrity writer's (owner: “keep the title
+ * step”: with or without a title from the owner, a title is generated; the owner's title is the example). The approved
  * title goes into the owner's article prompt, and the post keeps that title. One answer then gives the whole article.
  */
 const stages: PipelineStage[] = [

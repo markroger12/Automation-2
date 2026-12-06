@@ -27,7 +27,7 @@ export const GOOGLE_SIGNIN_URL = `https://accounts.google.com/ServiceLogin?conti
 const ASK_AGAIN_NOW = ['NOT_SIGNED_IN', 'HUMAN_CHECK'];
 /** Owner rule (2026-11-04): at most one indexing request per article per day; Google search is checked a day after it. */
 export const REQUEST_EVERY_MS = 24 * 3600_000;
-/** Owner rule (2026-11-07: “again indexing ko 48 hours ke baad”): not on Google → requested again 48 hours after the last request. */
+/** Owner rule (2026-11-07: “request indexing again after 48 hours”): not on Google → requested again 48 hours after the last request. */
 export const REQUEST_AGAIN_AFTER_MS = 48 * 3600_000;
 const KIND = 'gsc.request-indexing';
 const LEASE_MS = 8 * 60_000;

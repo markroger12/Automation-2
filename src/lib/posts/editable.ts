@@ -180,7 +180,7 @@ export function sameSite(href: string, siteUrl: string): boolean {
  * An internal-link line: the app's “Also read: …” lines (the previous article at the end, a related article in the
  * middle) and the same lines of the owner's earlier tool or theme. A paragraph with one link, to a page of the same
  * website, and at most a short label before it (“Also read:”, “Das könnte Ihnen gefallen:”). Owner request
- * 2026-12-05 (“previous article ki jo han vo hi rahne da”): an update keeps these lines exactly as they are.
+ * 2026-12-05 (“keep the previous article's ones exactly as they are”): an update keeps these lines exactly as they are.
  */
 export function isLinkLine(paragraphHtml: string, siteUrl: string, extraLabels: string[] = []): boolean {
   const $ = load(`<body>${paragraphHtml}</body>`);

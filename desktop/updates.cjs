@@ -1,12 +1,12 @@
 'use strict';
 /**
- * App updates (owner request 2026-11-12: “app me bhi update vala feature add krde”). The Windows workflow builds the
+ * App updates (owner request 2026-11-12: “add the update feature to the app too”). The Windows workflow builds the
  * installer from the main line and publishes it as a GitHub release of this (public) repository with its update file
  * (latest.yml). The app looks at start (after 30 s) and every 6 hours, downloads a newer version in the background and
  * says so; “Restart to update” installs it once the app has stopped its work safely (prompts back to the queue, the
  * worker stopped), then starts the new version. The data folder is never touched.
  *
- * Owner request 2026-11-13 (“restart to update per click krne ke baad kuch asa show ho installer ya updating jasa koi
+ * Owner request 2026-11-13 (“after clicking Restart to update, show something like an installer or an updating
  * popup”): the installer is no longer silent. Its window shows the progress, asks nothing on an update (the install mode,
  * the folder and the last page are left out: build/installer.nsh) and opens the new version by itself.
  */

@@ -1,7 +1,7 @@
 'use strict';
 /**
- * Which addresses the app's Search Console tab may show (owner request 2026-11-08: “search console ko bhi app me add
- * krde, check krta hon login kr ke”): Search Console and Google's own sign-in, which passes through a few Google
+ * Which addresses the app's Search Console tab may show (owner request 2026-11-08: “add Search Console to the
+ * app too; I will check it by signing in”): Search Console and Google's own sign-in, which passes through a few Google
  * addresses (accounts.google.com, the country domain such as accounts.google.com.pk, accounts.youtube.com for its
  * sign-in cookie, gstatic.com). Everything else opens in the default browser. Plain Node.js, no Electron: tested by
  * tests/unit/desktop-google.test.ts.

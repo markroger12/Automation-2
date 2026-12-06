@@ -4,8 +4,8 @@ import { setupTestDb } from '../helpers/test-db';
 import { createTask } from '../helpers/fixtures';
 
 /**
- * Owner request (screenshot of the queue: one keyword had moved to tomorrow; “ab ma chata hon ke sare hi kal per chale
- * jaen”): selected keywords move to a chosen day and take its free slots in queue order. A post already scheduled in
+ * Owner request (screenshot of the queue: one keyword had moved to tomorrow; “now I want all of them to move to
+ * tomorrow”): selected keywords move to a chosen day and take its free slots in queue order. A post already scheduled in
  * WordPress gets its new time through the approved scheduling path; nothing published is moved, and a move by the
  * owner does not count as one of the automatic moves.
  */

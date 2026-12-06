@@ -5895,7 +5895,7 @@ npx vitest run                     # 82 files, 575 tests passed
 
 ## Owner request (2026-12-06): English only on GitHub
 
-The owner asked for every Roman Urdu text in the repository to be replaced with English.
+The owner asked for every text in the repository that was not in English (their quoted requests and notes) to be replaced with English.
 
 **What changed** (wording only; no behaviour changes):
 - **README:** the quick start is now in English (“Quick start”), and the help assistant row says it answers in English whatever language you ask in.

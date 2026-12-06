@@ -112,7 +112,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(stats.sends).toBe(1);
     expect(stats.lastPrompt?.replace(/\s+/g, ' ').trim()).toBe('Generate several credible titles for "Tom Kaulitz Heidi Klum". Recommended Title: <best>');
     const ext = await client.workerStatus.findFirst({ where: { kind: 'EXTENSION' } });
-    expect(ext?.version).toBe('3.5.7');
+    expect(ext?.version).toBe('3.5.8');
     const actions = new Set(server.requests.map((r) => r.action));
     for (const a of ['hello', 'claim', 'progress', 'complete']) expect(actions.has(a)).toBe(true);
   });
@@ -529,7 +529,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
   it("owner request: while the desktop app's own ChatGPT tab is connected, Automation Chrome opens no ChatGPT tab and takes no prompt; Search Console still runs", async () => {
     fake = { variant: 'standard', mode: 'normal' };
     // The desktop app's agent said hello (kept fresh for the test).
-    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.7', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
+    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.8', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
     try {
       const req = await request('A prompt for the desktop app');
       const seen = server.requests.length;
@@ -731,6 +731,30 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect((await fakeStats()).sends).toBe(1);
   }, 240_000);
 
+  // Owner report (2026-12-06, screenshots and a page structure copy): ChatGPT showed the photos of other websites as
+  // “Unverified image” with a “Load image” button; a click asks “Load image from evoke.ie?” with the picture's address,
+  // and only “Load image” there shows it. The tool saw no gallery (or one picture) and the article got no photo.
+  it.each([
+    ['all three as “Unverified image”', false],
+    ['the first already shown, two as “Unverified image”', true],
+  ] as const)('owner report: ChatGPT\'s “Unverified image” pictures (%s): each is loaded as the owner does, and all 3 addresses go to the app', async (_case, first) => {
+    fake = { variant: 'standard', mode: 'normal', turnMarkup: 'units', galleryUnverified: 3, galleryLoadedFirst: first };
+    browser = await launchWithExtension({ serverOrigin: server.origin, key, config: () => fake });
+    const req = await request(`Search the web for real photos of Eric Unverified ${first ? 'one' : 'none'} and show them as an image gallery.`, { expectGallery: true });
+    const done = await responseDone(req.responseId, 180_000);
+    expect(done.status).toBe('COMPLETED');
+    const links = (JSON.parse(done.imageLinks ?? '[]') as { url: string }[]).map((l) => l.url);
+    expect(links).toHaveLength(3);
+    for (const n of [1, 2, 3]) expect(links.some((u) => new RegExp(`^https://news\\.example/uploads/2025/04/photo-\\d+-${n}\\.jpg\\?w=500$`).test(u))).toBe(true);
+    const saved = await client.log.findFirst({ where: { taskId: req.taskId, message: { contains: 'Gallery:' } }, orderBy: { createdAt: 'desc' } });
+    expect(saved?.message).toContain(`${first ? 2 : 3} “Load image” picture(s) loaded`);
+    // The page now shows every picture, and nothing but these placeholders was clicked (the prompt sent once).
+    const page = chatPage()!;
+    expect(await page.evaluate(() => document.querySelectorAll('.ph-load').length)).toBe(0);
+    expect(await page.evaluate(() => (window as unknown as { __loadAsked?: number }).__loadAsked)).toBe(first ? 2 : 3);
+    expect((await fakeStats()).sends).toBe(1);
+  }, 240_000);
+
   // Owner request: when fewer photos are taken than the gallery has, a copy of the page's structure — no chat text —
   // is saved for the developer (Logs / Diagnostics → Page structure copies). A viewer that cannot be stepped: 3 of 5.
   it('fewer photos than the gallery says: a copy of the gallery and viewer structure is saved, without the chat text', async () => {
@@ -748,7 +772,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(copies[0].kind).toBe('chatgpt-gallery');
     const text = readPageCopy(copies[0].name)!.toString('utf8');
     const copy = JSON.parse(text) as { kind: string; said: number; large: number; extension: string; stop: string; gallery: { tag: string }[]; opened: { dialogFound: boolean; dialog: { tag: string; name?: string }[] } };
-    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.7' });
+    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.8' });
     expect(copy.stop).toMatch(/step \d+: /);
     expect(copy.gallery.some((e) => e.tag === 'img')).toBe(true);
     expect(copy.opened.dialogFound).toBe(true);

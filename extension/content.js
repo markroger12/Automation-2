@@ -17,7 +17,7 @@
   if (window.__basContentLoaded) return;
   window.__basContentLoaded = true;
 
-  const EXTENSION_VERSION = '3.5.7';
+  const EXTENSION_VERSION = '3.5.8';
   const A = globalThis.BASAdapter;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -369,15 +369,100 @@
       if (!userEl || !userEl.isConnected) userEl = (await A.sentPromptTurn(job.promptHash, job.prompt, { priorKeys: null, fallbackIndex: -1 })) || userEl;
       return userEl;
     };
+    // The gallery's viewer works only on a page that is drawn: its opening animation and its pictures wait for the
+    // page's frames. Owner report (23 page structure copies, 2026-11-15 … 12-04, all “step 1: no large picture in the
+    // viewer”): the app's ChatGPT tab was not on screen (behind the dashboard, or the window in the tray), so its page
+    // drew nothing — the copy of the clicked picture stood still at its tile, or the viewer's picture stayed 2×2 and
+    // never loaded — and each article got only the 3 tiles' photos. The tab came to the front only when the page said
+    // it was hidden, which a tab of the app never says (it keeps working in the background). So the page is asked for a
+    // frame instead; a page that does not draw asks to come to the front (as for drawn pictures), and the app shows
+    // what it showed before once the photos are taken.
+    const draws = async () => !document.hidden && (await A.pageDraws(700));
+    let fronted = false;
+    // Whether the tab was off screen, and whether it was drawn once it asked to come to the front (task log).
+    let offScreen = false;
+    let drawnInFront = false;
+    const bringToFront = async () => {
+      if (fronted) return;
+      fronted = true;
+      offScreen = true;
+      progress('bringing the ChatGPT tab to the front for the picture gallery');
+      await chrome.runtime.sendMessage({ type: 'come-to-front', reason: 'gallery' }).catch(() => {});
+      const shownBy = Date.now() + 8000;
+      drawnInFront = await draws();
+      while (!drawnInFront && Date.now() < shownBy) {
+        await sleep(200);
+        drawnInFront = await draws();
+      }
+      if (drawnInFront) await sleep(500);
+    };
+    // As a person would: the tile is brought into view before it is clicked (the owner's copies: the gallery sat at the
+    // bottom edge of the window, mostly below it).
+    const showTile = async (img) => {
+      const r = img.getBoundingClientRect();
+      if (r.top >= 0 && r.bottom <= innerHeight) return;
+      try {
+        img.scrollIntoView({ block: 'center', inline: 'nearest' });
+      } catch (e) {
+        /* an old page: clicked where it is */
+      }
+      await sleep(400);
+    };
+    // Owner's screenshots (2026-12-06): ChatGPT shows a photo from another website as “Unverified image” with a “Load
+    // image” button; it asks “Load image from evoke.ie?” with the picture's address, and only “Load image” there shows
+    // it. The tool saw no gallery then (or only the one picture already shown), and the article got no photo. As the
+    // owner does by hand, each such picture of this answer is loaded; the address its question shows is kept even when
+    // the picture does not show in the page (the app downloads it, as any picture of another website).
+    const allowed = new Set();
+    let loadedByHand = 0;
+    const tried = new Set();
+    const loadUnverified = async () => {
+      for (let n = 0; n < 12; n++) {
+        checkCancelled();
+        const button = A.unverifiedPictureButtons(await turn()).find((b) => !tried.has(b));
+        if (!button) return;
+        tried.add(button);
+        if (!(await draws())) await bringToFront();
+        progress('loading a picture ChatGPT shows as “Unverified image” (Load image)');
+        await showTile(button);
+        button.click();
+        let dialog = null;
+        for (const by = Date.now() + 4000; !dialog && Date.now() < by; ) {
+          await sleep(200);
+          dialog = A.loadImageDialog();
+        }
+        if (!dialog) continue;
+        const url = A.loadImageAddress(dialog);
+        const confirm = A.loadImageConfirm(dialog);
+        if (url && !allowed.has(url)) {
+          allowed.add(url);
+          loadedByHand++;
+        }
+        if (confirm) confirm.click();
+        else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        for (const by = Date.now() + 3000; A.loadImageDialog() && Date.now() < by; ) await sleep(200);
+        await sleep(400);
+      }
+    };
+    await loadUnverified();
     let thumbs = A.galleryThumbs(userEl);
-    while (!thumbs.length && Date.now() < deadline) {
+    // Pictures just allowed take a moment to show; their addresses are kept either way.
+    let shownBy = allowed.size ? Date.now() + 5000 : deadline;
+    while (!thumbs.length && Date.now() < Math.min(deadline, shownBy)) {
       checkCancelled();
       progress(`waiting for the picture gallery (${document.images.length} picture(s) on the page)`);
-      await sleep(2000);
+      await sleep(allowed.size ? 500 : 2000);
       userEl = (await A.sentPromptTurn(job.promptHash, job.prompt, { priorKeys: null, fallbackIndex: -1 })) || userEl;
+      await loadUnverified();
+      if (allowed.size && shownBy === deadline) shownBy = Date.now() + 5000;
       thumbs = A.galleryThumbs(userEl);
     }
-    if (!thumbs.length) return { images: [], imageLinks: [], note: 'ChatGPT showed no picture gallery.' };
+    if (!thumbs.length) {
+      if (fronted) chrome.runtime.sendMessage({ type: 'front-done', reason: 'gallery' }).catch(() => {});
+      if (!allowed.size) return { images: [], imageLinks: [], note: 'ChatGPT showed no picture gallery.' };
+      const links = [...allowed].slice(0, 20).map((url) => ({ url: url.slice(0, 1900) }));
+      return { images: [], imageLinks: links, note: null, report: `0 picture(s) in the gallery (0 not shown by the page), 0 opened large, 0 saved, ${links.length} reported as link(s); viewer stepped by: nothing; ${loadedByHand} “Load image” picture(s) loaded.` };
+    }
     const picked = [];
     const seen = new Set();
     const add = (img) => {
@@ -414,46 +499,7 @@
       const dialog = A.galleryDialog();
       return O ? { dialogFound: Boolean(dialog), dialog: dialog ? O.outline(dialog) : null, layers: dialog ? null : O.overlays() } : null;
     };
-    // The gallery's viewer works only on a page that is drawn: its opening animation and its pictures wait for the
-    // page's frames. Owner report (23 page structure copies, 2026-11-15 … 12-04, all “step 1: no large picture in the
-    // viewer”): the app's ChatGPT tab was not on screen (behind the dashboard, or the window in the tray), so its page
-    // drew nothing — the copy of the clicked picture stood still at its tile, or the viewer's picture stayed 2×2 and
-    // never loaded — and each article got only the 3 tiles' photos. The tab came to the front only when the page said
-    // it was hidden, which a tab of the app never says (it keeps working in the background). So the page is asked for a
-    // frame instead; a page that does not draw asks to come to the front (as for drawn pictures), and the app shows
-    // what it showed before once the photos are taken.
-    const draws = async () => !document.hidden && (await A.pageDraws(700));
-    let fronted = false;
-    // Whether the tab was off screen, and whether it was drawn once it asked to come to the front (task log).
-    let offScreen = false;
-    let drawnInFront = false;
-    const bringToFront = async () => {
-      if (fronted) return;
-      fronted = true;
-      offScreen = true;
-      progress('bringing the ChatGPT tab to the front for the picture gallery');
-      await chrome.runtime.sendMessage({ type: 'come-to-front', reason: 'gallery' }).catch(() => {});
-      const shownBy = Date.now() + 8000;
-      drawnInFront = await draws();
-      while (!drawnInFront && Date.now() < shownBy) {
-        await sleep(200);
-        drawnInFront = await draws();
-      }
-      if (drawnInFront) await sleep(500);
-    };
     if (!(await draws())) await bringToFront();
-    // As a person would: the tile is brought into view before it is clicked (the owner's copies: the gallery sat at the
-    // bottom edge of the window, mostly below it).
-    const showTile = async (img) => {
-      const r = img.getBoundingClientRect();
-      if (r.top >= 0 && r.bottom <= innerHeight) return;
-      try {
-        img.scrollIntoView({ block: 'center', inline: 'nearest' });
-      } catch (e) {
-        /* an old page: clicked where it is */
-      }
-      await sleep(400);
-    };
     // Whether the viewer opened only on the second click (task log).
     let secondClick = false;
     try {
@@ -617,8 +663,10 @@
       if (up && up.ok) images.push({ mediaAssetId: up.mediaAssetId });
       else if (/^https?:/i.test(p.src)) imageLinks.push({ url: p.src.slice(0, 1900), width: p.width, height: p.height });
     }
+    // Pictures allowed with “Load image” that the page did not show (or that are not among the pictures taken).
+    for (const url of allowed) if (imageLinks.length < 20 && !imageLinks.some((l) => l.url === url) && !picked.some((p) => p.src === url)) imageLinks.push({ url: url.slice(0, 1900) });
     const where = offScreen ? `; the ChatGPT tab was not on screen (${drawnInFront ? 'brought to the front' : 'still not drawn after asking to come to the front'})` : '';
-    const report = `${tiles.length} picture(s) in the gallery (${tiles.length - openable} not shown by the page), ${large} opened large, ${images.length} saved, ${imageLinks.length} reported as link(s)${said ? `; the gallery says ${said}` : ''}${counted ? `; the viewer counts ${counted}` : ''}; viewer stepped by: ${how.size ? [...how].join(', ') : 'nothing (one picture)'}${where}${secondClick ? '; the viewer was clicked a second time' : ''}.`;
+    const report = `${tiles.length} picture(s) in the gallery (${tiles.length - openable} not shown by the page), ${large} opened large, ${images.length} saved, ${imageLinks.length} reported as link(s)${said ? `; the gallery says ${said}` : ''}${counted ? `; the viewer counts ${counted}` : ''}; viewer stepped by: ${how.size ? [...how].join(', ') : 'nothing (one picture)'}${where}${secondClick ? '; the viewer was clicked a second time' : ''}${loadedByHand ? `; ${loadedByHand} “Load image” picture(s) loaded` : ''}.`;
     // Fewer large pictures than the gallery or its viewer says it has: send the structure copy along.
     let structure;
     if (O && large < Math.min(want, 10)) {

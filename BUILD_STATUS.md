@@ -5906,7 +5906,7 @@ The owner asked for every text in the repository that was not in English (their 
   - Its instructions say “Always answer in clear, simple English, whatever language the question is in”.
   - It still always answers in English.
 - **Test data:** the “keyword in another script” example in `image-studio-health.test.ts` is now Chinese (王菲) instead of Arabic script; the test still checks that such a keyword gives no file name.
-- **This file:** the owner's quotes and the mentions of Roman Urdu are in English.
+- **This file:** the owner's quotes and the notes about the assistant's languages are in English.
 
 **Not changed:** messages of commits already on `main` stay as they are, because changing them would rewrite the branch's history.
 

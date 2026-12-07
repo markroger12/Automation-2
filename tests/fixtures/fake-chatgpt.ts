@@ -65,6 +65,14 @@ export interface FakeChatGptConfig {
   /** With galleryUnverified: the first picture already shows. */
   galleryLoadedFirst?: boolean;
   /**
+   * Owner's screenshot (2026-12-07): the photo search answered with its photos in one row (same height, different
+   * widths) and one caption line with the source's chip, the caption not read by the answer readers. Use with
+   * galleryViewer 'codex' (the pictures open its viewer) and galleryCount.
+   */
+  galleryRow?: boolean;
+  /** With galleryRow: false shows the photos only, without the caption line. */
+  galleryRowCaption?: boolean;
+  /**
    * Owner report (screenshot: 3 tiles, the third with a stacked-pictures icon and “5”; 3 photos were used): the count
    * sits on the last tile, and the viewer is the only way to the other pictures. With 'arrows' its Previous/Next are
    * icon-only buttons with no name; with 'keys' only the arrow keys step; with 'filmstrip' a row of small pictures in

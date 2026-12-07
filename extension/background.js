@@ -15,7 +15,7 @@
  */
 'use strict';
 
-const EXTENSION_VERSION = '3.5.8';
+const EXTENSION_VERSION = '3.5.9';
 const DEFAULT_SERVER = 'http://localhost:3000';
 const CAPABILITIES = ['claim', 'progress', 'complete', 'fail', 'release', 'reconcile', 'attachments', 'images', 'gallery', 'multi-tab', 'continue-generating', 'outbox', 'gsc-request-indexing'];
 
@@ -646,7 +646,7 @@ chrome.runtime.onConnect.addListener((port) => {
         await finishTab(tabId, jobId);
         setTimeout(() => void tick(), 500);
       } else if (msg.type === 'fail') {
-        await outboxPush('fail', { tabId: String(tabId), jobId, code: msg.code || 'ERROR', message: String(msg.message || 'Unknown error').slice(0, 2000), retryAfterSec: msg.retryAfterSec ?? null, uncertain: Boolean(msg.uncertain), diagnostics: msg.snapshot || {} });
+        await outboxPush('fail', { tabId: String(tabId), jobId, code: msg.code || 'ERROR', message: String(msg.message || 'Unknown error').slice(0, 2000), retryAfterSec: msg.retryAfterSec ?? null, uncertain: Boolean(msg.uncertain), diagnostics: msg.snapshot || {}, pageCopy: pageCopyOf(msg) });
         if (msg.code === 'USAGE_LIMIT') serverCfg.backoffUntil = new Date(Date.now() + (msg.retryAfterSec || 60) * 1000).toISOString();
         if (msg.freshPage) t.freshPage = true;
         await finishTab(tabId, jobId);

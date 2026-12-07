@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, CircleDashed, ImagePlus, LayoutTemplate, RefreshCcw, Trash2 } from 'lucide-react';
+import { CheckCircle2, CircleDashed, ImagePlus, Images, LayoutTemplate, RefreshCcw, Trash2 } from 'lucide-react';
 import { api, upload } from '@/lib/client/api';
 import { MAX_PHOTOS_AT_ONCE, PHOTO_TYPES, pickPhotos } from '@/lib/client/image-input';
 import type { SerializedTaskDetail } from '@/lib/tasks/detail';
@@ -24,7 +24,8 @@ export function ImagesTab({ task, onChanged }: { task: SerializedTaskDetail; onC
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [regen, setRegen] = useState(false);
+  // Which regeneration the dialog asks about: all sources as usual, or the uploaded photos alone.
+  const [regen, setRegen] = useState<false | 'all' | 'uploads'>(false);
   const [busy, setBusy] = useState(false);
   const stage = task.stages.find((s) => s.key === 'IMAGES');
   const data = stage?.outputJson ? (JSON.parse(stage.outputJson) as ImagesData) : null;
@@ -138,10 +139,11 @@ export function ImagesTab({ task, onChanged }: { task: SerializedTaskDetail; onC
   }
 
   async function regenerate() {
+    const uploadsOnly = regen === 'uploads';
     setBusy(true);
     try {
-      await api(`/api/tasks/${task.id}/regenerate`, { body: { stageKey: 'IMAGES' } });
-      toast('success', 'Images are being regenerated; the article is re-assembled and the same WordPress draft is updated.');
+      await api(`/api/tasks/${task.id}/regenerate`, { body: { stageKey: 'IMAGES', ...(uploadsOnly ? { uploadsOnly: true } : {}) } });
+      toast('success', uploadsOnly ? `Images are being made from your ${plural(uploads.length, 'photo')} only (no ChatGPT search); the article is re-assembled and the same WordPress draft is updated.` : 'Images are being regenerated; the article is re-assembled and the same WordPress draft is updated.');
       await onChanged();
     } catch (e) {
       toast('error', (e as Error).message);
@@ -161,7 +163,17 @@ export function ImagesTab({ task, onChanged }: { task: SerializedTaskDetail; onC
             <Link href={`/image-templates?site=${task.websiteId}`} className={buttonClasses('secondary', 'sm')}>
               <LayoutTemplate className="h-4 w-4" /> Edit template
             </Link>
-            <Button size="sm" onClick={() => setRegen(true)} disabled={running || !stage}>
+            {/* Owner request (2026-12-07): regenerate from the uploaded photos alone, without a ChatGPT search. */}
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setRegen('uploads')}
+              disabled={running || !stage || !uploads.length || Boolean(imagesOff)}
+              tip={uploads.length ? `Make the images from your ${plural(uploads.length, 'uploaded photo')} only: no ChatGPT search, no other photos` : 'Upload photos below first; then the images can be made from them alone'}
+            >
+              <Images className="h-4 w-4" /> Use my photos only
+            </Button>
+            <Button size="sm" onClick={() => setRegen('all')} disabled={running || !stage}>
               <RefreshCcw className="h-4 w-4" /> Regenerate images
             </Button>
           </div>
@@ -228,7 +240,7 @@ export function ImagesTab({ task, onChanged }: { task: SerializedTaskDetail; onC
 
       <Card
         title="Your photos"
-        description="Uploaded photos are used before any searched or generated image (in upload order: featured, body 1, body 2), unless you choose a place: Featured or Body on a photo. Max 12 MB each."
+        description="Uploaded photos are used before any searched or generated image (in upload order: featured, body 1, body 2), unless you choose a place: Featured or Body on a photo. “Use my photos only” above makes the images from them alone. Max 12 MB each."
         actions={
           <>
             <input ref={fileRef} type="file" multiple accept={PHOTO_TYPES.join(',')} className="hidden" onChange={(e) => onFiles(Array.from(e.target.files ?? []), 'chosen')} />
@@ -282,10 +294,17 @@ export function ImagesTab({ task, onChanged }: { task: SerializedTaskDetail; onC
         </Card>
       ) : null}
 
-      <ConfirmDialog open={regen} title="Regenerate images?" confirmLabel="Regenerate" busy={busy} onCancel={() => setRegen(false)} onConfirm={() => void regenerate()}>
+      <ConfirmDialog open={regen === 'all'} title="Regenerate images?" confirmLabel="Regenerate" busy={busy} onCancel={() => setRegen(false)} onConfirm={() => void regenerate()}>
         Images are rendered again with your uploads and the current template, then the article is re-assembled and the same WordPress draft is updated.
         {task.editedHtml ? ' Your manual edits are kept in the revision history but the article is re-assembled from the generated text.' : ''}
-        {imagesKindFor(task.moduleKey) === 'general' ? ' Slots without an uploaded image are generated again through ChatGPT.' : ''}
+        {imagesKindFor(task.moduleKey) === 'general' ? ' Slots without an uploaded image are generated again through ChatGPT.' : ' When your uploads do not fill every place, the photos collected before are used and ChatGPT may search for more.'}
+      </ConfirmDialog>
+      <ConfirmDialog open={regen === 'uploads'} title="Make the images from your photos only?" confirmLabel="Use my photos" busy={busy} onCancel={() => setRegen(false)} onConfirm={() => void regenerate()}>
+        <span className="block">
+          Your {plural(uploads.length, 'uploaded photo')} {uploads.length === 1 ? 'goes' : 'go'} into the featured image and the body images, in upload order (or where you chose Featured or Body). Nothing else is used: no ChatGPT {imagesKindFor(task.moduleKey) === 'general' ? 'picture' : 'image search'}, and no photo collected before.
+        </span>
+        <span className="mt-2 block">A place left without a photo stays empty (for example 3 photos for a template with 4 places). Then the article is re-assembled and the same WordPress draft is updated.</span>
+        {task.editedHtml ? <span className="mt-2 block">Your manual edits are kept in the revision history but the article is re-assembled from the generated text.</span> : null}
       </ConfirmDialog>
     </div>
   );

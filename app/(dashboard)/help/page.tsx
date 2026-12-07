@@ -110,7 +110,7 @@ export default function HelpPage() {
             </li>
             <li>Body images are clean photo crops unless you start a body template.</li>
             <li>
-              On an article&apos;s <strong>Images</strong> tab you can upload your own photos (used first) or mark a collected photo “Don&apos;t use”, then <strong>Regenerate images</strong>.
+              On an article&apos;s <strong>Images</strong> tab you can upload your own photos (used first) or mark a collected photo “Don&apos;t use”, then <strong>Regenerate images</strong>. <strong>Use my photos only</strong> makes the images from your uploads alone, with no ChatGPT search; a place without a photo stays empty.
             </li>
             <li>If no usable image exists the draft continues without it, or waits for review when the website requires images.</li>
           </ol>

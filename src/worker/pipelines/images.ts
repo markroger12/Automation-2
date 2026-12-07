@@ -251,29 +251,36 @@ async function generalImages(ctx: PipelineContext): Promise<StageResult> {
   // itself, so ChatGPT draws that picture without text.
   const site = await db.website.findUniqueOrThrow({ where: { id: ctx.task.websiteId }, select: { imageSettings: true } });
   const featuredDesign = templateSet(parseSiteImageSettings(site.imageSettings), templateSetFor(ctx.task.moduleKey)).useFeatured;
-  const planRes = await ctx.askChatGPT('IMAGE_PLAN', { image_title: imageTitle });
-  if (planRes.status === 'waiting') return waiting('Waiting for ChatGPT: image plan');
+  // Owner request (2026-12-07): “Use my photos only” on the Images tab — no ChatGPT at all: the uploads fill the
+  // slots, the image plan of the last run gives the alt texts (else the default plan), and no picture is drawn.
+  const uploadsOnly = ctx.privateState<{ uploadsOnly?: boolean }>().uploadsOnly === true;
+  const planRes = uploadsOnly ? null : await ctx.askChatGPT('IMAGE_PLAN', { image_title: imageTitle });
+  if (planRes?.status === 'waiting') return waiting('Waiting for ChatGPT: image plan');
   const fallback = defaultImagePlan(ctx.task.keyword, imageTitle, featuredDesign);
-  const parsed = parseImagePlan(planRes.text);
+  const parsed = planRes ? parseImagePlan(planRes.text) : await earlierImagePlan(ctx.taskId);
   const plan = (['FEATURED', 'BODY1', 'BODY2'] as const).map((slot) => {
     const p = parsed.find((x) => x.slot === slot);
     const direction = p?.direction ?? fallback[slot].direction;
     return { slot, direction: slot === 'FEATURED' && featuredDesign && p ? withoutTitleText(direction, fallback.FEATURED.direction) : direction, alt: p?.alt || fallback[slot].alt };
   });
-  if (parsed.length < 3) notes.push(`The image plan had ${parsed.length} of 3 usable lines; the earlier tool's default description was used for the rest.`);
+  if (planRes && parsed.length < 3) notes.push(`The image plan had ${parsed.length} of 3 usable lines; the earlier tool's default description was used for the rest.`);
   // Owner uploads (Images tab) fill the slots first, in upload order; only the rest is generated. Owner request
   // (2026-11-05): a photo marked “Use in featured” / “Use in body” (an upload, or a picture ChatGPT made earlier) takes
   // that place first.
   const uploads = await db.mediaAsset.findMany({ where: { taskId: ctx.taskId, role: 'UPLOAD', status: { not: 'REJECTED' } }, orderBy: { createdAt: 'asc' } });
   const marked = await db.mediaAsset.findMany({ where: { taskId: ctx.taskId, role: 'GALLERY', status: { not: 'REJECTED' }, usePlace: { not: null } }, orderBy: { createdAt: 'asc' } });
-  const owned = assignOwnedSlots([...uploads, ...marked]);
+  const owned = assignOwnedSlots(uploadsOnly ? uploads : [...uploads, ...marked]);
   if (owned.size) notes.push(`${owned.size} of your image(s) used for ${[...owned.keys()].join(', ')}${[...owned.values()].some((a) => a.usePlace) ? ' (your choice on the Images tab first)' : ''}.`);
+  if (uploadsOnly) {
+    const empty = plan.filter((p) => !owned.has(p.slot)).map((p) => p.slot);
+    notes.push(`Your photos only (Images tab → Use my photos only): ${uploads.length} photo(s) for 3 place(s); no picture from ChatGPT${empty.length ? `; ${empty.join(', ')} left without an image` : ''}.`);
+  }
   // One picture at a time in the article's chat, as in the owner's earlier tool (owner report: three pictures at once
   // in three new chats ran in background tabs, where ChatGPT does not draw; two prompts became uncertain). Only a
   // second try goes to a new chat.
   const ask = (p: (typeof plan)[number], again = false) => ctx.askChatGPT('IMAGE_GENERATION', { image_brief: p.direction }, { part: again ? `${p.slot}-again` : p.slot, newChat: again, expectImages: true });
   const results: { p: (typeof plan)[number]; res: Awaited<ReturnType<typeof ask>> }[] = [];
-  for (const p of plan.filter((x) => !owned.has(x.slot))) {
+  for (const p of uploadsOnly ? [] : plan.filter((x) => !owned.has(x.slot))) {
     const res = await ask(p);
     if (res.status === 'waiting') return waiting(`Waiting for ChatGPT: ${p.slot === 'FEATURED' ? 'the featured picture' : `body picture ${p.slot.slice(-1)}`}`);
     results.push({ p, res });
@@ -314,6 +321,17 @@ async function generalImages(ctx: PipelineContext): Promise<StageResult> {
     notes,
   );
   return finish(ctx, { slots, gallery: [...byslot.entries()].map(([slot, v]) => ({ id: v.asset.id, source: v.asset.role === 'UPLOAD' ? 'your upload' : 'ChatGPT image', sourceUrl: v.asset.sourceUrl, title: slot, used: true })), plan, notes, warnings: [] });
+}
+
+/** The image plan of this article's last Images run (kept as a revision when the images were regenerated). */
+async function earlierImagePlan(taskId: string): Promise<{ slot: ImageSlotName; direction: string; alt: string }[]> {
+  const revisions = await db.articleStageRevision.findMany({ where: { taskId, key: 'IMAGES', outputJson: { not: null } }, orderBy: { createdAt: 'desc' }, take: 5, select: { outputJson: true } });
+  for (const r of revisions) {
+    const plan = parseJson<{ plan?: { slot?: unknown; direction?: unknown; alt?: unknown }[] }>(r.outputJson, {}).plan;
+    const usable = (plan ?? []).filter((p): p is { slot: ImageSlotName; direction: string; alt: string } => ['FEATURED', 'BODY1', 'BODY2'].includes(String(p.slot)) && typeof p.direction === 'string' && typeof p.alt === 'string');
+    if (usable.length) return usable;
+  }
+  return [];
 }
 
 // ------------------------------------------------------------------ celebrity
@@ -412,6 +430,8 @@ interface CelebState extends Record<string, unknown> {
   faceTool?: boolean;
   /** Asked for photos once more because the featured design has more places than photos (owner decision). */
   moreSearched?: boolean;
+  /** Regenerated with “Use my photos only” (Images tab): the uploads alone, no search, no photos collected before. */
+  uploadsOnly?: boolean;
 }
 
 /**
@@ -494,8 +514,12 @@ async function celebrityImages(ctx: PipelineContext): Promise<StageResult> {
     const galleryNotes: string[] = state.emptySearches ? [...((state.searchNotes as string[] | undefined) ?? [])] : [];
     // Owner request: the photos you upload are used as they are. When they fill every place, nothing else is
     // collected (no earlier photos, no image search); only when they are fewer does the gallery add more.
-    const ownFill = uploads.length >= places;
-    if (ownFill) galleryNotes.push(`${uploads.length} photo(s) you uploaded fill every place (featured ${featuredNeeds}, body 2): no image search.`);
+    // Owner request (2026-12-07): “Use my photos only” on the Images tab — e.g. 3 uploads for a design with 4 places:
+    // the 3 are placed and nothing is searched; the place left stays empty.
+    const uploadsOnly = state.uploadsOnly === true;
+    const ownFill = uploadsOnly || uploads.length >= places;
+    if (uploadsOnly) galleryNotes.push(`Your photos only (Images tab → Use my photos only): ${uploads.length} photo(s) for ${places} place(s) (featured ${featuredNeeds}, body 2); no image search, and photos collected before are not used.`);
+    else if (ownFill) galleryNotes.push(`${uploads.length} photo(s) you uploaded fill every place (featured ${featuredNeeds}, body 2): no image search.`);
     // Owner report (Regenerate images used only the new search's two photos, and no body image was made): the photos
     // collected for this article before are used again, unless removed on the Images tab; a new search only when they
     // are not enough.
@@ -638,7 +662,7 @@ async function celebrityImages(ctx: PipelineContext): Promise<StageResult> {
   const single = usable.filter((a) => !collages.has(a.id));
   // Owner report: with one photo, the two-photo featured design became the built-in single-photo design. Owner
   // decision: before that, ChatGPT is asked for photos once more, in a new chat (the photos found so far stay).
-  if (featuredNeeds >= 2 && single.length < featuredNeeds && !state.moreSearched && (ctx.config.celebrityPhotoSource ?? 'chatgpt') !== 'commons' && galleryIds.length < 10) {
+  if (featuredNeeds >= 2 && single.length < featuredNeeds && !state.moreSearched && !state.uploadsOnly && (ctx.config.celebrityPhotoSource ?? 'chatgpt') !== 'commons' && galleryIds.length < 10) {
     const res = await ctx.askChatGPT('IMAGE_SEARCH', { person_name: name }, { part: 'gallery-more', newChat: true, expectGallery: true });
     if (res.status === 'waiting') return waiting(`Waiting for ChatGPT: more photos of ${name} for the ${featuredNeeds}-photo featured design`);
     await ctx.progress(`Saving gallery photos of ${name}…`);

@@ -5960,3 +5960,37 @@ npx vitest run                                         # 82 files, 575 tests pas
 xvfb-run -a npx vitest run --config vitest.integration.config.ts tests/integration/extension.test.ts tests/integration/desktop-chatgpt.test.ts
   # 69 passed, 2 failed: “3 tiles with 5 … filmstrip” and “Automation Chrome runs with no window open”, which fail the same way on main in this container
 ```
+
+## Owner request (2026-12-07): “Use my photos only” on the Images tab (regenerate without a ChatGPT search)
+
+The owner's screenshot of an article's Images tab (Edit template, Regenerate images; 1 of 3 images): add an option to regenerate without the ChatGPT search. For example, 3 photos uploaded and a template with 4 places: no ChatGPT search, the photos placed, only the uploaded photos used.
+
+**What it does:**
+- **The button:** **Use my photos only** sits beside Regenerate images. It is on once the article has an uploaded photo (its tooltip says how many); otherwise it says to upload photos first.
+- **The dialog:** says what happens. The uploads go to featured, body 1 and body 2 in upload order (or where Featured or Body was chosen). Nothing else is used, and a place without a photo stays empty. Then the article is re-assembled and the same WordPress draft updated.
+- **`regenerateStage(taskId, 'IMAGES', { uploadsOnly: true })`** (API `POST /api/tasks/:id/regenerate` with `uploadsOnly: true`):
+  - It refuses without an uploaded photo (“Upload at least one photo on the Images tab first.”) and for any stage but the images.
+  - It marks only the Images stage's run (`privateState.uploadsOnly`). The next ordinary Regenerate works as before.
+- **Person writers (`celebrityImages`):**
+  - the gallery is the uploads alone: no photos collected before, no ChatGPT image search, no Commons, no extra search for a two-photo featured design, no photo check (it only checks searched photos);
+  - placement is unchanged: e.g. 3 uploads for a two-photo featured design and two body images fill the featured image and body 1;
+  - the note: “Your photos only (Images tab → Use my photos only): 3 photo(s) for 4 place(s) (featured 2, body 2); no image search, and photos collected before are not used.”
+- **General writers (`generalImages`):**
+  - no image plan and no drawn picture; the uploads fill the slots;
+  - the alt texts come from the last run's image plan (kept as a stage revision), else the default plan;
+  - the note names the slots left without an image.
+
+**Tests:**
+- `tests/integration/image-tools.test.ts` (2 new):
+  - **3 uploads for 4 places after a first run with a search:** still 1 search and no new photo check; featured = uploads 1–2, body 1 = upload 3, no body 2; the gallery holds only the uploads; then an ordinary Regenerate fills all 3 places again without a search.
+  - **Refusals:** without an upload, and for TITLES.
+- `tests/integration/images.test.ts` (1 new): a general article with 1 upload makes no ChatGPT request, gets the featured image from the upload with the last plan's alt text, and the note lists BODY1 and BODY2 as left without an image.
+- **UI, checked in Chromium** (scratch article: 1 photo found, 3 uploads): the button and its tooltip “Make the images from your 3 uploaded photos only: no ChatGPT search, no other photos”, the dialog, and after confirming the stage “Regeneration requested (your photos only)” and the toast. No page errors.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 82 files, 575 tests passed
+xvfb-run -a npx vitest run --config vitest.integration.config.ts tests/integration/image-tools.test.ts tests/integration/images.test.ts
+  # 28 passed, 1 skipped (real MediaPipe files not present here)
+```

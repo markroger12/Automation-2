@@ -156,13 +156,20 @@ export async function regenerationPreview(taskId: string, stageKey: string) {
  * graph). Previous outputs are preserved as ArticleStageRevision rows; owner
  * edits are kept as a revision too. Unaffected research/editorial work stays.
  */
-export async function regenerateStage(taskId: string, stageKey: string) {
+export async function regenerateStage(taskId: string, stageKey: string, opts: { uploadsOnly?: boolean } = {}) {
   const task = await loadTask(taskId);
   await assertIdle(taskId);
   const manifest = getManifest(task.moduleKey)!;
   const stage = manifest.stages.find((s) => s.key === stageKey);
   if (!stage) throw new AppError(400, 'VALIDATION', `Unknown stage ${stageKey}.`);
   if (!stage.regenerable) throw new AppError(400, 'VALIDATION', `${stage.label} cannot be regenerated directly; regenerate an earlier stage.`);
+  // Owner request (2026-12-07): “Use my photos only” — the images are made from the photos uploaded on the Images
+  // tab alone: no ChatGPT image search or picture, no photos collected before. Places without a photo stay empty.
+  if (opts.uploadsOnly) {
+    if (stageKey !== 'IMAGES') throw new AppError(400, 'VALIDATION', 'Only the images can be made from your photos alone.');
+    const uploads = await db.mediaAsset.count({ where: { taskId, role: 'UPLOAD', status: { not: 'REJECTED' } } });
+    if (!uploads) throw new AppError(400, 'VALIDATION', 'Upload at least one photo on the Images tab first.');
+  }
   const plan = regenerationPlan(manifest, stageKey);
   const rows = await db.articleStage.findMany({ where: { taskId, key: { in: plan } } });
   const resets: Record<string, unknown> = {};
@@ -172,7 +179,18 @@ export async function regenerateStage(taskId: string, stageKey: string) {
     }
     await db.articleStage.update({
       where: { id: row.id },
-      data: { status: 'PENDING', output: null, outputHtml: null, outputJson: null, error: null, message: `Regeneration requested (${stageKey})`, startedAt: null, completedAt: null, durationMs: null, privateState: JSON.stringify({ regenerated: true }) },
+      data: {
+        status: 'PENDING',
+        output: null,
+        outputHtml: null,
+        outputJson: null,
+        error: null,
+        message: opts.uploadsOnly && row.key === 'IMAGES' ? 'Regeneration requested (your photos only)' : `Regeneration requested (${stageKey})`,
+        startedAt: null,
+        completedAt: null,
+        durationMs: null,
+        privateState: JSON.stringify(opts.uploadsOnly && row.key === 'IMAGES' ? { regenerated: true, uploadsOnly: true } : { regenerated: true }),
+      },
     });
     Object.assign(resets, REGEN_RESETS[row.key] ?? {});
   }
@@ -190,9 +208,9 @@ export async function regenerateStage(taskId: string, stageKey: string) {
   }
   await db.articleTask.update({
     where: { id: taskId },
-    data: { ...resets, status: 'QUEUED', message: `Regenerating ${stage.label} and ${plan.length - 1} dependent stage(s).`, nextAction: null, reviewReasons: '[]', verifiedCompleteAt: null, version: { increment: 1 } },
+    data: { ...resets, status: 'QUEUED', message: `Regenerating ${stage.label}${opts.uploadsOnly ? ' from your photos only' : ''} and ${plan.length - 1} dependent stage(s).`, nextAction: null, reviewReasons: '[]', verifiedCompleteAt: null, version: { increment: 1 } },
   });
-  await audit('task.regenerate', 'ArticleTask', taskId, { stageKey, plan });
+  await audit('task.regenerate', 'ArticleTask', taskId, { stageKey, plan, ...(opts.uploadsOnly ? { uploadsOnly: true } : {}) });
   await ensureArticleRun(taskId, `regenerate:${stageKey}`);
   return { ok: true, plan };
 }

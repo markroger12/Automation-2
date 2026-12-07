@@ -834,4 +834,34 @@ describe('Image Template Designer, owner photos and re-runs', () => {
     expect(data.slots.map((s: { sourceAssetIds: string[] }) => s.sourceAssetIds[0])).toEqual(added.added);
     expect(data.slots.map((s: { alt: string }) => s.alt)).toEqual(['A tidy desk with a laptop', 'A browser with a setup wizard', 'A checklist on a clipboard']);
   });
+
+  // Owner request (2026-12-07): “Use my photos only” on the Images tab — no ChatGPT at all.
+  it('general article, “Use my photos only” with 1 upload: no image plan and no picture from ChatGPT; the last plan’s alt text; the other slots stay empty', async () => {
+    const asked: string[] = [];
+    const answer = (stageKey: string, prompt: string, language: 'en' | 'de', keyword: string) => {
+      if (/Plan 3 images/.test(prompt)) {
+        asked.push('plan');
+        return 'FEATURED: Desk | ALT: A tidy desk with a laptop\nBODY1: Browser | ALT: A browser with a setup wizard\nBODY2: Checklist | ALT: A checklist on a clipboard';
+      }
+      if (/Create this image now/.test(prompt)) {
+        asked.push('picture');
+        return { text: 'Here is the image.', images: [] };
+      }
+      return cannedAnswer(stageKey, prompt, language, keyword);
+    };
+    const driver = makeDriver(client, answer);
+    const { task } = await create.createArticleTask({ moduleKey: 'tigram-writer', keyword: 'How to Back Up WordPress', websiteId: site.id, options: { saveToWordPress: false }, idempotencyKey: 'img:own-only-1' }, { source: 'SINGLE' });
+    let t = await driver.drive(task.id);
+    expect(asked).toContain('plan');
+    const before = asked.length;
+    const { addOwnerImages } = await import('@/lib/tasks/images');
+    const added = await addOwnerImages(t.id, [{ name: 'mine.jpg', bytes: await solid(30, 160, 220) }]);
+    await actions.regenerateStage(t.id, 'IMAGES', { uploadsOnly: true });
+    t = await driver.drive(t.id);
+    const data = await stageData(t.id, 'IMAGES');
+    expect(asked.length).toBe(before);
+    expect(data.slots.map((s: { slot: string; sourceAssetIds: string[] }) => [s.slot, s.sourceAssetIds[0]])).toEqual([['FEATURED', added.added[0]]]);
+    expect(data.slots[0].alt).toBe('A tidy desk with a laptop');
+    expect(data.notes.join(' | ')).toMatch(/Your photos only \(Images tab → Use my photos only\): 1 photo\(s\) for 3 place\(s\); no picture from ChatGPT; BODY1, BODY2 left without an image/);
+  });
 });

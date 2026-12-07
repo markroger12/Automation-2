@@ -786,6 +786,76 @@
     return last || null;
   }
 
+  // ---------- A photo search's answer whatever its markup (owner report, 2026-12-07) ----------
+  // ChatGPT answered a photo search with a row of photos, one caption line and a source chip. The page showed the
+  // answer (152 characters in its last answer element), but none of the answer readers above found text in it, so the
+  // job waited “for the answer to start” for 600 s, four times, and the article stopped at its images. A photo search
+  // needs the photos, not the text: its answer is also recognised by the text the page shows and by its pictures.
+
+  /** The visible text of this prompt's answer, plain (no buttons, icons, hidden or screen-reader-only text). */
+  function answerPlainText(userEl) {
+    if (!userEl) return '';
+    const scope = document.querySelector('main') || document.body;
+    const next = nextUserAfter(userEl);
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    const out = [];
+    let length = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const el = node.parentElement;
+      if (!el || !node.textContent.trim() || userEl.contains(el) || !(userEl.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      if (next && !(node.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+      if (el.closest('button, [role="button"], svg, [aria-hidden="true"], .sr-only, nav, form, aside, details, [role="dialog"], script, style, noscript')) continue;
+      out.push(node.textContent);
+      length += node.textContent.length;
+      if (length > 20000) break;
+    }
+    return out.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  /** The pictures shown in this prompt's answer: gallery tiles, a row of photos, a single photo. */
+  function answerPictures(userEl) {
+    return userEl ? galleryThumbs(userEl).filter((img) => inAnswerOf(userEl, img)) : [];
+  }
+
+  /** An element's tag, data-* attribute names and first classes, never its text (for the failure report). */
+  function markupOf(el) {
+    const data = Array.from(el.attributes)
+      .filter((a) => a.name.startsWith('data-') || a.name === 'role')
+      .map((a) => (/^(data-turn|data-message-author-role|data-markdown-text-style|data-testid|role)$/.test(a.name) ? `${a.name}=${a.value.slice(0, 30)}` : a.name));
+    const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 3).join('.') : '';
+    return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ''}${data.length ? `[${data.join(' ')}]` : ''}`;
+  }
+
+  /**
+   * What the page shows as this prompt's answer, when no answer was recognised in time (for Diagnostics → Failing page
+   * snapshots): the answer elements found, how much text each reader got, and the pictures. No page text.
+   */
+  function answerAreaReport(userEl) {
+    if (!userEl) return 'the prompt was not found on the page';
+    const parts = assistantAfter(userEl);
+    const generic = parts.length ? null : genericAnswerAfter(userEl);
+    const holder = parts.length ? parts[parts.length - 1] : generic;
+    const block = holder ? finalAnswerElement(holder) : null;
+    const pictures = answerPictures(userEl);
+    return [
+      `answer elements after the prompt: ${parts.length}${parts.length ? ` (${parts.slice(-3).map(markupOf).join(', ')})` : generic ? `; a turn after it: ${markupOf(generic)}` : ''}`,
+      `answer text read: ${block ? `${toMarkdown(block).length} (in ${markupOf(block)})` : 'no text block'}, whole answer ${holder ? toMarkdown(holder).length : 0}, shown on the page ${answerPlainText(userEl).length} characters`,
+      `${pictures.length} picture(s)${pictures.length ? ` (${pictures.slice(0, 6).map((img) => `${Math.round(img.getBoundingClientRect().width)}x${Math.round(img.getBoundingClientRect().height)}`).join(', ')})` : ''}`,
+      `${unverifiedPictureButtons(userEl).length} “Load image” button(s)`,
+    ]
+      .join('; ')
+      .slice(0, 900);
+  }
+
+  /** The part of the page that holds this prompt's turn and its answer (for the structure copy). */
+  function answerRegion(userEl) {
+    if (!userEl) return null;
+    const after = assistantAfter(userEl)[0] || genericAnswerAfter(userEl) || answerPictures(userEl)[0] || null;
+    let box = userEl.parentElement;
+    while (after && box && !box.contains(after)) box = box.parentElement;
+    return box && box !== document.body ? box : userEl.parentElement;
+  }
+
   // ---------- HTML → Markdown (headings, paragraphs, lists, tables, emphasis, links) ----------
 
   /** True when the page shows this element's text newlines as line breaks (CSS white-space pre / pre-wrap / pre-line). */
@@ -1037,6 +1107,10 @@
     assistantAfter,
     finalAnswerElement,
     genericAnswerAfter,
+    answerPlainText,
+    answerPictures,
+    answerAreaReport,
+    answerRegion,
     generatedImagesAfter,
     composerDiagnostics,
     imageInProgress,

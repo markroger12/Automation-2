@@ -5915,3 +5915,48 @@ The owner asked for every text in the repository that was not in English (their 
 npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 82 files, 575 tests passed
 ```
+
+## Owner report (2026-12-07): photos shown in one row, and the article stopped at its images (ChatGPT scripts 3.5.9)
+
+The owner's screenshots:
+- ChatGPT answered the photo search with 2 photos in one row (same height, different widths), one caption line and the source's chip.
+- The article (Celebrity 2 writer) failed at IMAGES after 4 attempts: “No complete answer within 600s”.
+- The failing page snapshot: `step: "waiting for the answer to start"`, `generating: false`, `stopVisible: false`, `assistantTurns: 3`, `lastAnswerLength: 152`.
+
+The page showed the answer (152 characters in the last answer element, the caption and its chip), but the answer readers got no text from it, so the job never saw the answer start. The owner's earlier gallery layout (tiles with a count) still works.
+
+**Reproduced first:**
+- The fake ChatGPT page has a new answer layout, `galleryRow`: a row of photos of different widths that open the viewer, then the caption line and a source chip.
+- The real caption markup is not known. In the fake the sentence sits in a cited-text highlight that the readers leave out, as they leave out citation pills. That gives the same page as the owner's: the answer shown, no text read.
+- With scripts 3.5.8 the new test timed out (no answer recognised in 150 s with a 60 s answer limit).
+
+**Fix (`extension/content.js`, `extension/adapter.js`), only for a photo search (`expectGallery`):**
+- **Text fallbacks:** when the usual reader gets no text, the whole answer turn is read, then the plain text the page shows in this prompt's answer. The plain text leaves out buttons, icons, hidden and screen-reader-only text, the user's own turn and later turns (`answerPlainText`).
+- **Photos count as the answer:** this prompt's answer pictures (`answerPictures`, plus “Load image” placeholders) count as an answer when they stay the same for 3 checks, ChatGPT is not generating and the composer is ready. The progress says “checking that the answer is complete (2 picture(s), no text)”.
+- **Unchanged:** the gallery step after it; it opens the viewer and saves both photos. Articles, titles and drawn images read their answers exactly as before.
+
+**When an answer is still not recognised in time** (any job):
+- **Failing page snapshot:** gets `answerArea`, which lists the answer elements found after the prompt (tag, data attributes, first classes), how many characters each reader got, the pictures with their sizes, and the “Load image” buttons. No page text.
+- **Structure copy:** for a photo search, a copy of that part of the page's structure is saved under Logs / Diagnostics → Page structure copies (`kind: chatgpt-gallery`, `stage: "waiting for the answer"`). It has no chat text, and the task log names the copy.
+- **Plumbing:** the `fail` message carries it from Automation Chrome (`background.js`) and from the desktop app's ChatGPT tab (`desktop/chatgpt-agent.cjs`); the app checks and saves it (`schemas.ts`, `handler.ts`, `failChatGPTJob`).
+- **Safety:** building the report can never stop the failure from being sent.
+
+**Version:** scripts 3.5.9 (`manifest.json`, `background.js`, `content.js`, `src/lib/agent/version.ts`, test fixtures).
+
+**Tests** (`tests/integration/extension.test.ts`, new):
+- **Photos in one row, with a one-line caption (2 photos):** the answer is recognised, both photos saved large, the caption kept as the answer text, the prompt sent once.
+- **Photos in one row, without a caption:** the photos alone are the answer; both saved.
+- **A photo search with no answer in time** (60 s limit): the failure snapshot has `error` and `answerArea`, and one structure copy is saved. The copy has the report, the outline and version 3.5.9, but not the prompt's text, and the task log names it.
+- **Earlier gallery tests:** still pass (tiles with “6”, “Unverified image”, the structure copy).
+
+**Not verified here:**
+- **Real markup:** the real ChatGPT page's markup of this answer is not known. If it is still not recognised, the new failure snapshot and structure copy will show where the text and photos are.
+- **The owner's stopped article:** it needs **Retry** after the update. The prompt is already in the conversation, so it is found and its answer recovered, not sent again.
+
+**Commands run**
+```
+npx tsc --noEmit                                       # 0 errors
+npx vitest run                                         # 82 files, 575 tests passed
+xvfb-run -a npx vitest run --config vitest.integration.config.ts tests/integration/extension.test.ts tests/integration/desktop-chatgpt.test.ts
+  # 69 passed, 2 failed: “3 tiles with 5 … filmstrip” and “Automation Chrome runs with no window open”, which fail the same way on main in this container
+```

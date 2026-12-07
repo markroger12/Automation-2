@@ -692,7 +692,7 @@ function createChatGPTAgent(deps) {
       finishTab(tabId, jobId);
       setTimeout(() => void tick(), 500);
     } else if (msg.type === 'fail') {
-      await outboxPush('fail', { tabId, jobId, code: msg.code || 'ERROR', message: String(msg.message || 'Unknown error').slice(0, 2000), retryAfterSec: msg.retryAfterSec ?? null, uncertain: Boolean(msg.uncertain), diagnostics: msg.snapshot || {} });
+      await outboxPush('fail', { tabId, jobId, code: msg.code || 'ERROR', message: String(msg.message || 'Unknown error').slice(0, 2000), retryAfterSec: msg.retryAfterSec ?? null, uncertain: Boolean(msg.uncertain), diagnostics: msg.snapshot || {}, pageCopy: pageCopyOf(msg) });
       if (msg.code === 'USAGE_LIMIT') serverCfg.backoffUntil = new Date(Date.now() + (msg.retryAfterSec || 60) * 1000).toISOString();
       if (msg.freshPage) tabState(tabId).freshPage = true;
       finishTab(tabId, jobId);

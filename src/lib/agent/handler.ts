@@ -161,7 +161,7 @@ async function dispatch(body: AgentRequest): Promise<unknown> {
         pageCopy: body.pageCopy,
       });
     case 'fail':
-      return failChatGPTJob({ jobId: body.jobId, tabId: body.tabId, code: body.code, message: body.message, retryAfterSec: body.retryAfterSec ?? null, uncertain: body.uncertain, diagnostics: body.diagnostics });
+      return failChatGPTJob({ jobId: body.jobId, tabId: body.tabId, code: body.code, message: body.message, retryAfterSec: body.retryAfterSec ?? null, uncertain: body.uncertain, diagnostics: body.diagnostics, pageCopy: body.pageCopy });
     case 'release':
       return releaseByTab(body.jobId, body.tabId, body.reason);
     case 'report429': {

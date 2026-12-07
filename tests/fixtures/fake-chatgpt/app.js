@@ -142,7 +142,9 @@
         const img = t.image ? (isLast && window.__generating ? '<div class="image-placeholder">Creating image…</div>' : imgTag) : '';
         const doneStreaming = !(isLast && window.__generating);
         const gallery =
-          t.gallery && doneStreaming && C.galleryViewer === 'codex'
+          C.galleryRow
+            ? ''
+            : t.gallery && doneStreaming && C.galleryViewer === 'codex'
             ? codexTiles(t.gallery)
             : t.gallery && doneStreaming
             ? `<div class="image-gallery">${Array.from({ length: Math.min(t.gallery, C.galleryShown || t.gallery) }, (_, k) => {
@@ -164,7 +166,11 @@
         if (C.turnMarkup === 'article') return `<article data-testid="conversation-turn-${i}" data-turn="assistant"><h6 class="sr-only">ChatGPT said:</h6><div data-message-author-role="assistant">${content}</div></article>`;
         if (C.turnMarkup === 'units') {
           // writingBlock: the answer inside ChatGPT's writing block, under its “Writing” label (owner report).
-          const answerHtml = C.writingBlock ? `<div data-writing-block="true"><div class="wb-header"><span>Writing</span><button aria-label="Copy">⧉</button><button aria-label="Expand">⤢</button></div>${md(t.text || '')}</div>` : md(t.text || '');
+          const answerHtml = C.writingBlock
+            ? `<div data-writing-block="true"><div class="wb-header"><span>Writing</span><button aria-label="Copy">⧉</button><button aria-label="Expand">⤢</button></div>${md(t.text || '')}</div>`
+            : C.galleryRow && t.gallery
+            ? photoRowAnswer(t, doneStreaming)
+            : md(t.text || '');
           return `<div data-turn-key="turn-${i}"><div data-content-search-unit-key="${id}:${i}:assistant">${tool}${img}<div data-markdown-text-style="assistant-message">${unverified}${answerHtml}</div>${gallery}${cards}<div class="turn-action-controls"><button aria-label="Copy">⧉</button></div></div></div>`;
         }
         return std
@@ -268,6 +274,23 @@
         ? `<button type="button" class="cursor-zoom-in" aria-label="Photo ${k + 1} of the person"><img class="my-3 block h-auto rounded-md" src="${unverifiedUrl(turn, k)}" alt="Photo ${k + 1} of the person" width="239" height="160"></button>`
         : `<span class="my-3 block h-auto rounded-md" style="display:inline-block;width:129px;height:112px;background:#333"><span class="flex flex-col items-center gap-2"><span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">Unverified image from another site</span><svg width="28" height="28" aria-hidden="true"><rect x="2" y="2" width="24" height="24"/></svg><span>Unverified image</span><button type="button" class="ph-load" data-turn="${turn}" data-k="${k}">Load image</button></span></span>`;
     return `<p class="unverified-row">${Array.from({ length: count }, (_, k) => one(k)).join(' ')}</p>`;
+  }
+
+  /**
+   * galleryRow (owner's screenshot, 2026-12-07): ChatGPT answers the photo search with its photos in one row, all the
+   * same height and of different widths, each opening the viewer, then a single caption line and the source's chip. The
+   * scripts did not read that caption (the page showed it: 152 characters in the last answer element) and waited “for
+   * the answer to start” 600 s, four times. The real markup of the caption is not known: here the sentence sits in a
+   * cited-text highlight that the answer readers leave out (as they leave out citation pills), which gives the same
+   * page: the answer shown, no text read.
+   */
+  function photoRowAnswer(t, done) {
+    const widths = [323, 131, 240, 180, 300, 150];
+    const tile = (k) => `<button type="button" class="relative cursor-interaction codex-open" aria-label="Open image ${k + 1}" data-k="${k}" style="display:block;flex:none;width:${widths[k % widths.length]}px;height:197px;padding:0;border:0;background:none"><img src="/backend-api/estuary/content?id=gal_${k + 1}&thumb=1" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:8px"></button>`;
+    const row = done ? `<div class="photo-row" style="display:flex;gap:8px;margin:12px 0">${Array.from({ length: t.gallery }, (_, k) => tile(k)).join('')}</div>` : '';
+    const chip = done ? ` <span data-testid="webpage-citation-pill"><a href="https://glamourpath.example/hazel" target="_blank" rel="noreferrer">glamourpath.example</a></span>` : '';
+    // galleryRowCaption false: the photos only (the caption is not shown at all).
+    return C.galleryRowCaption === false ? row : `${row}<p><span class="citation-highlight">${esc(t.text || '')}</span>${chip}</p>`;
   }
 
   function codexTiles(count) {
@@ -545,7 +568,7 @@
       full = full.slice(6).trim();
     }
     const galleryAnswer = (C.galleryCount || C.galleryBroken || C.galleryUnverified) && /image gallery/i.test(text);
-    if (galleryAnswer) full = 'Here are recent photos.';
+    if (galleryAnswer) full = C.galleryRow ? 'Two distinct archival photographs published as showing the person; original photographic credits remain unverified.' : 'Here are recent photos.';
     turns.push({ role: 'assistant', text: '', tool: C.mode === 'tool-preamble', target: full, pos: 0, image, gallery: galleryAnswer ? C.galleryCount || 0 : 0, galleryLinks: galleryAnswer ? C.galleryLinks || [] : [], galleryBroken: galleryAnswer ? C.galleryBroken || [] : [], unverified: galleryAnswer ? C.galleryUnverified || 0 : 0 });
     save(id, turns);
     window.__generating = true;

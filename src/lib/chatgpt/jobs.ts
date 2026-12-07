@@ -398,13 +398,17 @@ export async function completeChatGPTJob(
 }
 
 export async function failChatGPTJob(
-  input: { jobId: string; tabId: string; code: ExtensionFailCode; message: string; retryAfterSec?: number | null; uncertain?: boolean; diagnostics?: Record<string, unknown> },
+  input: { jobId: string; tabId: string; code: ExtensionFailCode; message: string; retryAfterSec?: number | null; uncertain?: boolean; diagnostics?: Record<string, unknown>; pageCopy?: string },
   client: Tx = db,
 ): Promise<{ ok: boolean; outcome?: string; error?: string }> {
   const { job, error } = await ownedJob(input.jobId, input.tabId, client);
   if (!job || error) return { ok: false, error: error ?? 'Unknown job' };
   const payload = parsePayload<ChatGPTJobPayload>(job);
   const message = input.message.slice(0, 1000);
+  // Owner report (2026-12-07): a photo search's answer was on the page but not recognised. The extension sends the
+  // structure of that part of the page (no chat text), kept for the developer like the gallery copies.
+  const copy = input.pageCopy ? savePageCopy('chatgpt-gallery', input.pageCopy) : null;
+  if (copy) await log({ level: 'warn', category: 'chatgpt', taskId: job.taskId, stage: payload.stageKey, message: `ChatGPT's answer was not recognised in time (${message.slice(0, 200)}). A copy of that part of the page's structure (no chat text) was saved for the developer: Logs / Diagnostics → Page structure copies → ${copy}.` }, client);
   if (input.diagnostics) {
     // Keep the page debug snapshot (URL, variant, composer/send/stop state…) for Diagnostics.
     const previous = job.progress ? (JSON.parse(job.progress) as ChatGPTJobProgress) : {};

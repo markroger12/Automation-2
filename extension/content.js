@@ -17,7 +17,7 @@
   if (window.__basContentLoaded) return;
   window.__basContentLoaded = true;
 
-  const EXTENSION_VERSION = '3.5.8';
+  const EXTENSION_VERSION = '3.5.9';
   const A = globalThis.BASAdapter;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -193,8 +193,12 @@
   async function waitForAnswer(anchor, config, expectImages) {
     const timeoutMs = (config.generationTimeoutSec || 600) * 1000;
     const started = Date.now();
+    // A photo search: its answer counts once it shows pictures, whatever text it has (see answerPlainText).
+    const photoSearch = Boolean(anchor.job.expectGallery) && !expectImages;
     let lastText = '';
     let lastImages = '';
+    let lastPictures = '';
+    let userSeen = null;
     let stable = 0;
     let continues = 0;
     let lastProgress = 0;
@@ -202,7 +206,7 @@
     while (true) {
       checkCancelled();
       const elapsed = Date.now() - started - current.pausedMs;
-      if (elapsed > timeoutMs) throw new JobError('ERROR', `No complete answer within ${Math.round(timeoutMs / 1000)}s.`);
+      if (elapsed > timeoutMs) throw new JobError('ERROR', `No complete answer within ${Math.round(timeoutMs / 1000)}s.`, { answerArea: true, userEl: userSeen });
       const state = A.pageState();
       if (state.state === 'challenge') {
         await waitForHumanAction('challenge', config.humanCheckPauseMinutes || 10);
@@ -215,6 +219,7 @@
       const limit = A.limitInfo();
       const generating = A.isGenerating();
       const userEl = await A.sentPromptTurn(anchor.job.promptHash, anchor.job.prompt, anchor);
+      if (userEl) userSeen = userEl;
       const assistants = userEl ? A.assistantAfter(userEl) : [];
       let answerEl = null;
       let errorTurn = null;
@@ -227,7 +232,15 @@
         if (generic && generic.querySelector('[role="alert"], .text-token-text-error') && !A.finalAnswerElement(generic)) errorTurn = generic;
         else if (generic) answerEl = A.finalAnswerElement(generic) || generic;
       }
-      const text = answerEl ? A.toMarkdown(answerEl) : '';
+      let text = answerEl ? A.toMarkdown(answerEl) : '';
+      // Owner report (2026-12-07): a photo search answered with a row of photos and one caption line; the page showed
+      // the answer, but no text was read from it, and the job waited “for the answer to start” 600 s, four times. For a
+      // photo search the whole answer, then the text the page shows, are read too, and its pictures count as an answer.
+      if (photoSearch && !text && assistants.length) text = A.toMarkdown(assistants[assistants.length - 1]);
+      if (photoSearch && !text && userEl) text = A.answerPlainText(userEl);
+      const shown = photoSearch && userEl ? A.answerPictures(userEl) : [];
+      const pictures = shown.length + (photoSearch && userEl ? A.unverifiedPictureButtons(userEl).length : 0);
+      const pictureSig = `${pictures}:${shown.map((img) => img.currentSrc || img.src).join('|')}`;
       const limitInAnswer = limit && text && A.normalizeForHash(text).toLowerCase().includes(A.normalizeForHash(limit.message).toLowerCase().slice(0, 40));
       if (limit && !generating && (!text || limitInAnswer)) throw new JobError('USAGE_LIMIT', limit.message, { retryAfterSec: limit.retryAfterSec });
       if (errorTurn && !generating) {
@@ -252,7 +265,9 @@
       const imagesReady = images.length > 0 && images.every((img) => img.complete && img.naturalWidth >= 256);
       const imageSig = images.map((img) => `${img.currentSrc || img.src}:${img.naturalWidth}`).join('|');
       const drawing = expectImages ? Boolean(userEl && A.imageInProgress(userEl)) : generating;
-      const settled = expectImages ? (imagesReady && imageSig === lastImages) || (!images.length && text && text === lastText && Date.now() - started > 45000) : text && text === lastText;
+      const settled = expectImages
+        ? (imagesReady && imageSig === lastImages) || (!images.length && text && text === lastText && Date.now() - started > 45000)
+        : (text && text === lastText) || (photoSearch && !text && pictures > 0 && pictureSig === lastPictures);
       if (!drawing && settled) stable++;
       else stable = 0;
       // ChatGPT draws a picture only while its tab is visible: bring the tab to the front (as the earlier tool did).
@@ -262,9 +277,10 @@
       }
       lastText = text;
       lastImages = imageSig;
+      lastPictures = pictureSig;
       if (Date.now() - lastProgress > 5000) {
         lastProgress = Date.now();
-        progress(expectImages ? (drawing ? 'ChatGPT is creating the image' : images.length ? `checking that the image is finished (${images.length} found)` : 'waiting for the image') : generating ? `generating (${text.length} chars so far)` : text ? 'checking that the answer is complete' : 'waiting for the answer to start');
+        progress(expectImages ? (drawing ? 'ChatGPT is creating the image' : images.length ? `checking that the image is finished (${images.length} found)` : 'waiting for the image') : generating ? `generating (${text.length} chars so far)` : text ? 'checking that the answer is complete' : pictures ? `checking that the answer is complete (${pictures} picture(s), no text)` : 'waiting for the answer to start');
       }
       const composerReady = Boolean(A.findComposer()) && (expectImages ? !drawing : !A.findStopButton());
       if (stable >= (expectImages && imagesReady ? 6 : 3) && composerReady) return { text, html: answerEl ? answerEl.innerHTML : null, images: imagesReady ? images : [] };
@@ -679,6 +695,19 @@
     return { images, imageLinks: imageLinks.slice(0, 20), note: null, report, structure };
   }
 
+  /** The structure (no chat text) of the prompt's turn and its answer, when no answer was recognised in time. */
+  function answerStructureCopy(userEl, report) {
+    const O = globalThis.BASOutline;
+    if (!O) return undefined;
+    try {
+      const region = A.answerRegion(userEl) || document.querySelector('main') || document.body;
+      const copy = JSON.stringify({ kind: 'chatgpt-gallery', stage: 'waiting for the answer', extension: EXTENSION_VERSION, at: new Date().toISOString(), viewport: `${innerWidth}x${innerHeight}`, promptFound: Boolean(userEl), report, answer: O.outline(region, 300) });
+      return copy.length <= 300000 ? copy : undefined;
+    } catch (e) {
+      return undefined;
+    }
+  }
+
   /** Poll (bounded) for a prompt the app recorded as sent; null if it never shows up. */
   async function waitForSubmittedPrompt(job, config) {
     const deadline = Date.now() + (config.reconcileWaitSec || 30) * 1000;
@@ -786,7 +815,20 @@
         if (await reloadOnce(job, message)) return;
         message = `${message} The ChatGPT page was reloaded once and it still did not work.`;
       }
-      post('fail', { code, message, retryAfterSec: extra.retryAfterSec ?? null, uncertain: Boolean(extra.uncertain), freshPage: Boolean(extra.pageStuck), snapshot: A.snapshot({ step: current && current.step, error: message }) });
+      const diag = { step: current && current.step, error: message };
+      let pageCopy;
+      if (extra.answerArea) {
+        // No answer recognised in time: what the page shows as the answer, for Diagnostics → Failing page snapshots; for a
+        // photo search also a copy of that part of the page's structure (no chat text) for the developer.
+        try {
+          const userEl = extra.userEl && extra.userEl.isConnected ? extra.userEl : await A.sentPromptTurn(job.promptHash, job.prompt, { priorKeys: null, fallbackIndex: -1 });
+          diag.answerArea = A.answerAreaReport(userEl);
+          if (job.expectGallery) pageCopy = answerStructureCopy(userEl, diag.answerArea);
+        } catch (e) {
+          diag.answerArea = `not available (${String(e && e.message ? e.message : e).slice(0, 120)})`;
+        }
+      }
+      post('fail', { code, message, retryAfterSec: extra.retryAfterSec ?? null, uncertain: Boolean(extra.uncertain), freshPage: Boolean(extra.pageStuck), snapshot: A.snapshot(diag), pageCopy });
     } finally {
       current = null;
     }

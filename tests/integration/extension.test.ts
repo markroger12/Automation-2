@@ -112,7 +112,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(stats.sends).toBe(1);
     expect(stats.lastPrompt?.replace(/\s+/g, ' ').trim()).toBe('Generate several credible titles for "Tom Kaulitz Heidi Klum". Recommended Title: <best>');
     const ext = await client.workerStatus.findFirst({ where: { kind: 'EXTENSION' } });
-    expect(ext?.version).toBe('3.5.8');
+    expect(ext?.version).toBe('3.5.9');
     const actions = new Set(server.requests.map((r) => r.action));
     for (const a of ['hello', 'claim', 'progress', 'complete']) expect(actions.has(a)).toBe(true);
   });
@@ -529,7 +529,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
   it("owner request: while the desktop app's own ChatGPT tab is connected, Automation Chrome opens no ChatGPT tab and takes no prompt; Search Console still runs", async () => {
     fake = { variant: 'standard', mode: 'normal' };
     // The desktop app's agent said hello (kept fresh for the test).
-    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.8', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
+    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.9', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
     try {
       const req = await request('A prompt for the desktop app');
       const seen = server.requests.length;
@@ -755,6 +755,70 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect((await fakeStats()).sends).toBe(1);
   }, 240_000);
 
+  // Owner report (2026-12-07, screenshots): ChatGPT answered the photo search with its photos in one row and a single
+  // caption line with the source's chip. The page showed the answer, but no text was read from it: the job waited “for
+  // the answer to start” 600 s, four times, and the article stopped at its images. The answer is recognised by its
+  // photos (and the text the page shows), the photos are saved, and the prompt is sent once.
+  it.each([
+    ['with a one-line caption', true],
+    ['without a caption', false],
+  ] as const)('owner report: photos in one row, %s (2 photos): the answer is recognised and both photos are saved', async (_case, caption) => {
+    fake = { variant: 'standard', mode: 'normal', turnMarkup: 'units', galleryCount: 2, galleryRow: true, galleryRowCaption: caption, galleryViewer: 'codex' };
+    browser = await launchWithExtension({ serverOrigin: server.origin, key, config: () => fake });
+    const { updateSettings } = await import('@/lib/settings');
+    // Short enough that an answer that is not recognised fails this test instead of waiting 600 s.
+    await updateSettings({ browser: { generationTimeoutSec: 60 } });
+    try {
+      const req = await request(`Search the web for real photos of Hazel Rowcaption ${caption ? 'one' : 'none'} and show them as an image gallery.`, { expectGallery: true });
+      const done = await responseDone(req.responseId, 150_000);
+      expect(done.status).toBe('COMPLETED');
+      const large = (await client.mediaAsset.findMany({ where: { responseId: req.responseId } })).filter((a) => (a.width ?? 0) >= 1000);
+      expect(large).toHaveLength(2);
+      expect(new Set(large.map((a) => a.sha256)).size).toBe(2);
+      // The caption as the page shows it; without one, the photos alone were the answer.
+      if (caption) expect(done.resultText).toContain('Two distinct archival photographs published as showing the person');
+      else expect(done.resultText).not.toContain('Two distinct');
+      const saved = await client.log.findFirst({ where: { taskId: req.taskId, message: { contains: 'Gallery:' } }, orderBy: { createdAt: 'desc' } });
+      expect(saved?.message).toContain('2 picture(s) in the gallery (0 not shown by the page), 2 opened large');
+      expect((await fakeStats()).sends).toBe(1);
+    } finally {
+      await updateSettings({ browser: { generationTimeoutSec: 600 } });
+    }
+  }, 200_000);
+
+  // When a photo search's answer is still not recognised in time, the failure says what the page showed as the answer
+  // (Logs / Diagnostics → Failing page snapshots) and a copy of that part of the page's structure — no chat text — is
+  // saved for the developer.
+  it('a photo search with no answer in time: the failure reports the answer area and saves a structure copy without the chat text', async () => {
+    fake = { variant: 'standard', mode: 'normal', turnMarkup: 'units', galleryCount: 2, galleryRow: true, galleryViewer: 'codex', answerDelayMs: 300_000 };
+    browser = await launchWithExtension({ serverOrigin: server.origin, key, config: () => fake });
+    const { updateSettings } = await import('@/lib/settings');
+    const { listPageCopies, readPageCopy } = await import('@/lib/page-copies');
+    const before = listPageCopies().length;
+    await updateSettings({ browser: { generationTimeoutSec: 60 } });
+    try {
+      const req = await request('Search the web for real photos of Hazel Nevershown and show them as an image gallery.', { expectGallery: true });
+      const failed = await waitJob(req.responseId, (j) => Boolean(j.progress && j.progress.includes('failureSnapshot')), 150_000, 'the failure snapshot');
+      const snap = (JSON.parse(failed.progress!) as { failureSnapshot: Record<string, unknown> }).failureSnapshot;
+      expect(snap.error).toBe('No complete answer within 60s.');
+      expect(String(snap.answerArea)).toMatch(/^answer elements after the prompt: \d+/);
+      expect(String(snap.answerArea)).toContain('“Load image” button(s)');
+      const copies = listPageCopies();
+      expect(copies.length).toBe(before + 1);
+      const text = readPageCopy(copies[0].name)!.toString('utf8');
+      const copy = JSON.parse(text) as { kind: string; stage: string; extension: string; report: string; answer: { tag: string }[] };
+      expect(copy).toMatchObject({ kind: 'chatgpt-gallery', stage: 'waiting for the answer', extension: '3.5.9' });
+      expect(copy.report).toBe(snap.answerArea);
+      expect(copy.answer.length).toBeGreaterThan(0);
+      // Neither the prompt nor any chat text is in it.
+      expect(text).not.toContain('Nevershown');
+      const log = await client.log.findFirst({ where: { message: { contains: copies[0].name } } });
+      expect(log?.message).toContain('Page structure copies');
+    } finally {
+      await updateSettings({ browser: { generationTimeoutSec: 600 } });
+    }
+  }, 200_000);
+
   // Owner request: when fewer photos are taken than the gallery has, a copy of the page's structure — no chat text —
   // is saved for the developer (Logs / Diagnostics → Page structure copies). A viewer that cannot be stepped: 3 of 5.
   it('fewer photos than the gallery says: a copy of the gallery and viewer structure is saved, without the chat text', async () => {
@@ -772,7 +836,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(copies[0].kind).toBe('chatgpt-gallery');
     const text = readPageCopy(copies[0].name)!.toString('utf8');
     const copy = JSON.parse(text) as { kind: string; said: number; large: number; extension: string; stop: string; gallery: { tag: string }[]; opened: { dialogFound: boolean; dialog: { tag: string; name?: string }[] } };
-    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.8' });
+    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.9' });
     expect(copy.stop).toMatch(/step \d+: /);
     expect(copy.gallery.some((e) => e.tag === 'img')).toBe(true);
     expect(copy.opened.dialogFound).toBe(true);

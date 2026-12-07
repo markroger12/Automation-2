@@ -87,6 +87,8 @@ export const agentRequestSchema = z.discriminatedUnion('action', [
     retryAfterSec: z.number().int().min(0).max(24 * 3600).optional().nullable(),
     uncertain: z.boolean().optional(),
     diagnostics,
+    /** A photo search whose answer was not recognised in time: the structure (no chat text) of that part of the page. */
+    pageCopy: z.string().max(400_000).optional(),
   }),
   z.object({
     action: z.literal('release'),

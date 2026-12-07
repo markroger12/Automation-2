@@ -159,7 +159,7 @@ The **Ask** button in the top bar (also **Ctrl+K** → “Ask the help assistant
   - **Check final size** shows the real output size against your byte budget (Settings → SEO).
   - Colours use the app's own colour picker (area, hue bar, hex / R G B, eyedropper in Chrome, swatches including the accent).
   - Workflow slot times use the app's own time picker.
-- **Article → Images tab** — rendered images with alt text, the photos that were collected, your own uploads (used before anything searched or generated) and “Don’t use” for any source photo. **Regenerate images** re-renders and updates the same WordPress draft.
+- **Article → Images tab** — rendered images with alt text, the photos that were collected, your own uploads (used before anything searched or generated) and “Don’t use” for any source photo. **Regenerate images** re-renders and updates the same WordPress draft. **Use my photos only** (beside it, once you have uploaded a photo) makes the images from your uploads alone: no ChatGPT image search or picture, and no photo collected before. Your photos go into the featured image, body 1 and body 2 in upload order (or where you chose Featured or Body); a place left without a photo stays empty — e.g. 3 photos for a two-photo featured design and two body images fill the featured image and body 1. The next **Regenerate images** works as usual again.
   - **Auto / Featured / Body** on every upload and collected photo (owner request):
     - **Featured** puts it in the featured image (a two-photo design takes your featured photos first);
     - **Body** puts it in a body image;

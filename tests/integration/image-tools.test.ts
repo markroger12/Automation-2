@@ -255,6 +255,43 @@ sharp(arg('-i')).metadata().then((m) => sharp(arg('-i')).resize(m.width * 4, m.h
       expect(data.gallery.map((g: { id: string }) => g.id).sort()).toEqual([...own].sort());
     });
 
+    // Owner request (2026-12-07, screenshot of the Images tab): “regenerate without ChatGPT search — e.g. 3 photos
+    // uploaded and the template uses 4: no ChatGPT search, only the photos I uploaded are used”.
+    it('owner request: “Use my photos only” — 3 uploads for 4 places: only they are placed, with no search and no photo check; the place left stays empty', async () => {
+      const a = await article('uploads only person', true);
+      await a.drive();
+      expect(a.calls.searches).toBe(1);
+      const checksBefore = a.calls.checks.length;
+      const own = await a.upload([[230, 120, 30], [30, 120, 230], [120, 230, 30]]);
+      const { regenerateStage } = await import('@/lib/tasks/actions');
+      await regenerateStage(a.task.id, 'IMAGES', { uploadsOnly: true });
+      const data = await a.drive();
+      expect(a.calls.searches).toBe(1);
+      expect(a.calls.checks.length).toBe(checksBefore);
+      const at = (slot: string) => data.slots.find((x: { slot: string }) => x.slot === slot)?.sourceAssetIds ?? [];
+      // The two-photo featured design takes the first two, body 1 the third; body 2 stays empty.
+      expect(data.slots.map((x: { slot: string }) => x.slot)).toEqual(['FEATURED', 'BODY1']);
+      expect([...at('FEATURED')].sort()).toEqual([own[0], own[1]].sort());
+      expect(at('BODY1')).toEqual([own[2]]);
+      // The photos collected before are not even offered.
+      expect(data.gallery.map((g: { id: string }) => g.id).sort()).toEqual([...own].sort());
+      expect(data.notes.join(' | ')).toMatch(/Your photos only \(Images tab → Use my photos only\): 3 photo\(s\) for 4 place\(s\) \(featured 2, body 2\); no image search, and photos collected before are not used/);
+      // A normal Regenerate afterwards works as before: the photos collected before fill the place left.
+      await regenerateStage(a.task.id, 'IMAGES');
+      const again = await a.drive();
+      expect(again.slots.map((x: { slot: string }) => x.slot)).toEqual(['FEATURED', 'BODY1', 'BODY2']);
+      expect(a.calls.searches).toBe(1);
+    });
+
+    it('“Use my photos only” needs an uploaded photo, and is only for the images', async () => {
+      const a = await article('uploads only none person', false);
+      await a.drive();
+      const { regenerateStage } = await import('@/lib/tasks/actions');
+      await expect(regenerateStage(a.task.id, 'IMAGES', { uploadsOnly: true })).rejects.toThrow(/Upload at least one photo on the Images tab first/);
+      await a.upload([[230, 120, 30]]);
+      await expect(regenerateStage(a.task.id, 'TITLES', { uploadsOnly: true })).rejects.toThrow(/Only the images can be made from your photos alone/);
+    });
+
     it('owner report: uploads keep their upload order — featured, body 1, body 2 (a bigger photo uploaded second became the featured image)', async () => {
       const a = await article('uploads order person', false);
       const { addOwnerImages } = await import('@/lib/tasks/images');

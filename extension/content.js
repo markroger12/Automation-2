@@ -17,7 +17,7 @@
   if (window.__basContentLoaded) return;
   window.__basContentLoaded = true;
 
-  const EXTENSION_VERSION = '3.5.9';
+  const EXTENSION_VERSION = '3.5.10';
   const A = globalThis.BASAdapter;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -158,7 +158,8 @@
     throw new JobError('ERROR', 'Attachments did not finish uploading within 60 seconds.');
   }
 
-  async function sendOnce(beforeUsers) {
+  /** Press ChatGPT's Send button once it is enabled (up to 5 s). */
+  async function clickSend() {
     let send = null;
     for (let i = 0; i < 20; i++) {
       send = A.findSendButton();
@@ -169,15 +170,68 @@
     checkCancelled();
     progress('sending');
     send.click();
-    const deadline = Date.now() + 15_000;
-    while (Date.now() < deadline) {
-      if (A.userMessages().length > beforeUsers || A.isGenerating()) return A.userMessages()[A.userMessages().length - 1] || null;
+  }
+
+  /** Returned by sendOnce while the page reloads to look for the prompt in the conversation. */
+  const RELOADING = Symbol('reloading');
+
+  /**
+   * Press Send and prove ChatGPT took the prompt: a new user turn (by count, or by a turn key that was not on the page
+   * before — a long conversation keeps only its last turns on the page, so the count can stay the same), or ChatGPT
+   * answering. Owner report (2026-12-12, an ARTICLE prompt): “Clicked Send but no new message appeared; cannot prove the
+   * prompt was submitted” after 15 s stopped the article for review. Now:
+   * - the prompt still in the composer after 15 s means ChatGPT did not take it: Send is pressed once more; if it stays
+   *   there, nothing was sent, and the page is reloaded and the prompt typed afresh (never sent twice);
+   * - a slow page gets up to 60 s;
+   * - an emptied composer and still no new message: the page is reloaded once and the conversation looked at again.
+   *   The prompt found there is answered as usual; otherwise the job stops for review, saying the prompt is not in
+   *   the conversation (it was most likely not sent; Retry sends it once more).
+   */
+  async function sendOnce(beforeUsers, priorKeys, job) {
+    const users = () => A.userMessages();
+    const newest = () => users()[users().length - 1] || null;
+    const taken = () => {
+      if (users().length > beforeUsers || A.isGenerating()) return true;
+      const key = newest() && A.turnKey(newest());
+      return Boolean(key && priorKeys.length && !priorKeys.includes(key));
+    };
+    const stillInComposer = () => {
+      const composer = A.findComposer();
+      return Boolean(composer) && A.composerMatches(composer, job.prompt);
+    };
+    await clickSend();
+    const started = Date.now();
+    let since = started;
+    let pressedAgain = false;
+    while (true) {
+      if (taken()) return newest();
       const limit = A.limitInfo();
       if (limit) throw new JobError('USAGE_LIMIT', limit.message, { retryAfterSec: limit.retryAfterSec });
+      if (Date.now() - since > 15_000 && stillInComposer()) {
+        // ChatGPT empties the composer the moment it takes a prompt: one still there was not sent.
+        if (pressedAgain) throw new JobError('ERROR', 'ChatGPT did not take the prompt: it stayed in the composer after Send was pressed twice (nothing was sent).', { pageStuck: true });
+        pressedAgain = true;
+        progress('ChatGPT did not take the prompt (it is still in the composer); pressing Send again');
+        await clickSend();
+        since = Date.now();
+        continue;
+      }
+      if (Date.now() - started > 60_000) break;
       await sleep(250);
     }
-    // We clicked but cannot prove ChatGPT accepted it: never resend blindly.
-    throw new JobError('ERROR', 'Clicked Send but no new message appeared; cannot prove the prompt was submitted.', { uncertain: true });
+    const detail = `${users().length} user turn(s) on the page, ${beforeUsers} before Send; page ${location.pathname}`;
+    const verifyKey = `bas-verify-send:${job.id}`;
+    if (!sessionStorage.getItem(verifyKey)) {
+      // The prompt may have reached ChatGPT: it is never sent again blindly. The page is reloaded and the conversation
+      // looked at again (the job resumes as an already-sent prompt, see runJob).
+      sessionStorage.setItem(verifyKey, new Date().toISOString());
+      const sentAt = new Date().toISOString();
+      await chrome.runtime.sendMessage({ type: 'checkpoint', jobId: job.id, operationId: job.operationId, step: 'sent', sentAt, userTurnsBefore: beforeUsers }).catch(() => {});
+      progress(`no new message appeared after Send (${detail}); reloading the page to look for the prompt in the conversation`, { sent: true, sentAt });
+      location.reload();
+      return RELOADING;
+    }
+    throw new JobError('ERROR', `Clicked Send but no new message appeared; cannot prove the prompt was submitted (${detail}).`, { uncertain: true });
   }
 
   /**
@@ -776,6 +830,8 @@
       }
       if (evidence) {
         const why = `restarted after: ${job.resumedBy || 'a new claim'}; ${A.promptMismatchReport(job.prompt)}`;
+        // Reloaded by sendOnce to look for a prompt ChatGPT may have taken (owner report 2026-12-12).
+        if (sessionStorage.getItem(`bas-verify-send:${job.id}`)) throw new JobError('ERROR', `After Send, ChatGPT emptied the composer but showed no new message; the page was reloaded and the prompt is not in this conversation either, so it was most likely not sent (${why}). Paused for review instead of sending it again: Retry sends it once more.`, { uncertain: true });
         throw new JobError('ERROR', `The app recorded this prompt as sent, but it is not visible in this conversation (${why}). Paused for review instead of resending.`, { uncertain: true });
       }
 
@@ -789,7 +845,8 @@
       const before = A.userMessages().length;
       const priorKeys = A.userMessages().map(A.turnKey).filter(Boolean);
       await chrome.runtime.sendMessage({ type: 'checkpoint', jobId: job.id, operationId: job.operationId, step: 'sending', userTurnsBefore: before }).catch(() => {});
-      const userEl = await sendOnce(before);
+      const userEl = await sendOnce(before, priorKeys, job);
+      if (userEl === RELOADING) return;
       const sentAt = new Date().toISOString();
       await chrome.runtime.sendMessage({ type: 'checkpoint', jobId: job.id, operationId: job.operationId, step: 'sent', sentAt, userTurnsBefore: before }).catch(() => {});
       progress('prompt sent', { sent: true, sentAt });

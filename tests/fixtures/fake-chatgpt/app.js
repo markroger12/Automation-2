@@ -538,6 +538,37 @@
     e.preventDefault();
     const text = composerText().replace(/ /g, ' ');
     if (!text.trim() && !(window.__chips || []).length) return;
+    // sendIgnored: this many Send clicks (over the whole test, also after a reload) do nothing — the prompt stays in
+    // the composer, as when ChatGPT's page does not take a click (owner report 2026-12-12: “Clicked Send but no new
+    // message appeared”).
+    const ignored = Number(localStorage.getItem('fake:ignoredClicks') || '0');
+    if (C.sendIgnored && ignored < C.sendIgnored) {
+      localStorage.setItem('fake:ignoredClicks', String(ignored + 1));
+      return;
+    }
+    // sendSilent / sendLost: Send empties the composer, but the page shows nothing new until it is reloaded. Silent:
+    // ChatGPT got the prompt (it is answered, and shown after a reload). Lost: it never reached ChatGPT.
+    if ((C.sendSilent || C.sendLost) && !sessionStorage.getItem('fake:silentDone')) {
+      sessionStorage.setItem('fake:silentDone', '1');
+      const ed0 = document.querySelector('#prompt-textarea, textarea');
+      if (ed0) {
+        if (ed0.tagName === 'TEXTAREA') ed0.value = '';
+        else ed0.innerHTML = '';
+      }
+      if (C.sendLost) return;
+      S.sends = S.sends + 1;
+      localStorage.setItem('fake:lastPrompt', text);
+      let sid = convId();
+      if (!sid) {
+        sid = crypto.randomUUID();
+        history.pushState({}, '', `/c/${sid}`);
+      }
+      const silent = (S.convs[sid] && S.convs[sid].turns) || [];
+      const answer = answerFor(text, S.sends - 1);
+      silent.push({ role: 'user', text }, { role: 'assistant', text: answer, target: answer, pos: answer.length });
+      save(sid, silent);
+      return;
+    }
     S.sends = S.sends + 1;
     localStorage.setItem('fake:lastPrompt', text);
     let id = convId();

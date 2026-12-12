@@ -5995,6 +5995,37 @@ xvfb-run -a npx vitest run --config vitest.integration.config.ts tests/integrati
   # 28 passed, 1 skipped (real MediaPipe files not present here)
 ```
 
+## Owner report (2026-12-12): “Clicked Send but no new message appeared; cannot prove the prompt was submitted” (ChatGPT scripts 3.5.10)
+
+The owner's screenshot: a Tigram article stopped at ARTICLE with “ChatGPT could not prove whether the ARTICLE prompt was answered: UNCERTAIN: Clicked Send but no new message appeared; cannot prove the prompt was submitted”, and the next action “Open Recovery Center”.
+
+**Why it stopped:**
+- After clicking Send, the scripts waited 15 s for a new user turn (by count) or for ChatGPT to start answering.
+- When neither came, the job failed as uncertain: the prompt may have reached ChatGPT, so it is never sent again blindly, and the article waits for the owner.
+- Nothing in that path told apart “the click did nothing” from “ChatGPT took it but the page did not show it”, and nothing gave a slow page more time.
+- A long conversation that keeps only its last turns on the page could also keep the count the same.
+
+**Reproduced first** (fake ChatGPT page, new options; tests below), both ending FAILED/UNCERTAIN with scripts 3.5.9:
+- `sendIgnored`: Send clicks that do nothing.
+- `sendSilent`: Send empties the composer and ChatGPT gets the prompt, but the page shows nothing until it is reloaded.
+- `sendLost`: Send empties the composer but the prompt never arrives.
+
+**Fix (`extension/content.js`, `sendOnce`):**
+- **Taken:** a prompt counts as taken when there are more user turns, ChatGPT is generating, or the newest user turn has a turn key that was not on the page before.
+- **Not taken:** ChatGPT empties the composer the moment it takes a prompt. When the prompt is still in the composer after 15 s, Send is pressed once more. If it is still there 15 s later, nothing was sent: the error (`pageStuck`, not uncertain) reloads the page once and the prompt is typed afresh. A second failure is an ordinary error, retried by the queue.
+- **Unclear:** the composer emptied, but no proof within 60 s. A `sent` checkpoint is written and the page reloaded once; the job then resumes as an already-sent prompt:
+  - found in the conversation: its answer is recovered as usual (`recovered: true`);
+  - not found: it stops for review with “After Send, ChatGPT emptied the composer but showed no new message; the page was reloaded and the prompt is not in this conversation either, so it was most likely not sent … Retry sends it once more.”
+- **Unchanged:** a prompt is never sent twice blindly. Retry by the owner still sends a fresh prompt.
+
+**Version:** scripts 3.5.10 (`manifest.json`, `background.js`, `content.js`, `src/lib/agent/version.ts`, test fixtures).
+
+**Tests** (`tests/integration/extension.test.ts`, 4 new):
+- **First Send click not taken:** Send is pressed again, the answer saved, sent once.
+- **Send never taken:** it fails as not sent (“it stayed in the composer after Send was pressed twice (nothing was sent). The ChatGPT page was reloaded once and it still did not work.”), not uncertain, with 0 sends.
+- **Taken but not shown:** after the reload the prompt is found and its answer recovered, sent once.
+- **Lost:** after the reload it stops as uncertain with the new explanation, with 0 sends.
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

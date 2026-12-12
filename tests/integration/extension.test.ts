@@ -112,7 +112,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(stats.sends).toBe(1);
     expect(stats.lastPrompt?.replace(/\s+/g, ' ').trim()).toBe('Generate several credible titles for "Tom Kaulitz Heidi Klum". Recommended Title: <best>');
     const ext = await client.workerStatus.findFirst({ where: { kind: 'EXTENSION' } });
-    expect(ext?.version).toBe('3.5.9');
+    expect(ext?.version).toBe('3.5.10');
     const actions = new Set(server.requests.map((r) => r.action));
     for (const a of ['hello', 'claim', 'progress', 'complete']) expect(actions.has(a)).toBe(true);
   });
@@ -529,7 +529,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
   it("owner request: while the desktop app's own ChatGPT tab is connected, Automation Chrome opens no ChatGPT tab and takes no prompt; Search Console still runs", async () => {
     fake = { variant: 'standard', mode: 'normal' };
     // The desktop app's agent said hello (kept fresh for the test).
-    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.9', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
+    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.10', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
     try {
       const req = await request('A prompt for the desktop app');
       const seen = server.requests.length;
@@ -807,7 +807,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
       expect(copies.length).toBe(before + 1);
       const text = readPageCopy(copies[0].name)!.toString('utf8');
       const copy = JSON.parse(text) as { kind: string; stage: string; extension: string; report: string; answer: { tag: string }[] };
-      expect(copy).toMatchObject({ kind: 'chatgpt-gallery', stage: 'waiting for the answer', extension: '3.5.9' });
+      expect(copy).toMatchObject({ kind: 'chatgpt-gallery', stage: 'waiting for the answer', extension: '3.5.10' });
       expect(copy.report).toBe(snap.answerArea);
       expect(copy.answer.length).toBeGreaterThan(0);
       // Neither the prompt nor any chat text is in it.
@@ -836,7 +836,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(copies[0].kind).toBe('chatgpt-gallery');
     const text = readPageCopy(copies[0].name)!.toString('utf8');
     const copy = JSON.parse(text) as { kind: string; said: number; large: number; extension: string; stop: string; gallery: { tag: string }[]; opened: { dialogFound: boolean; dialog: { tag: string; name?: string }[] } };
-    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.9' });
+    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.10' });
     expect(copy.stop).toMatch(/step \d+: /);
     expect(copy.gallery.some((e) => e.tag === 'img')).toBe(true);
     expect(copy.opened.dialogFound).toBe(true);
@@ -848,6 +848,51 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     const saved = await client.log.findFirst({ where: { taskId: req.taskId, message: { contains: 'Gallery:' } }, orderBy: { createdAt: 'desc' } });
     expect(saved?.message).toContain(`Page structure copies → ${copies[0].name}`);
   }, 200_000);
+
+  // Owner report (2026-12-12, screenshot of a Tigram article): “ChatGPT could not prove whether the ARTICLE prompt was
+  // answered: UNCERTAIN: Clicked Send but no new message appeared; cannot prove the prompt was submitted” — after 15 s,
+  // the article stopped for review. Each way a Send can go wrong, and what the scripts do now:
+  it('owner report: the first Send click is not taken (the prompt stays in the composer): Send is pressed again and the answer saved, sent once', async () => {
+    fake = { variant: 'standard', mode: 'normal', turnMarkup: 'units', sendIgnored: 1 };
+    browser = await launchWithExtension({ serverOrigin: server.origin, key, config: () => fake });
+    const req = await request('Write the article about Send Again.');
+    const done = await responseDone(req.responseId, 90_000);
+    expect(done.status).toBe('COMPLETED');
+    expect(done.recovered).toBe(false);
+    expect(done.resultText).toContain('This is the answer to: Write the article about Send Again.');
+    expect((await fakeStats()).sends).toBe(1);
+  }, 150_000);
+
+  it('owner report: Send is never taken: the page is reloaded once and the prompt typed afresh, then it fails as not sent (never “uncertain”), nothing sent', async () => {
+    fake = { variant: 'standard', mode: 'normal', turnMarkup: 'units', sendIgnored: 99 };
+    browser = await launchWithExtension({ serverOrigin: server.origin, key, config: () => fake });
+    const req = await request('Write the article about Send Never.');
+    const job = await waitJob(req.responseId, (j) => Boolean(j.error && /did not take the prompt/.test(j.error)), 170_000, 'the not-taken error');
+    expect(job.errorCode).not.toBe('UNCERTAIN');
+    expect(job.error).toMatch(/it stayed in the composer after Send was pressed twice \(nothing was sent\)\..*reloaded once and it still did not work/);
+    expect((await fakeStats()).sends).toBe(0);
+  }, 220_000);
+
+  it('owner report: Send is taken but the page shows nothing new: the page is reloaded, the prompt found in the conversation and its answer saved, sent once', async () => {
+    fake = { variant: 'standard', mode: 'normal', turnMarkup: 'units', sendSilent: true };
+    browser = await launchWithExtension({ serverOrigin: server.origin, key, config: () => fake });
+    const req = await request('Write the article about Send Silent.');
+    const done = await responseDone(req.responseId, 170_000);
+    expect(done.status).toBe('COMPLETED');
+    expect(done.recovered).toBe(true);
+    expect(done.resultText).toContain('This is the answer to: Write the article about Send Silent.');
+    expect((await fakeStats()).sends).toBe(1);
+  }, 220_000);
+
+  it('owner report: the prompt is lost after Send: the page is reloaded, the prompt is not in the conversation, and it stops for review saying so, never sent twice', async () => {
+    fake = { variant: 'standard', mode: 'normal', turnMarkup: 'units', sendLost: true };
+    browser = await launchWithExtension({ serverOrigin: server.origin, key, config: () => fake });
+    const req = await request('Write the article about Send Lost.');
+    const done = await responseDone(req.responseId, 200_000);
+    expect(done.status).toBe('FAILED');
+    expect(done.error).toMatch(/^UNCERTAIN: After Send, ChatGPT emptied the composer but showed no new message; the page was reloaded and the prompt is not in this conversation either/);
+    expect((await fakeStats()).sends).toBe(0);
+  }, 260_000);
 
   it('a reload into a new chat: the recorded conversation is opened and the answer recovered (sent once)', async () => {
     fake = { variant: 'standard', mode: 'normal', chunkMs: 500, chunkSize: 10 };

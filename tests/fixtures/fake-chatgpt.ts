@@ -73,6 +73,15 @@ export interface FakeChatGptConfig {
   /** With galleryRow: false shows the photos only, without the caption line. */
   galleryRowCaption?: boolean;
   /**
+   * Owner report (2026-12-12: “Clicked Send but no new message appeared; cannot prove the prompt was submitted”):
+   * this many Send clicks do nothing (the prompt stays in the composer).
+   */
+  sendIgnored?: number;
+  /** Send empties the composer and ChatGPT gets the prompt, but the page shows nothing new until it is reloaded. */
+  sendSilent?: boolean;
+  /** Send empties the composer, but the prompt never reaches ChatGPT (nothing shows, also after a reload). */
+  sendLost?: boolean;
+  /**
    * Owner report (screenshot: 3 tiles, the third with a stacked-pictures icon and “5”; 3 photos were used): the count
    * sits on the last tile, and the viewer is the only way to the other pictures. With 'arrows' its Previous/Next are
    * icon-only buttons with no name; with 'keys' only the arrow keys step; with 'filmstrip' a row of small pictures in

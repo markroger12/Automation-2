@@ -2,7 +2,9 @@
 
 ## Websites
 
-Your WordPress websites with their session, language, time zone, categories and article counts. **Add website** asks for the address, the WordPress user name and password; the app signs in by itself.
+Your WordPress websites with their icon, session, language, time zone, categories and article counts. **Add website** asks for the address, the WordPress user name and password; the app signs in by itself.
+
+**Website icons:** each website shows its own icon (favicon) here and wherever the app names the site (Overview, Article Queue, campaigns, the article page and more). The app reads it from the website itself (the WordPress **Site Icon**, or `/favicon.ico`) and checks it again once a week. A site without one shows its initials on a colour of its own, like *Verified Facts* below.
 
 ![Websites](images/websites.webp)
 

@@ -9,6 +9,7 @@ import { ensureCustomWriters } from '@/lib/writers/store';
 import { setupState } from '@/lib/setup';
 import { SetupBanner } from '@/components/setup-checklist';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { SiteIcon } from '@/components/site-icon';
 
 export const metadata = { title: 'Overview' };
 
@@ -23,7 +24,7 @@ export default async function OverviewPage() {
     db.articleTask.findMany({
       orderBy: { updatedAt: 'desc' },
       take: 10,
-      select: { id: true, keyword: true, status: true, percent: true, moduleKey: true, updatedAt: true, message: true, website: { select: { name: true } } },
+      select: { id: true, keyword: true, status: true, percent: true, moduleKey: true, updatedAt: true, message: true, website: { select: { id: true, name: true } } },
     }),
     setupState(),
   ]);
@@ -85,8 +86,11 @@ export default async function OverviewPage() {
                         <Link className="block truncate font-medium hover:underline" href={`/articles/${task.id}`} title={task.keyword}>
                           {task.keyword}
                         </Link>
-                        <div className="text-muted truncate text-xs" title={task.message ?? undefined}>
-                          {task.website.name} · {moduleDisplayName(task.moduleKey)}
+                        <div className="text-muted flex min-w-0 items-center gap-1.5 text-xs" title={task.message ?? undefined}>
+                          <SiteIcon id={task.website.id} name={task.website.name} size="xs" />
+                          <span className="truncate">
+                            {task.website.name} · {moduleDisplayName(task.moduleKey)}
+                          </span>
                         </div>
                       </td>
                       <td className="whitespace-nowrap">
@@ -162,7 +166,8 @@ export default async function OverviewPage() {
                 {sites.map((site) => (
                   <tr key={site.id}>
                     <td>
-                      <Link href={`/websites/${site.id}`} className="font-medium hover:underline">
+                      <Link href={`/websites/${site.id}`} className="inline-flex items-center gap-2 font-medium hover:underline">
+                        <SiteIcon id={site.id} name={site.name} size="sm" />
                         {site.name}
                       </Link>
                       {!site.active ? <Chip className="ml-2">inactive</Chip> : site.paused ? <Chip tone="warning" className="ml-2">paused</Chip> : null}

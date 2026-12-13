@@ -18,6 +18,7 @@ import { OriginalityTab } from './originality-tab';
 import { OverviewTab } from './overview-tab';
 import { getManifest } from '@/modules/registry';
 import { BackLink } from '@/components/nav-trail';
+import { SiteName } from '@/components/site-icon';
 
 
 const BASE_TABS = ['overview', 'titles', 'research', 'editor', 'seo', 'links', 'images', 'humanizer', 'originality', 'wordpress', 'stages', 'prompts', 'logs', 'conversation'] as const;
@@ -144,7 +145,7 @@ export function ArticleDetailView({ initial, initialTab }: { initial: Serialized
         description={
           <span className="flex flex-wrap items-center gap-2">
             <StatusChip status={task.status} />
-            <span>{task.writerName}</span>·<span>{task.website.name}</span>·<span>{LANGUAGE_LABELS[task.language as Language] ?? task.language}</span>·<span>{task.targetCountry}</span>
+            <span>{task.writerName}</span>·<SiteName id={task.website.id} name={task.website.name} size="sm" />·<span>{LANGUAGE_LABELS[task.language as Language] ?? task.language}</span>·<span>{task.targetCountry}</span>
             {task.legacy ? <Chip>read-only legacy record</Chip> : null}
           </span>
         }

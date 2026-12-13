@@ -6,6 +6,7 @@ import { Layers } from 'lucide-react';
 import { api } from '@/lib/client/api';
 import { RelativeTime } from '@/components/client';
 import { Card, Chip, EmptyState, ProgressBar } from '@/components/ui';
+import { SiteName } from '@/components/site-icon';
 import { CampaignStatusChip } from './shared';
 
 interface Row {
@@ -14,6 +15,7 @@ interface Row {
   status: string;
   message: string | null;
   createdAt: string;
+  websiteId: string;
   website: { name: string };
   _count: { rows: number };
   progress: { queued: number; running: number; review: number; drafts: number; failed: number; cancelled: number; waiting: number };
@@ -71,7 +73,9 @@ export function CampaignList() {
                   </Link>
                   {c.message ? <div className="text-muted text-xs">{c.message}</div> : null}
                 </td>
-                <td>{c.website.name}</td>
+                <td>
+                  <SiteName id={c.websiteId} name={c.website.name} />
+                </td>
                 <td>{c._count.rows}</td>
                 <td className="min-w-48">
                   <ProgressBar value={tasks ? (done / tasks) * 100 : 0} />

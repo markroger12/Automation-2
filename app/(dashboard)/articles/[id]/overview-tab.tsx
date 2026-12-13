@@ -8,6 +8,7 @@ import { LANGUAGE_LABELS, type Language } from '@/lib/domain';
 import { QualityCard } from './quality-card';
 import { ArticleTimeline } from './timeline';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { SiteName } from '@/components/site-icon';
 
 const SOURCE_LABEL: Record<string, string> = { SINGLE: 'Single Article', BULK: 'Bulk campaign', WORKFLOW: 'Workflow', BENCHMARK: 'Benchmark', REFRESH: 'Content refresh' };
 
@@ -146,7 +147,7 @@ export function OverviewTab({ task, onTab }: { task: SerializedTaskDetail; onTab
             { label: `Secondary keywords${task.secondaryKeywordList.length ? ` (${task.secondaryKeywordList.length})` : ''}`, value: <KeywordChips list={task.secondaryKeywordList} /> },
             { label: 'Example title', value: task.exampleTitle ?? <span className="text-muted">—</span> },
             { label: 'Writer', value: task.writerName },
-            { label: 'Website', value: task.website.name },
+            { label: 'Website', value: <SiteName id={task.website.id} name={task.website.name} /> },
             { label: 'Category', value: task.categoryName ?? <span className="text-muted">not chosen yet</span> },
             { label: 'Language / country', value: `${LANGUAGE_LABELS[task.language as Language] ?? task.language} · ${task.targetCountry}` },
             { label: 'Source', value: SOURCE_LABEL[task.source] ?? task.source },

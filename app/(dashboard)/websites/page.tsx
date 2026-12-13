@@ -3,6 +3,7 @@ import { Globe } from 'lucide-react';
 import { db } from '@/lib/db';
 import { LANGUAGE_LABELS, type Language } from '@/lib/domain';
 import { Card, Chip, EmptyState, PageHeader, formatRelative, plural } from '@/components/ui';
+import { SiteIcon } from '@/components/site-icon';
 import { AddWebsite } from './add-website';
 
 export const metadata = { title: 'Websites' };
@@ -31,9 +32,12 @@ export default async function WebsitesPage({ searchParams }: { searchParams: Pro
             return (
               <Link key={s.id} href={`/websites/${s.id}`} className="surface block rounded-xl border p-4 transition hover:border-[color-mix(in_oklab,var(--text)_35%,transparent)]">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate font-semibold">{s.name}</div>
-                    <div className="text-muted truncate text-xs">{s.publicUrl}</div>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <SiteIcon id={s.id} name={s.name} size="md" />
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">{s.name}</div>
+                      <div className="text-muted truncate text-xs">{s.publicUrl}</div>
+                    </div>
                   </div>
                   <Chip tone={state === 'ACTIVE' ? 'success' : state === 'LOGIN_REQUIRED' ? 'warning' : state === 'ERROR' ? 'danger' : 'neutral'}>
                     {state === 'ACTIVE' ? 'session active' : state === 'LOGIN_REQUIRED' ? 'login required' : state.toLowerCase()}

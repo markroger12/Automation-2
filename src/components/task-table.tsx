@@ -10,6 +10,7 @@ import { Button, ConfirmDialog, usePersistentState, useScrollPlace, useToast, Re
 import { Pagination, pageCount, usePageSize } from './data-table';
 import { DatePicker } from './date-picker';
 import { Chip, EmptyState, ProgressBar, StatusChip, cx, formatDateTime, plural } from './ui';
+import { SiteIcon } from './site-icon';
 import { allCustomWriters } from '@/lib/writers/catalog';
 
 type Group = 'all' | 'queued' | 'running' | 'review' | 'paused' | 'draft' | 'failed' | 'cancelled';
@@ -338,8 +339,11 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
                     </Link>
                     {r.selectedTitle ? <div className="line-clamp-1 text-xs">{r.selectedTitle}</div> : null}
                     {/* Website and writer under the keyword (owner request: the keyword had no room). */}
-                    <div className="text-muted truncate text-xs">
-                      {r.websiteName} <span className="uppercase">{r.language}</span> · {moduleDisplayName(r.moduleKey)}
+                    <div className="text-muted flex min-w-0 items-center gap-1.5 text-xs">
+                      <SiteIcon id={r.websiteId} name={r.websiteName} size="xs" />
+                      <span className="truncate">
+                        {r.websiteName} <span className="uppercase">{r.language}</span> · {moduleDisplayName(r.moduleKey)}
+                      </span>
                       {r.legacy ? <Chip className="ml-1">read-only</Chip> : null}
                     </div>
                     {r.secondaryKeywords.length ? <div className="text-muted line-clamp-1 text-[11px]">+ {r.secondaryKeywords.join(', ')}</div> : null}

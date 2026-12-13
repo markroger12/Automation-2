@@ -315,3 +315,256 @@ kbd {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==================================================================================================================
+ * New UI (owner request 2026-12-13: “the whole app like the MacBook apps, on Windows, with a button: New UI and
+ * Legacy”). Everything below applies only under html.ui-new (src/components/look-switch.tsx): the Legacy look above is
+ * untouched. The same pages and controls, drawn like a macOS app: a grey side menu with blue icons, a white page with
+ * a translucent title bar, rounded cards, blue buttons, striped tables and thin scroll bars.
+ * ================================================================================================================ */
+.ui-new {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --bg: #ececf0;
+  --surface: #ffffff;
+  --surface-2: #f4f4f6;
+  --border: #e2e2e7;
+  --text: #1d1d1f;
+  --text-muted: #6e6e73;
+  --primary: #0a7aff;
+  --primary-fg: #ffffff;
+  --nav-active: rgba(0, 0, 0, 0.075);
+  --accent: #0a7aff;
+  --zebra: #f7f7f9;
+  --hairline: rgba(0, 0, 0, 0.1);
+  --sidebar: linear-gradient(180deg, #efeff3 0%, #e7e7ec 100%);
+}
+.ui-new.dark {
+  --bg: #2a2a2e;
+  --surface: #1e1e20;
+  --surface-2: #2b2b2e;
+  --border: #38383c;
+  --text: #f5f5f7;
+  --text-muted: #a1a1a6;
+  --primary: #0a84ff;
+  --primary-fg: #ffffff;
+  --nav-active: rgba(255, 255, 255, 0.1);
+  --accent: #0a84ff;
+  --zebra: #242427;
+  --hairline: rgba(255, 255, 255, 0.1);
+  --sidebar: linear-gradient(180deg, #2e2e33 0%, #28282c 100%);
+}
+.ui-new body {
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv11', 'ss01';
+  letter-spacing: -0.003em;
+}
+
+/* The side menu: a grey source list, blue icons, a rounded grey selection. */
+.ui-new [data-shell='sidebar'] {
+  background: var(--sidebar);
+}
+@media (min-width: 1024px) {
+  .ui-new [data-shell='sidebar'] {
+    border-right: 1px solid var(--hairline);
+  }
+}
+.ui-new [data-shell='sidebar'] nav {
+  overflow-x: hidden;
+}
+.ui-new [data-shell='sidebar'] nav a {
+  border-radius: 7px;
+}
+.ui-new [data-shell='sidebar'] nav a svg {
+  color: var(--accent);
+}
+.ui-new [data-shell='sidebar'] nav a[aria-current='page'] {
+  background: var(--nav-active);
+  font-weight: 600;
+}
+.ui-new [data-shell='section'] {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.ui-new .app-mark {
+  border-radius: 9px;
+  background: linear-gradient(135deg, #5e5ce6, #0a84ff);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 0.5px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* The page: white, flush with the menu, under a translucent title bar (no floating panel). */
+@media (min-width: 1024px) {
+  .ui-new [data-shell='main'] {
+    padding: 0;
+    background: var(--surface);
+  }
+  .ui-new [data-shell='panel'] {
+    border: 0;
+    border-radius: 0;
+  }
+}
+.ui-new [data-shell='topbar'] {
+  height: 52px;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  background: color-mix(in oklab, var(--surface) 82%, transparent);
+  border-bottom: 1px solid var(--hairline);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+.ui-new [data-shell='search'] {
+  height: 30px;
+  border-color: transparent;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.ui-new .page-title {
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+
+/* Cards, figures, alerts and dialogs: rounder, with a soft shadow. */
+.ui-new .card,
+.ui-new .stat {
+  border-radius: 12px;
+  border-color: var(--border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.045), 0 0 1px rgba(0, 0, 0, 0.03);
+}
+.ui-new.dark .card,
+.ui-new.dark .stat {
+  box-shadow: none;
+}
+.ui-new .card-head {
+  border-color: var(--hairline);
+}
+.ui-new .alert {
+  border-radius: 10px;
+}
+.ui-new .dialog {
+  border-radius: 14px;
+  border-color: var(--hairline);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+}
+
+/* Buttons: white push buttons, blue default button. */
+.ui-new .btn {
+  border-radius: 7px;
+  letter-spacing: -0.005em;
+}
+.ui-new .btn-secondary {
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.07);
+}
+.ui-new .btn-secondary:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.ui-new.dark .btn-secondary {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #3a3a3e;
+}
+.ui-new.dark .btn-secondary:hover:not(:disabled) {
+  background: #444449;
+}
+.ui-new .btn-primary {
+  border: 0;
+  background: linear-gradient(180deg, #2a8cff, #0a72f0);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(10, 114, 240, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+}
+.ui-new .btn-primary:hover:not(:disabled) {
+  opacity: 1;
+  filter: brightness(1.07);
+}
+.ui-new .btn-danger {
+  background: linear-gradient(180deg, #ff5a52, #ec3a30);
+}
+.ui-new .btn-ghost:hover:not(:disabled) {
+  background: var(--nav-active);
+}
+
+/* Text fields and lists: rounded, a blue focus ring. */
+.ui-new .field {
+  border-color: var(--hairline);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.04);
+}
+.ui-new.dark .field {
+  background: #2a2a2d;
+}
+.ui-new .field:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 30%, transparent);
+}
+
+/* Status labels: capsules without an outline. */
+.ui-new .chip {
+  border-radius: 999px;
+  padding: 1px 8px;
+  box-shadow: none;
+}
+
+/* Tables: no grid lines, alternating rows, a blue-tinted row under the pointer. */
+.ui-new .table-app th {
+  border-bottom: 1px solid var(--hairline);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.ui-new .table-app td {
+  border-bottom: 0;
+}
+.ui-new .table-app tbody tr:nth-child(even) td {
+  background: var(--zebra);
+}
+.ui-new .table-app tbody tr:hover td {
+  background: color-mix(in oklab, var(--accent) 8%, var(--surface));
+}
+.ui-new .table-box {
+  border-radius: 10px;
+}
+.ui-new .table-box .table-app th + th,
+.ui-new .table-box .table-app td + td {
+  border-left: 0;
+}
+.ui-new [role='progressbar'] > .bg-indigo-500 {
+  background-color: var(--accent);
+}
+
+/* The New UI | Legacy switch: a segmented control. */
+.ui-new .look-switch {
+  background: var(--nav-active);
+}
+
+/* Thin, rounded scroll bars (as macOS draws them). */
+.ui-new::-webkit-scrollbar,
+.ui-new ::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+.ui-new::-webkit-scrollbar-track,
+.ui-new ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ui-new::-webkit-scrollbar-thumb,
+.ui-new ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.22) content-box;
+}
+.ui-new.dark::-webkit-scrollbar-thumb,
+.ui-new.dark ::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.24);
+}
+.ui-new :focus-visible {
+  outline: 3px solid color-mix(in oklab, var(--accent) 45%, transparent);
+  outline-offset: 1px;
+}
+.ui-new [data-tip]:hover::after,
+.ui-new [data-tip]:focus-visible::after {
+  border-color: var(--hairline);
+  border-radius: 6px;
+  font-size: 11.5px;
+}

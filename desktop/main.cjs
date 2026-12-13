@@ -72,6 +72,8 @@ let activeTab = 'dashboard';
 let chatgptState = { tone: '', text: '' };
 let gscState = null;
 let shellTheme = null;
+/** The dashboard's look, 'new' or 'legacy' (its New UI | Legacy switch), followed by the tab bar. */
+let shellLook = null;
 let themeTimer = null;
 /** Memory saver (owner request 2026-11-12: “ram free”): see memorySaver(). */
 let memoryTimer = null;
@@ -608,17 +610,27 @@ function chatgptTabsChanged(views) {
   shellState();
 }
 
-/** The tab bar follows the dashboard's light/dark toggle (the class on its page, read in a separate world). */
+/**
+ * The tab bar follows the dashboard's light/dark toggle and its look, New UI or Legacy (owner request 2026-12-13): the
+ * classes on its page, read in a separate world.
+ */
 function followDashboardTheme() {
   if (!win || win.isDestroyed() || !win.isVisible()) return;
   if (!dashboardView || dashboardView.webContents.isDestroyed() || dashboardView.webContents.isLoading() || !isLocal(dashboardView.webContents.getURL())) return;
   dashboardView.webContents
-    .executeJavaScriptInIsolatedWorld(999, [{ code: "document.documentElement.classList.contains('dark') ? 'dark' : 'light'" }])
-    .then((theme) => {
+    .executeJavaScriptInIsolatedWorld(999, [{ code: "(document.documentElement.classList.contains('dark') ? 'dark' : 'light') + ' ' + (document.documentElement.classList.contains('ui-new') ? 'new' : 'legacy')" }])
+    .then((found) => {
+      const [theme, look] = String(found || '').split(' ');
+      let changed = false;
       if ((theme === 'dark' || theme === 'light') && theme !== shellTheme) {
         shellTheme = theme;
-        shellState();
+        changed = true;
       }
+      if ((look === 'new' || look === 'legacy') && look !== shellLook) {
+        shellLook = look;
+        changed = true;
+      }
+      if (changed) shellState();
     })
     .catch(() => {});
 }
@@ -630,7 +642,7 @@ function shellState() {
   if (chatgptTabs.length && !chatgptTabs.some((t) => t.id === activeChatgpt)) activeChatgpt = chatgptTabs[0].id;
   const ws = workSummary(work);
   const workChip = work && (ws.paused || work.needsYou > 0) ? { tone: ws.state === 'attention' ? 'warn' : '', text: ws.line } : null;
-  win.webContents.send('bas-shell:state', { ready: Boolean(dashboardView), tab: activeTab, chatgptTabs, activeChatgpt, work: workChip, chatgpt: chatgptState, gsc: gscState, theme: shellTheme, update: updates ? updates.state() : null, version: app.getVersion() });
+  win.webContents.send('bas-shell:state', { ready: Boolean(dashboardView), tab: activeTab, chatgptTabs, activeChatgpt, work: workChip, chatgpt: chatgptState, gsc: gscState, theme: shellTheme, look: shellLook, update: updates ? updates.state() : null, version: app.getVersion() });
 }
 
 /** Both tabs stay in the window (ChatGPT keeps working behind the dashboard); the one shown is on top. `focusId`: the

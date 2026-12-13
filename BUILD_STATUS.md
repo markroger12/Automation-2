@@ -6090,3 +6090,33 @@ npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 83 files, 579 tests passed
 npx next build                     # passes
 ```
+
+## Owner request (2026-12-13): a wiki with screenshots of the entire tool
+
+The owner asked for the repository's [wiki](https://github.com/markroger12/Automation-2/wiki) with screenshots of the whole tool.
+
+**How it is published:**
+- The wiki is a separate git repository (`Automation-2.wiki.git`). GitHub creates it only when its first page is made on the website, and this session could not reach it.
+- So the pages and screenshots live in `docs/wiki/`, and the new workflow `.github/workflows/wiki.yml` copies that folder to the wiki whenever it changes on `main`, and on demand (Actions → Wiki → Run workflow).
+- It uses the workflow's own `GITHUB_TOKEN` (`contents: write`) and replaces the wiki's pages with `docs/wiki` (its `README.md` describes the folder and is not copied).
+- If the wiki does not exist yet, the job fails with the steps: Wiki → **Create the first page** → Save, then run the workflow again.
+
+**The pages:** 20 pages in English:
+- **Start:** Home, Getting Started, The Desktop App, New UI and Legacy.
+- **Articles:** Writing Articles, The Article Page, Images, Bulk Campaigns, Workflow and Calendar, Writers and Prompts.
+- **Websites and tools:** Websites, Editorial Tools, Update to Latest, Search Performance and Productivity, Settings / Help and the Assistant, Logs / Diagnostics and Recovery.
+- **Help:** Troubleshooting, Privacy and Safety.
+- Plus a sidebar and a footer.
+- The text follows the README, the user guide and each page's own description in the app.
+
+**The screenshots:** 48 WebP images (3.7 MB, 1800 px wide), New UI light unless the caption says otherwise, plus the Legacy and dark looks for the look page.
+- **Sample data:** taken from the real app on a scratch database built through the app's own code paths. That means 3 websites, each a fake WordPress signed in with the test sign-in hook. Four articles were written to WordPress drafts with the test ChatGPT answers, one failed, and three are queued. There is also a bulk campaign with a duplicate line, a workflow keyword queue, imported posts for Update to Latest and a sample custom writer.
+- **Addresses:** the fake sites' local addresses were replaced with `*.example` domains in the scratch database.
+- **Banners:** the “Worker is not running” and “extension not connected” banners were kept off the screenshots by writing a worker and a ChatGPT heartbeat into the scratch database only.
+- Every page says the screenshots show sample data.
+- **Checks:**
+  - every image is used, and every link between pages points to a page that exists;
+  - two pages were rendered locally with a Markdown renderer to check images and tables;
+  - the workflow's copy step was dry-run locally against a test git repository (20 pages + 48 images, the folder's README left out).
+
+**Not verified here:** the workflow run itself (it needs the wiki to exist and runs on GitHub).

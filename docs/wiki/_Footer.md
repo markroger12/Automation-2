@@ -1,0 +1,1 @@
+Blog Automation Studio · [Download the newest version](https://github.com/markroger12/Automation-2/releases/latest) · [User guide](https://github.com/markroger12/Automation-2/blob/main/docs/user-guide.md) · Screenshots show sample data.

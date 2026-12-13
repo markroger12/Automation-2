@@ -159,6 +159,8 @@ describe('campaign controls', () => {
     expect(after.map((r) => r.status)).toEqual(['QUEUED', 'QUEUED', 'QUEUED']);
     const variant = await client.articleTask.findUniqueOrThrow({ where: { id: after[2].taskId! } });
     expect(JSON.parse(variant.options).allowDuplicate).toBe(true);
+    // Owner request (2026-12-13): the line's notes say it was written anyway.
+    expect(JSON.parse(after[2].issues).map((i: { message: string }) => i.message)).toContain('Written anyway (your choice): its own article, not a duplicate.');
     expect(variant.moduleKey).toBe('tigram-writer');
     // Reprioritize.
     expect((await client.queueJob.findFirstOrThrow({ where: { taskId: after[1].taskId!, queue: 'article' } })).priority).toBe(10);

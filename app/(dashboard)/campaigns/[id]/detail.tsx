@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Ban, Download, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Ban, CopyCheck, Download, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/client/api';
 import { Button, ConfirmDialog, useToast } from '@/components/client';
@@ -200,7 +200,11 @@ export function CampaignDetail({ id }: { id: string }) {
                   </Select></span>
                 ) : null;
               })()}
-              <Button size="sm" onClick={() => void rowAction('confirm-variant')}>Keep as separate</Button>
+              {c.rows.some((r) => selected.has(r.id) && r.status === 'DUPLICATE') ? (
+                <Button size="sm" variant="primary" tip="Not a duplicate: write each selected “duplicate?” line as its own article" onClick={() => void rowAction('confirm-variant')} loading={busy}>
+                  <CopyCheck className="h-3.5 w-3.5" /> Write anyway
+                </Button>
+              ) : null}
             </span>
           ) : null}
         </div>
@@ -262,6 +266,18 @@ export function CampaignDetail({ id }: { id: string }) {
                         {i.message}
                       </div>
                     ))}
+                    {/* Owner request (2026-12-13: “how do I force continue this?”): the line's own button, beside the reason. */}
+                    {r.status === 'DUPLICATE' ? (
+                      <Button
+                        size="sm"
+                        className="mt-1.5"
+                        tip="Not a duplicate: write this line as its own article (it is queued now)"
+                        disabled={busy}
+                        onClick={() => void act('rows', { rowIds: [r.id], action: 'confirm-variant' }, `Line ${r.line} (“${r.keyword}”) will be written as its own article; it is being queued.`)}
+                      >
+                        <CopyCheck className="h-3.5 w-3.5" /> Write anyway
+                      </Button>
+                    ) : null}
                   </td>
                 </tr>
               ))}

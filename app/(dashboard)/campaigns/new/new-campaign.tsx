@@ -326,7 +326,7 @@ export function NewCampaign() {
                 ) : selSiteIds.length > 1 ? (
                   <span className="text-muted" title="The selected rows are on several websites; select rows of one website to set their category together.">Category: one website at a time</span>
                 ) : null}
-                <Button size="sm" onClick={() => override(sel, { confirmVariant: true })}>Keep as separate articles</Button>
+                <Button size="sm" tip="Not duplicates: write each selected “duplicate?” line as its own article" onClick={() => override(sel, { confirmVariant: true })}>Write anyway</Button>
                 <Button size="sm" onClick={() => override(sel, { include: false })}>Exclude</Button>
                 <Button size="sm" onClick={() => override(sel, { include: true })}>Include</Button>
                 <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
@@ -402,8 +402,8 @@ export function NewCampaign() {
                           </div>
                         ))}
                         {r.status === 'DUPLICATE' ? (
-                          <button type="button" className="mt-1 link" onClick={() => override([r.line], { confirmVariant: true })}>
-                            Keep as a separate article
+                          <button type="button" className="mt-1 link" title="Not a duplicate: write this line as its own article" onClick={() => override([r.line], { confirmVariant: true })}>
+                            Write anyway
                           </button>
                         ) : null}
                         {r.status !== 'SKIPPED' && r.status !== 'INVALID' ? (

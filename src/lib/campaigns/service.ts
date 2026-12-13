@@ -82,6 +82,9 @@ function matchSite(sites: SiteWithCats[], value: string | null, fallback: SiteWi
   return sites.find((s) => s.id === value || s.name.toLowerCase() === v || s.slug === v || s.publicUrl.toLowerCase().replace(/\/+$/, '').endsWith(v.replace(/^https?:\/\//, '').replace(/\/+$/, ''))) ?? null;
 }
 
+/** A “duplicate?” line the owner chose to write anyway (shown in its notes). */
+const WRITTEN_ANYWAY = 'Written anyway (your choice): its own article, not a duplicate.';
+
 /** Validate, route and deduplicate rows. Pure with respect to the input: nothing is written. */
 export async function previewCampaign(raw: unknown): Promise<{ format: string; problems: string[]; rows: PreviewRow[]; summary: Record<string, number> }> {
   await ensureCustomWriters();
@@ -168,7 +171,7 @@ export async function previewCampaign(raw: unknown): Promise<{ format: string; p
     if (post) row.issues.push({ kind: 'EXISTING_POST', message: `Already published: “${post.title}”.`, ref: post.url });
     const blocking = row.issues.some((i) => ['DUPLICATE', 'NEAR_DUPLICATE', 'EXISTING_TASK', 'EXISTING_POST'].includes(i.kind));
     if (blocking && !row.confirmedVariant && (row.status === 'READY' || row.status === 'NEEDS_WRITER' || row.status === 'NEEDS_CATEGORY')) row.status = 'DUPLICATE';
-    if (blocking && row.confirmedVariant) row.issues.push({ kind: 'INFO', message: 'Kept as an intentional separate article (confirmed).' });
+    if (blocking && row.confirmedVariant) row.issues.push({ kind: 'INFO', message: WRITTEN_ANYWAY });
   }
   const count = (s: RowStatus) => rows.filter((r) => r.status === s).length;
   return {
@@ -402,7 +405,11 @@ export async function campaignRowAction(campaignId: string, raw: unknown) {
       const cat = row.websiteId ? await db.category.findFirst({ where: { id: input.categoryId, websiteId: row.websiteId } }) : null;
       if (!cat) throw badRequest('That category does not belong to the row’s website.');
       categoryId = cat.id;
-    } else if (input.action === 'confirm-variant') confirmed = true;
+    } else if (input.action === 'confirm-variant') {
+      // The line's notes say so (owner request 2026-12-13: “Write anyway” on a “duplicate?” line).
+      if (!confirmed && !issues.some((i) => i.message === WRITTEN_ANYWAY)) issues.push({ kind: 'INFO', message: WRITTEN_ANYWAY });
+      confirmed = true;
+    }
     else if (input.action === 'exclude') excluded = true;
     else if (input.action === 'include') excluded = false;
     const duplicate = issues.some((i) => ['DUPLICATE', 'NEAR_DUPLICATE', 'EXISTING_TASK', 'EXISTING_POST'].includes(i.kind)) && !confirmed;
@@ -411,7 +418,7 @@ export async function campaignRowAction(campaignId: string, raw: unknown) {
     const celebrityCategory = rowSite && rowRule.mode !== 'chatgpt' ? findRuleCategory(rowSite.categories, rowRule, row.language ?? rowSite.language) : null;
     if (celebrityCategory) categoryId = celebrityCategory.id;
     const status: RowStatus = excluded ? 'SKIPPED' : duplicate ? 'DUPLICATE' : !writer ? 'NEEDS_WRITER' : rowRule.mode !== 'chatgpt' && !celebrityCategory ? 'NEEDS_CATEGORY' : 'READY';
-    await db.campaignRow.update({ where: { id: row.id }, data: { writer, writerSource, categoryId, confirmedVariant: confirmed, status } });
+    await db.campaignRow.update({ where: { id: row.id }, data: { writer, writerSource, categoryId, confirmedVariant: confirmed, status, issues: JSON.stringify(issues) } });
     changed++;
   }
   if (['writer', 'category', 'confirm-variant', 'include'].includes(input.action) && campaign.status !== 'CANCELLED') await scheduleCampaignQueueing(campaignId);

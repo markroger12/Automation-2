@@ -77,6 +77,14 @@ The same tool as one Windows program: no command window, and nothing else to ins
     - The work itself (server, worker, prompts) never stops for it.
 - **What is inside:** the built dashboard, the worker, the migrations and settings steps (run at every start, with a backup first), and only the packages those load. Electron 44.7.0 provides the window and, with its built-in Node.js 24.21, runs the tool; the whole test suite passes on that Node.js too. The window's texts are English only.
 
+## The look: New UI or Legacy
+
+The switch under the side menu — **New UI | Legacy** — changes the whole app's look at once, and it is also in **Settings → Look**. It is remembered.
+
+- **New UI** draws the app like a macOS app: a light grey side menu with blue icons, a white page under a translucent title bar, rounded cards with a soft shadow, blue main buttons, striped tables, rounder fields with a blue focus ring, and thin scroll bars. The desktop app's tab bar (Dashboard, ChatGPT, Search Console) follows it. The window keeps Windows' own minimise, maximise and close buttons.
+- **Legacy** is the look the app had until now, unchanged.
+- Every page, button and setting stays in the same place in both; light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
+
 ## Windows notifications
 
 **Settings → Notifications** (on by default): Windows itself shows a notification at the bottom right (and keeps it in the notification centre) when

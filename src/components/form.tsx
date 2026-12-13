@@ -1,8 +1,9 @@
 import type { InputHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { cx } from './ui';
 
+// field: the New UI look's hook (app/globals.css).
 const controlBase =
-  'surface w-full rounded-md border px-3 py-2 text-sm placeholder:text-[var(--text-muted)] focus:border-[color-mix(in_oklab,var(--text)_40%,transparent)] focus:outline-none focus:ring-2 focus:ring-[color-mix(in_oklab,var(--text)_12%,transparent)] disabled:opacity-60';
+  'field surface w-full rounded-md border px-3 py-2 text-sm placeholder:text-[var(--text-muted)] focus:border-[color-mix(in_oklab,var(--text)_40%,transparent)] focus:outline-none focus:ring-2 focus:ring-[color-mix(in_oklab,var(--text)_12%,transparent)] disabled:opacity-60';
 
 export function Field({
   label,
@@ -89,7 +90,7 @@ export function Switch({ label, help, className, ...props }: Omit<InputHTMLAttri
       </span>
       <span className="relative inline-flex shrink-0 items-center">
         <input type="checkbox" role="switch" {...props} className="peer sr-only" />
-        <span className="h-5 w-9 rounded-full bg-zinc-300 transition peer-checked:bg-[var(--primary)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color-mix(in_oklab,var(--text)_55%,transparent)] peer-disabled:opacity-50 dark:bg-zinc-600" aria-hidden />
+        <span className="switch-track h-5 w-9 rounded-full bg-zinc-300 transition peer-checked:bg-[var(--primary)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color-mix(in_oklab,var(--text)_55%,transparent)] peer-disabled:opacity-50 dark:bg-zinc-600" aria-hidden />
         <span className="pointer-events-none absolute left-0.5 h-4 w-4 rounded-full bg-white shadow transition peer-checked:translate-x-4 dark:peer-checked:bg-[var(--primary-fg)]" aria-hidden />
       </span>
     </label>

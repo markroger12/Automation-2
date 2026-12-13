@@ -90,12 +90,36 @@
       .bar::before { content: ''; display: block; width: 35%; height: 100%; background: var(--primary); animation: slide 1.4s ease-in-out infinite; }
       @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
       @media (prefers-reduced-motion: reduce) { .bar::before, .dot.busy, ol.steps li.now .mark { animation: none; } }
+      /* New UI (the dashboard's New UI | Legacy switch, owner request 2026-12-13): a macOS-style toolbar — a grey bar,
+         the tabs as a segmented control, blue accents. Legacy above is untouched. */
+      html.ui-new {
+        --bg: #ececf0; --surface: #ffffff; --surface-2: #f4f4f6; --border: #dcdce1; --text: #1d1d1f; --muted: #6e6e73;
+        --primary: #0a7aff; --primary-fg: #ffffff; --nav-active: #ffffff; --brand: #0a7aff;
+      }
+      html.ui-new.dark {
+        --bg: #2a2a2e; --surface: #1e1e20; --surface-2: #2b2b2e; --border: #3a3a3e; --text: #f5f5f7; --muted: #a1a1a6;
+        --primary: #0a84ff; --primary-fg: #ffffff; --nav-active: #5a5a5f; --brand: #0a84ff;
+      }
+      html.ui-new nav { background: linear-gradient(180deg, #efeff3, #e7e7ec); border-bottom-color: rgba(0, 0, 0, 0.1); }
+      html.ui-new.dark nav { background: linear-gradient(180deg, #2e2e33, #28282c); border-bottom-color: rgba(255, 255, 255, 0.1); }
+      html.ui-new .logo { border-radius: 8px; background: linear-gradient(135deg, #5e5ce6, #0a84ff); color: #fff; }
+      html.ui-new nav [role='tab'], html.ui-new nav .link { height: 28px; border-radius: 7px; font-weight: 500; }
+      html.ui-new nav [role='tab'] svg { color: var(--brand); }
+      html.ui-new nav [role='tab'][aria-selected='true'] { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06); }
+      html.ui-new nav [role='tab']:hover, html.ui-new nav .link:hover { background: rgba(0, 0, 0, 0.06); }
+      html.ui-new.dark nav [role='tab']:hover, html.ui-new.dark nav .link:hover { background: rgba(255, 255, 255, 0.08); }
+      html.ui-new nav [role='tab'][aria-selected='true']:hover { background: var(--nav-active); }
+      html.ui-new .chip { border-color: transparent; background: rgba(0, 0, 0, 0.05); }
+      html.ui-new.dark .chip { background: rgba(255, 255, 255, 0.07); }
+      html.ui-new .update { border-radius: 7px; background: linear-gradient(180deg, #2a8cff, #0a72f0); color: #fff; }
+      html.ui-new .update.quiet { background: var(--surface-2); color: var(--muted); }
     </style>
     <script>
       // Before the first paint: the theme the dashboard used last (main.cjs keeps it), else Windows'.
       try {
         const saved = localStorage.getItem('bas-theme');
         if (saved === 'dark' || (!saved && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+        if (localStorage.getItem('bas-ui') === 'new') document.documentElement.classList.add('ui-new');
       } catch (e) {
         /* storage unavailable */
       }
@@ -244,6 +268,15 @@
             document.documentElement.classList.toggle('dark', s.theme === 'dark');
             try {
               localStorage.setItem('bas-theme', s.theme);
+            } catch (e) {
+              /* storage unavailable */
+            }
+          }
+          // The dashboard's New UI | Legacy switch (owner request 2026-12-13).
+          if (s.look) {
+            document.documentElement.classList.toggle('ui-new', s.look === 'new');
+            try {
+              localStorage.setItem('bas-ui', s.look);
             } catch (e) {
               /* storage unavailable */
             }

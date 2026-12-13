@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 
-/** The theme and the folded menu, from what the owner chose (the same rule as the script in app/layout.tsx). */
+/** The theme, the folded menu and the look (New UI / Legacy), from what the owner chose (as the script in app/layout.tsx). */
 export function applySavedLook(): void {
   try {
     const root = document.documentElement;
@@ -10,6 +10,7 @@ export function applySavedLook(): void {
     const dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
     root.classList.toggle('dark', dark);
     root.classList.toggle('sb-collapsed', localStorage.getItem('bas-sidebar') === 'collapsed');
+    root.classList.toggle('ui-new', localStorage.getItem('bas-ui') === 'new');
   } catch {
     /* storage unavailable: keep what is there */
   }

@@ -146,6 +146,7 @@ Treat the data folder like a password: it holds your signed-in sessions.
 
 ## Documentation
 
+- **[Wiki](https://github.com/markroger12/Automation-2/wiki):** a tour of the whole tool, page by page, with screenshots (source: [docs/wiki](docs/wiki)).
 - **[User guide](docs/user-guide.md):** every page and setting in detail.
 - **[Running from source and development](docs/development.md):** the npm copy, scripts, tests, building the installer.
 - **[Windows test prompt](docs/windows-qa-prompt.md):** a ready prompt for an AI agent to test the app on your PC.

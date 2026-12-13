@@ -38,6 +38,8 @@ export const dataPaths = {
   workerLock: () => path.join(dataDir(), 'worker.lock'),
   uploads: () => path.join(dataDir(), 'uploads'),
   reports: () => path.join(dataDir(), 'reports'),
+  /** Website icons (favicons) drawn again as PNG (src/lib/site-icons.ts): a cache, not in backups. */
+  siteIcons: () => path.join(dataDir(), 'site-icons'),
 };
 
 export function ensureDataDirs(): void {

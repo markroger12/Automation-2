@@ -10,6 +10,7 @@ import { BackLink } from '@/components/nav-trail';
 import { Alert, Card, Chip, EmptyState, KeyValue, PageHeader, formatDateTime } from '@/components/ui';
 import { UPDATE_STATUS } from '../posts';
 import { LinksCard, type LinkReport } from './links-card';
+import { SiteName } from '@/components/site-icon';
 
 interface Check {
   id: string;
@@ -121,7 +122,7 @@ export function PostUpdateView({ id }: { id: string }) {
         description={
           <span className="flex flex-wrap items-center gap-2">
             <Chip tone={st.tone}>{st.label}</Chip>
-            <span>{d.website.name}</span>
+            <SiteName id={d.website.id} name={d.website.name} size="sm" />
             <span>·</span>
             <a className="link inline-flex items-center gap-1" href={d.post.url} target="_blank" rel="noreferrer">
               View post <ExternalLink className="h-3 w-3" />

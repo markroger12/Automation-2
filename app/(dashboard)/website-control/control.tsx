@@ -8,6 +8,7 @@ import { api } from '@/lib/client/api';
 import { Button, Modal, useToast } from '@/components/client';
 import { Input, Select } from '@/components/form';
 import { Chip, EmptyState, PageHeader, Stat, cx, plural } from '@/components/ui';
+import { SiteIcon } from '@/components/site-icon';
 import type { websiteGrid } from '@/lib/website-control';
 
 type Row = Awaited<ReturnType<typeof websiteGrid>>[number];
@@ -112,9 +113,7 @@ function SiteCard({ w }: { w: Row }) {
   return (
     <section className={cx('surface flex min-w-0 flex-col rounded-xl border', w.paused && 'opacity-80')} aria-label={w.name}>
       <header className="flex flex-wrap items-start gap-3 px-5 pt-4">
-        <div className="surface-2 grid h-10 w-10 shrink-0 place-items-center rounded-lg text-sm font-semibold uppercase" aria-hidden>
-          {w.name.slice(0, 2)}
-        </div>
+        <SiteIcon id={w.id} name={w.name} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <Link className="text-base font-semibold hover:underline" href={`/websites/${w.id}`}>

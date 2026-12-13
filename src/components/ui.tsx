@@ -12,18 +12,33 @@ export function PageHeader({
   description,
   actions,
   eyebrow,
+  icon,
 }: {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
   eyebrow?: ReactNode;
+  /** A picture in front of the title (a website page shows the site's icon). */
+  icon?: ReactNode;
 }) {
+  const heading = (
+    <>
+      <h1 className="page-title text-2xl font-semibold tracking-tight">{title}</h1>
+      {description ? <p className="text-muted mt-1 max-w-3xl text-sm">{description}</p> : null}
+    </>
+  );
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-[min(100%,280px)] flex-1 basis-0">
         {eyebrow ? <div className="text-muted mb-1 text-xs font-medium uppercase tracking-wide">{eyebrow}</div> : null}
-        <h1 className="page-title text-2xl font-semibold tracking-tight">{title}</h1>
-        {description ? <p className="text-muted mt-1 max-w-3xl text-sm">{description}</p> : null}
+        {icon ? (
+          <div className="flex items-center gap-3">
+            {icon}
+            <div className="min-w-0 flex-1">{heading}</div>
+          </div>
+        ) : (
+          heading
+        )}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>

@@ -16,6 +16,7 @@ import { SiteHealth } from './site-health';
 import { siteHealth } from '@/lib/site-health';
 import { failedWordPressTasks } from '@/lib/wordpress-resave';
 import { BackLink } from '@/components/nav-trail';
+import { SiteIcon } from '@/components/site-icon';
 
 export const metadata = { title: 'Website' };
 
@@ -81,6 +82,7 @@ export default async function WebsitePage({ params, searchParams }: { params: Pr
           <BackLink fallbackHref="/websites" fallbackLabel="Websites" />
         }
         title={site.name}
+        icon={<SiteIcon id={site.id} name={site.name} size="xl" />}
         description={
           <span className="flex flex-wrap items-center gap-2">
             <a className="link" href={site.publicUrl} target="_blank" rel="noreferrer">

@@ -7,6 +7,7 @@ import { api } from '@/lib/client/api';
 import { Button, ConfirmDialog, useToast } from '@/components/client';
 import { Input, Select, Textarea } from '@/components/form';
 import { Alert, Card, Chip, EmptyState, formatDateTime } from '@/components/ui';
+import { SiteIcon } from '@/components/site-icon';
 
 interface Reason {
   code: string;
@@ -375,9 +376,12 @@ export function ContentRefresh({ websites, initialCandidate }: { websites: { id:
             <li key={r.id}>
               <button type="button" onClick={() => setSelected(r.id)} className={`surface w-full rounded-lg border p-3 text-left text-sm ${selected === r.id ? 'ring-2 ring-indigo-500' : ''}`}>
                 <span className="block font-medium">{r.title}</span>
-                <span className="text-muted block text-xs">
-                  {r.website.name} · priority {r.priority} · {r.live ? 'live' : 'draft'} · {r.status.toLowerCase()}
-                  {r.revisions[0] ? ` · revision ${r.revisions[0].status.toLowerCase()}` : ''}
+                <span className="text-muted flex items-center gap-1.5 text-xs">
+                  <SiteIcon id={r.website.id} name={r.website.name} size="xs" />
+                  <span className="min-w-0">
+                    {r.website.name} · priority {r.priority} · {r.live ? 'live' : 'draft'} · {r.status.toLowerCase()}
+                    {r.revisions[0] ? ` · revision ${r.revisions[0].status.toLowerCase()}` : ''}
+                  </span>
                 </span>
                 <span className="mt-1 flex flex-wrap gap-1">
                   {[...new Set(r.reasons.map((x) => x.code))].map((code) => (

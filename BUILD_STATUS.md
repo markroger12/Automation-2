@@ -6120,3 +6120,59 @@ The owner asked for the repository's [wiki](https://github.com/markroger12/Autom
   - the workflow's copy step was dry-run locally against a test git repository (20 pages + 48 images, the folder's README left out).
 
 **Not verified here:** the workflow run itself (it needs the wiki to exist and runs on GitHub).
+
+## Owner request (2026-12-13): website icons (favicons)
+
+The owner asked to add the websites' favicons on the Websites page "to make it look better, and wherever else it is needed".
+
+**What changed:**
+- **Where the icon comes from:** `src/lib/site-icons.ts` reads it from the website itself, as a browser does:
+  1. the `<link rel="icon" | "apple-touch-icon">` and `msapplication-TileImage` tags of the home page, preferring the smallest icon of at least 96 px;
+  2. `/favicon.ico`;
+  3. the `site_icon_url` WordPress lists in `/wp-json`.
+- **No outside service:** no third-party favicon service is asked, so no one else learns which sites the owner runs.
+- **Safety:**
+  - Every download goes through `safeFetch` (SSRF-safe, pinned DNS, 8 s per step, 20 s in all, 3 MB page / 1 MB icon caps, no cookies), with an honest user agent.
+  - Only the site's own host (with or without `www.`) may be on a private address.
+- **The picture is redrawn, never served as downloaded:**
+  - PNG, JPEG, GIF, WebP, ICO and self-contained SVG are decoded. ICO files can hold PNG or old BMP pictures, with their transparency mask.
+  - An SVG with a DTD, outside files, fonts or style sheets is refused.
+  - The icon is drawn again as a 128 px PNG. A full square icon stays edge to edge; one with see-through edges gets some room, like an app icon.
+  - A 1 × 1 blank or a strip is not taken.
+- **Cache:** `data/site-icons/<website id>.png` + `.json`; a cache, not in backups.
+  - A found icon is checked again after a week; the old one is shown meanwhile, and kept when the site does not answer.
+  - A site without an icon is asked again after a day, an unreachable one after 30 minutes.
+  - A changed website address starts over.
+  - The same site is fetched only once at a time.
+- **Serving:** `GET /api/websites/[id]/favicon` (`private, max-age=3600` + ETag). A site without an icon gets a 1 × 1 transparent PNG, not an error, so the browser console stays clean.
+- **On the page:** `SiteIcon` / `SiteName` in `src/components/site-icon.tsx`.
+  - A rounded tile shows the site's initials on a colour of its own (a steady hue from the name) until the icon has loaded, and for a site without one.
+  - The icon fades in on a white tile with a hairline ring, in both looks and both colour modes.
+- **Used on:**
+  - the Websites cards (36 px), Website Control (replacing the two-letter tile) and the website page header (48 px, a new `icon` slot on `PageHeader`);
+  - the Overview (recent articles and the websites table), the Article Queue / History rows and the Bulk Campaigns list;
+  - the article page header and its Overview tab, the Update to Latest post page, Content Refresh and Productivity's "By website" list.
+- **Docs:** README, the user guide ("Website icons", data folder) and the wiki's Websites page with three new screenshots (sample icons on the sample sites).
+
+**Checks:**
+- **Unit tests:** 12 new tests in `tests/unit/site-icons.test.ts`.
+  - The home-page tag parsing.
+  - BMP-form and PNG-form ICO decoding.
+  - Padding and refusals (blank, HTML, unsafe SVG).
+  - The initials and colours.
+  - The fallbacks home page → favicon.ico → wp-json.
+  - "no icon" and "unreachable" are told apart.
+  - The cache: no second request, a new address starts over, a site without one is asked again only after a day.
+  - An id that could name another file is refused.
+- **In Chromium**, on a scratch dashboard with sample sites served locally (three with an icon, one without):
+  - every icon loaded;
+  - the site without one kept its initials;
+  - no console errors, in New UI light and Legacy dark.
+
+**Not verified here:** the owner's real websites (this container cannot reach them), and the Windows desktop app (the Windows workflow builds and tests it).
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 84 files, 591 tests passed
+```

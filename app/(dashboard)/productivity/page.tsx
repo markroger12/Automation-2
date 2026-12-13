@@ -5,6 +5,7 @@ import { Alert, Card, Chip, EmptyState, PageHeader, Stat, formatDateTime, plural
 import { RefreshButton } from './refresh-button';
 import { moduleDisplayName } from '@/lib/domain';
 import { ensureCustomWriters } from '@/lib/writers/store';
+import { SiteIcon } from '@/components/site-icon';
 
 export const metadata = { title: 'Productivity Analytics' };
 export const dynamic = 'force-dynamic';
@@ -90,8 +91,9 @@ export default async function ProductivityPage() {
             <ul className="space-y-1 text-sm">
               {r.bySite.map((s) => (
                 <li key={s.websiteId} className="flex justify-between gap-2">
-                  <Link className="underline" href={`/websites/${s.websiteId}`}>
-                    {s.name}
+                  <Link className="inline-flex min-w-0 items-center gap-1.5 underline" href={`/websites/${s.websiteId}`}>
+                    <SiteIcon id={s.websiteId} name={s.name} size="xs" />
+                    <span className="truncate">{s.name}</span>
                   </Link>
                   <span className="tabular-nums">{s.count}</span>
                 </li>

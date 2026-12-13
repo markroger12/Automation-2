@@ -85,6 +85,14 @@ The switch under the side menu — **New UI | Legacy** — changes the whole app
 - **Legacy** is the look the app had until now, unchanged.
 - Every page, button and setting stays in the same place in both; light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
 
+## Website icons
+
+Every website shows its own icon (favicon) next to its name: on the Websites cards, the website's page, Website Control, the Overview, the Article Queue and History, Bulk Campaigns, the article page, Update to Latest, Content Refresh and Productivity.
+
+- The app finds the icon on the website itself, the way a browser does: the icon its home page names (WordPress: Appearance → Customize → Site Identity → **Site Icon**), then `/favicon.ico`, then the Site Icon WordPress lists. No other service is asked.
+- The icon is drawn again as a small picture and kept in `data\site-icons\`. It is checked again once a week, so a new Site Icon shows up by itself; a new website address is looked up at once.
+- A website without an icon, or one that cannot be reached, shows its initials on a colour of its own instead (a site that could not be reached is tried again after half an hour, one without an icon after a day).
+
 ## Windows notifications
 
 **Settings → Notifications** (on by default): Windows itself shows a notification at the bottom right (and keeps it in the notification centre) when
@@ -441,4 +449,5 @@ Nothing is updated without your approval, and nothing runs on a schedule.
 | `chatgpt-chrome\` | The dedicated Automation Chrome profile for ChatGPT |
 | `media\`, `screenshots\`, `logs\` | Generated images, failure screenshots, logs |
 | `backups\` | Database (+ optional media) backups |
+| `site-icons\` | The websites' icons (a cache, safe to delete; not in backups) |
 | `worker.lock` | Single-worker ownership lock (PID + heartbeat) |

@@ -39,6 +39,7 @@ You give it keywords. It researches, writes, adds FAQs, a Quick Bio table, image
 | **Live progress** | Each article shows its steps live, with how long each took and about how long is left, from your own earlier articles. |
 | **Work at a glance** | The tray icon and the taskbar show what the app is doing; **Pause** stops new work with one click; **quiet hours** pause it every night. |
 | **Help assistant** | Ask questions about the app from the **Ask** button and get answers in English, whatever language you ask in (optional, with your free Google Gemini key). |
+| **New UI or Legacy** | A macOS-style look for the whole app, or the classic one: one click on **New UI \| Legacy** under the side menu (also **Settings → Look**), in light or dark mode. |
 
 ## Install
 

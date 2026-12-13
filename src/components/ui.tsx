@@ -22,7 +22,7 @@ export function PageHeader({
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-[min(100%,280px)] flex-1 basis-0">
         {eyebrow ? <div className="text-muted mb-1 text-xs font-medium uppercase tracking-wide">{eyebrow}</div> : null}
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="page-title text-2xl font-semibold tracking-tight">{title}</h1>
         {description ? <p className="text-muted mt-1 max-w-3xl text-sm">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -41,9 +41,9 @@ export function Card({ children, className, title, description, actions, padded 
   id?: string;
 }) {
   return (
-    <section id={id} className={cx('surface min-w-0 rounded-xl border', className)}>
+    <section id={id} className={cx('card surface min-w-0 rounded-xl border', className)}>
       {title || actions ? (
-        <header className="border-app flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
+        <header className="card-head border-app flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
           <div className="min-w-[min(100%,240px)] flex-1 basis-0">
             {title ? <h2 className="text-sm font-semibold">{title}</h2> : null}
             {description ? <p className="text-muted mt-0.5 text-xs">{description}</p> : null}
@@ -70,7 +70,7 @@ export function Chip({ tone = 'neutral', children, title, className }: { tone?: 
   return (
     <span
       title={title}
-      className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset', CHIP_TONES[tone], className)}
+      className={cx('chip inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset', CHIP_TONES[tone], className)}
     >
       {children}
     </span>
@@ -104,7 +104,7 @@ export function StatusChip({ status }: { status: string }) {
 
 export function Stat({ label, value, hint, tone, href }: { label: string; value: ReactNode; hint?: ReactNode; tone?: ChipTone; href?: string }) {
   const inner = (
-    <div className="surface rounded-xl border px-4 py-3 transition hover:border-[color-mix(in_oklab,var(--text)_35%,transparent)]">
+    <div className="stat surface rounded-xl border px-4 py-3 transition hover:border-[color-mix(in_oklab,var(--text)_35%,transparent)]">
       <div className="text-muted text-xs font-medium">{label}</div>
       <div className={cx('mt-1 text-2xl font-semibold tabular-nums', tone === 'danger' && 'text-rose-600', tone === 'warning' && 'text-amber-600', tone === 'success' && 'text-emerald-600')}>
         {value}
@@ -135,7 +135,7 @@ export function Alert({ tone = 'info', title, children, action }: { tone?: 'info
   }[tone];
   const Icon = { info: Info, warning: TriangleAlert, danger: CircleAlert, success: CircleCheck }[tone];
   return (
-    <div role={tone === 'danger' ? 'alert' : 'status'} className={cx('flex gap-3 rounded-lg border px-4 py-3 text-sm', styles)}>
+    <div role={tone === 'danger' ? 'alert' : 'status'} className={cx('alert flex gap-3 rounded-lg border px-4 py-3 text-sm', styles)}>
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <div className="min-w-0 flex-1">
         {title ? <div className="font-semibold">{title}</div> : null}
@@ -171,7 +171,8 @@ export function ProgressBar({ value, tone = 'brand', label = 'Progress' }: { val
 
 export const buttonClasses = (variant: 'primary' | 'secondary' | 'ghost' | 'danger' = 'secondary', size: 'sm' | 'md' | 'icon' = 'md') =>
   cx(
-    'inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap',
+    // btn / btn-<variant>: hooks for the New UI look (app/globals.css); Legacy draws only the utilities below.
+    `btn btn-${variant} inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap`,
     size === 'sm' ? 'h-8 px-2.5 text-xs' : size === 'icon' ? 'h-8 w-8 shrink-0' : 'h-9 px-3.5 text-sm',
     variant === 'primary' && 'bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm hover:opacity-90',
     variant === 'secondary' && 'surface border hover:bg-[var(--surface-2)]',

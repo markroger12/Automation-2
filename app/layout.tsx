@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import '@fontsource-variable/inter';
 import './globals.css';
 import { ThemeKeeper } from '@/components/theme-keeper';
+import { LOOK_SCRIPT } from '@/lib/look-script';
 
 export const metadata: Metadata = {
   title: { default: 'Blog Automation Studio', template: '%s · Blog Automation Studio' },
@@ -8,14 +10,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Applies the saved/OS theme and the folded menu before paint to avoid a flash.
-const themeScript = `(function(){try{var t=localStorage.getItem('bas-theme');var d=t?t==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;if(d)document.documentElement.classList.add('dark');if(localStorage.getItem('bas-sidebar')==='collapsed')document.documentElement.classList.add('sb-collapsed');}catch(e){}})();`;
-
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: LOOK_SCRIPT }} />
       </head>
       <body className="min-h-screen">
         <ThemeKeeper />

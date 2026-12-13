@@ -123,7 +123,7 @@ export function ConfirmDialog({
         e.preventDefault();
         onCancel();
       }}
-      className="surface m-auto w-[min(480px,calc(100vw-2rem))] rounded-xl border p-0 text-[var(--text)] shadow-2xl backdrop:bg-black/40"
+      className="dialog surface m-auto w-[min(480px,calc(100vw-2rem))] rounded-xl border p-0 text-[var(--text)] shadow-2xl backdrop:bg-black/40"
     >
       <div className="p-5">
         <h2 id={titleId} className="text-base font-semibold">

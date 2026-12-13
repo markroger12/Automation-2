@@ -44,6 +44,7 @@ import {
 import { ASSISTANT_ACTION, NAV_ITEMS, QUICK_ACTIONS, SOON_ROUTES, navGroups, searchActions, searchPages, type NavItem } from './nav-config';
 import { cx } from './ui';
 import { ThemeToggle } from './client';
+import { LookSwitch } from './look-switch';
 import { WorkPauseButton } from './work-pause';
 import { AssistantButton, forgetAssistantChat, openAssistant } from './assistant';
 import { ErrorBoundary } from './error-boundary';
@@ -154,11 +155,12 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
           'fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-[var(--bg)] transition-[translate,width] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:collapsed:w-[60px]',
           open ? 'border-app translate-x-0 border-r' : '-translate-x-full',
         )}
+        data-shell="sidebar"
         aria-label="Main navigation"
       >
         <div className="flex h-14 shrink-0 items-center gap-2 px-3">
           <Link href="/" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1 hover:bg-[var(--nav-active)]" onClick={onClose} title="Blog Automation Studio">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-[var(--primary)] text-xs font-bold text-[var(--primary-fg)]">BA</span>
+            <span className="app-mark grid h-8 w-8 shrink-0 place-items-center rounded-md bg-[var(--primary)] text-xs font-bold text-[var(--primary-fg)]">BA</span>
             <span className="min-w-0 leading-tight lg:collapsed:sr-only">
               <span className="block truncate text-sm font-semibold">Blog Automation</span>
               <span className="text-muted block text-[11px]">Studio</span>
@@ -179,6 +181,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                     type="button"
                     aria-expanded={!folded}
                     onClick={() => toggle(group.section!)}
+                    data-shell="section"
                     className="text-muted flex w-full items-center justify-between rounded-md px-2.5 py-1 text-xs font-medium hover:text-[var(--text)] lg:collapsed:hidden"
                   >
                     {group.section}
@@ -203,6 +206,10 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             );
           })}
         </nav>
+        {/* Owner request (2026-12-13): the New UI (macOS style) or the Legacy look, one click away. */}
+        <div className="shrink-0 px-3 pt-2 lg:collapsed:hidden">
+          <LookSwitch />
+        </div>
         <div className="flex shrink-0 items-center gap-2.5 px-3 py-3 lg:collapsed:justify-center lg:collapsed:px-0">
           <span className="surface-2 grid h-8 w-8 shrink-0 place-items-center rounded-full lg:collapsed:hidden" aria-hidden>
             <User className="h-4 w-4" />
@@ -264,7 +271,7 @@ function SearchBox() {
   }, []);
   return (
     <div ref={box} className="relative w-full max-w-sm">
-      <label className="surface border-app flex h-9 items-center gap-2 rounded-md border px-2.5">
+      <label className="surface border-app flex h-9 items-center gap-2 rounded-md border px-2.5" data-shell="search">
         <Search className="text-muted h-4 w-4 shrink-0" aria-hidden />
         <input
           ref={ref}
@@ -456,13 +463,13 @@ export function Shell({ notices, children }: { notices: Notice[]; children: Reac
     }
   };
   return (
-    <div className="min-h-screen bg-[var(--bg)] lg:flex">
+    <div className="min-h-screen bg-[var(--bg)] lg:flex" data-shell="frame">
       <Suspense fallback={null}>
         <NavTrail />
       </Suspense>
       <Sidebar open={open} onClose={() => setOpen(false)} />
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pr-2 lg:pb-2">
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 bg-[var(--bg)] px-3 lg:px-1">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pr-2 lg:pb-2" data-shell="main">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 bg-[var(--bg)] px-3 lg:px-1" data-shell="topbar">
           <button type="button" aria-label="Open navigation" onClick={() => setOpen(true)} className="grid h-9 w-9 place-items-center rounded-md hover:bg-[var(--surface-2)] lg:hidden">
             <Menu className="h-5 w-5" />
           </button>
@@ -478,7 +485,7 @@ export function Shell({ notices, children }: { notices: Notice[]; children: Reac
             <Notifications notices={notices} />
           </div>
         </header>
-        <div className="surface border-app flex-1 border-t lg:rounded-xl lg:border">{children}</div>
+        <div className="surface border-app flex-1 border-t lg:rounded-xl lg:border" data-shell="panel">{children}</div>
       </div>
     </div>
   );

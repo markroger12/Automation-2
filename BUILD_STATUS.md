@@ -6050,6 +6050,47 @@ npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 82 files, 575 tests passed
 ```
 
+## Owner request (2026-12-13): the macOS-style look on the whole app, on Windows, with a New UI / Legacy switch
+
+The owner saw a macOS-style mockup of the Article Queue (light and dark) and asked: “can this be on the whole app? On Windows? With a button, New UI and Legacy.”
+
+**How it works:**
+- **A layer over Legacy:** the New UI is a style layer over the existing look, active only when `<html>` has the class `ui-new`. Every New UI rule in `app/globals.css` starts with `.ui-new`, and a unit test checks that, so Legacy is exactly the look it was.
+- **The switch:** **New UI | Legacy** (`src/components/look-switch.tsx`) sits under the side menu and in **Settings → Look**. It sets the class at once and keeps the choice in localStorage `bas-ui`.
+- **Before the first paint:** the start script (`src/lib/look-script.ts`, used by `app/layout.tsx`) applies the look, so no page flashes in the other one. ThemeKeeper puts the class back if React rebuilds `<html>`.
+- **Default:** the app starts in Legacy until New UI is chosen.
+- **Hooks:** stable class names on the shared parts, so the layer can style them without changing Legacy: `btn btn-<variant>`, `chip`, `card` / `card-head`, `stat`, `alert`, `field`, `dialog`, `page-title`, `app-mark`, and `data-shell` on the frame, side menu, top bar, search and page panel.
+- **What the New UI changes:**
+  - **Side menu and page:** a grey side menu with blue icons and a rounded grey selection; the page white and flush with the menu, under a translucent title bar with a grey search field.
+  - **Cards and controls:** cards and figures 12 px round with a soft shadow; white push buttons and a blue gradient main button; rounded fields with a blue focus ring; capsule status labels.
+  - **Tables:** without grid lines, with alternating rows and a blue-tinted hover.
+  - **Small parts:** thin rounded scroll bars; Inter (`@fontsource-variable/inter` 5.3.0, built into the pages, so no install on Windows).
+  - **Dark mode:** works as before (macOS dark greys, blue `#0a84ff`).
+- **Desktop app:** the tab bar (`desktop/shell.html`) follows the look, as it already followed light and dark. `main.cjs` reads `ui-new` from the dashboard page with the theme and sends `look` with the tab bar's state. The New UI tab bar is a grey toolbar with the tabs as a segmented control, blue icons and a blue update button. The window keeps Windows' own title bar buttons.
+
+**Checks:**
+- **Unit tests** (`tests/unit/new-ui-look.test.ts`, 4):
+  - the start script applies New UI, Legacy and no choice correctly, together with the theme;
+  - ThemeKeeper restores the look, and the switch saves and clears it;
+  - every New UI selector in `globals.css` and in the tab bar's styles starts with `.ui-new` / `html.ui-new`;
+  - the tab bar applies the look it is sent, and `main.cjs` reads and sends it.
+- **Chromium, scratch database** (3 websites, 6 articles, a campaign):
+  - **New UI:** Overview, Article Queue, an article, Settings, Workflow, Websites and Bulk Campaigns in light and dark, the folded menu and a narrow window;
+  - **Legacy:** unchanged;
+  - **The switch:** starts on Legacy; New UI applies at once and stays after a reload; Legacy chosen in Settings updates the switch under the menu;
+  - no page errors.
+- **Desktop tab bar:** rendered in New UI light and dark, and Legacy.
+- **Build:** `next build` passes, and the font files are in `.next/static/media`.
+
+**Not verified here:** the real Windows desktop app (its tab bar and the dashboard inside the Electron window); the Windows workflow builds and tests it.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 83 files, 579 tests passed
+npx next build                     # passes
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

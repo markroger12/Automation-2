@@ -6026,6 +6026,30 @@ The owner's screenshot: a Tigram article stopped at ARTICLE with “ChatGPT coul
 - **Taken but not shown:** after the reload the prompt is found and its answer recovered, sent once.
 - **Lost:** after the reload it stops as uncertain with the new explanation, with 0 sends.
 
+## Owner question (2026-12-13): how to force-continue a “duplicate?” line in a bulk campaign
+
+The owner's screenshot: line 9 “Anna McEnroe” (Celebrity 2) is marked “duplicate?” with “Very similar to line 8 (“Ava McEnroe”).”, and the line is selected.
+
+**What already existed:** the selection bar's “Keep as separate” (confirm-variant), the last of many buttons at the far end of the bar. It was not clear that this was the way to write the line anyway.
+
+**What changed:**
+- **Campaign page:**
+  - **Write anyway** sits under the reason of each “duplicate?” line. It queues that line as its own article, and a toast says so.
+  - The selection bar's button is now **Write anyway**, primary, with a tooltip. It shows only when a selected line is a “duplicate?”.
+- **New campaign (preview):** the same wording, “Write anyway”, on the line and in the selection bar (was “Keep as a separate article”).
+- **The line's notes:** after Write anyway they say “Written anyway (your choice): its own article, not a duplicate.” (also in the preview). The article itself carries `allowDuplicate`, so its own duplicate check lets it through, as before.
+- **Docs:** the user guide's Bulk Campaigns section says how.
+
+**Tests and checks:**
+- `tests/unit/campaign-service.test.ts` now also checks the note after confirm-variant.
+- **UI, checked in Chromium** (dark theme, scratch campaign “Ava McEnroe / Anna McEnroe / Tom Hardy wife”): the button under the reason, and after a click the line turns “ready” with the toast. No page errors.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 82 files, 575 tests passed
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

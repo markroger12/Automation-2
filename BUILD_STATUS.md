@@ -6222,7 +6222,17 @@ After three restarts the app gave up and showed the dialog.
   - The desktop app runs the compiled `dist/worker.mjs`.
   - A worker stuck like that is what the new "stopped answering" rule handles: the next worker stops it after 2 minutes without a heartbeat.
 
-**Not verified here:** the owner's computer itself. The Windows workflow runs the lock tests on Windows.
+**On Windows (the PR's workflow run):** the 11 lock tests passed (PowerShell reads the process).
+
+**Found on the way: a Windows test failure that CI did not show.**
+- The same run showed `tests/unit/desktop-bundle.test.ts › names every file the app loads from its own folder` failing on Windows. It also fails on `main`.
+- **Why it failed:** Git checks `electron-builder.yml` out with CRLF line ends there, and the test's `^files:\n` pattern found nothing.
+- **Why nobody saw it:** the step stayed green. PowerShell runs on after a failed command and reports only the last one.
+- **Fixes:**
+  - the test now reads the file with `\r\n` turned into `\n` (shown failing on CRLF content and passing once normalized);
+  - the two multi-command PowerShell steps (installing Electron, and the Windows tests) now stop at the first failure (`if ($LASTEXITCODE) { exit $LASTEXITCODE }`).
+
+**Not verified here:** the owner's computer itself.
 
 **Commands run**
 ```

@@ -68,7 +68,8 @@ describe('the compiled worker and start-up steps', () => {
 describe("the installer's file list", () => {
   it('names every file the app loads from its own folder', () => {
     const desktop = path.join(root, 'desktop');
-    const yml = fs.readFileSync(path.join(desktop, 'electron-builder.yml'), 'utf8');
+    // Git on Windows checks files out with CRLF line ends: read the list the same way on every system.
+    const yml = fs.readFileSync(path.join(desktop, 'electron-builder.yml'), 'utf8').replace(/\r\n/g, '\n');
     const block = /^files:\n((?:[ \t]+- .+\n)+)/m.exec(yml);
     expect(block).not.toBeNull();
     const listed = block![1]

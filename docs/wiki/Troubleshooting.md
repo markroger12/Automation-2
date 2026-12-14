@@ -11,6 +11,7 @@
 | “Clicked Send but no new message appeared” / “the prompt is not in this conversation” | The app presses Send again when ChatGPT did not take the prompt, and reloads the page to check the conversation when it is unclear. It never sends a prompt twice blindly: when it still cannot prove the prompt arrived, the article waits and **Retry** sends it once more. |
 | A bulk-campaign line says **duplicate?** | When it is really a different article, press **Write anyway** under its reason. |
 | A celebrity article has too few photos | Upload your own photos on the article's **Images** tab, then **Use my photos only** (no ChatGPT search) or **Regenerate images**. |
+| “The worker keeps stopping … A worker process (PID …) still exists but its heartbeat is …s old” | Fixed in the versions after 3.3.106: update (**Help → Check for updates**). The worker now checks the process itself. An old lock whose number Windows gave to another program is taken over at once. A worker of the app that stopped answering is stopped first. **Logs** says which one happened. |
 | “Reconnecting to the dashboard…” | The dashboard restarts by itself after a crash, usually within 30 seconds. |
 | “This page ran into a problem” | **Try again** or **Reload the page**; your work keeps running in the background. If it comes back, **Copy details** and send them. |
 | Anything else | **Help → Troubleshooting → Copy details for a report**, plus **Logs / Diagnostics → Download diagnostic bundle** (secrets removed). |

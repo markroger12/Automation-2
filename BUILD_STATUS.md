@@ -6177,6 +6177,69 @@ npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 84 files, 591 tests passed
 ```
 
+## Owner report (2026-12-14): “The worker keeps stopping”
+
+The owner's screenshot shows the app's dialog. The worker exited at every start with:
+
+> Worker failed to start: A worker process (PID 10368) still exists but its heartbeat is 69660s old. It may be hung; stop it before starting a new worker.
+
+After three restarts the app gave up and showed the dialog.
+
+**Cause:**
+- **The lock stays behind:** when the computer restarts, or the app is ended abruptly, the worker cannot remove `data/worker.lock`.
+- **"PID alive" was not proof enough:** the lock was taken over only when its PID no longer ran.
+- **Windows reuses PIDs:** it soon gives the same PID to another program. So a lock with a 19-hour-old heartbeat looked "alive", and no worker could start until someone found and ended "PID 10368". That number may well have been an unrelated program.
+
+**Fix:** `src/worker/lock.ts`. For a lock on this computer with a live PID and no heartbeat for over a minute, the worker asks the system about the process:
+- **How:** PowerShell `Get-CimInstance Win32_Process` on Windows, `/proc` on Linux. It reads when the process started and its command line.
+- **Started after the lock was written, or not running a worker** → the PID was reused. The lock is taken over at once and that program is left alone. This is the owner's case.
+- **A worker of this app (`worker.mjs` / `src/worker/index.ts`) with no heartbeat for 2 minutes** → it has stopped answering (it heartbeats every 10 s). It is stopped (`endProcess`, waiting until it is gone), then the lock is taken. If it cannot be stopped, the error says how: Task Manager → Details → that PID, or restart the computer.
+- **A process that cannot be checked** → the lock is taken over once it has had no heartbeat for 30 minutes, without stopping anything. An old worker that wakes up sees that the lock is no longer its own at its next heartbeat and stops (as before).
+- **Its own PID in an old lock** → taken over. The worker never stops itself.
+- **While an earlier owner may still answer,** the new worker waits and checks again (`acquireWorkerLock`, up to 40 minutes) instead of exiting. So the app no longer counts restarts and shows "keeps stopping". A stop request from the app while waiting ends it quietly.
+- **What it did is logged:** in the console and in **Logs** (category worker, warning), e.g. "The worker lock was left behind by a worker that ended without closing (19 h 21 min ago); its PID … now belongs to another program. This worker took it over."
+- **Docs:** the user guide's data-folder table and the wiki's Troubleshooting page.
+
+**Checks:**
+- **Unit tests:** 7 new tests in `tests/unit/worker-lock.test.ts`.
+  - The holder rules.
+  - Reading a real running process (command line and start time).
+  - Taking over a lock whose PID belongs to another live program, and leaving it running.
+  - Stopping a real "hung" worker process, then taking over.
+  - Waiting without stopping anything (a recent heartbeat; a process that cannot be checked).
+  - Taking over an unverifiable lock after 30 minutes.
+  - The Task Manager message when the stop fails, and no second stop of the same PID.
+  - Giving up quietly when asked to stop.
+  - Never stopping itself.
+- **On Windows:** the Windows workflow now also runs this file, so the PowerShell path is tested on real Windows.
+- **The real worker,** started against a scratch data folder whose lock named another live program, with a 19 h 21 min old heartbeat:
+  - it took the lock over and logged why;
+  - the other program kept running;
+  - SIGINT stopped it cleanly, with the lock released.
+- **A note from testing:** in one early run, started through `npx tsx` with its output piped through `grep | head`, the worker kept running after it had logged "Worker stopped (SIGINT)".
+  - It used 400 % CPU and 8 GB and never released its lock; it was ended by hand.
+  - Three more runs, through the same `npx` pipeline and through `node --import tsx`, stopped cleanly.
+  - The desktop app runs the compiled `dist/worker.mjs`.
+  - A worker stuck like that is what the new "stopped answering" rule handles: the next worker stops it after 2 minutes without a heartbeat.
+
+**On Windows (the PR's workflow run):** the 11 lock tests passed (PowerShell reads the process).
+
+**Found on the way: a Windows test failure that CI did not show.**
+- The same run showed `tests/unit/desktop-bundle.test.ts › names every file the app loads from its own folder` failing on Windows. It also fails on `main`.
+- **Why it failed:** Git checks `electron-builder.yml` out with CRLF line ends there, and the test's `^files:\n` pattern found nothing.
+- **Why nobody saw it:** the step stayed green. PowerShell runs on after a failed command and reports only the last one.
+- **Fixes:**
+  - the test now reads the file with `\r\n` turned into `\n` (shown failing on CRLF content and passing once normalized);
+  - the two multi-command PowerShell steps (installing Electron, and the Windows tests) now stop at the first failure (`if ($LASTEXITCODE) { exit $LASTEXITCODE }`).
+
+**Not verified here:** the owner's computer itself.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 84 files, 598 tests passed
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

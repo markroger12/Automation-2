@@ -3,7 +3,7 @@ import { db, ensurePragmas } from '@/lib/db';
 import { ensureDataDirs } from '@/lib/paths';
 import { log, errorMessage } from '@/lib/log';
 import { WORKER_HEARTBEAT_MS } from '@/lib/health';
-import { WorkerLock } from './lock';
+import { WorkerLock, acquireWorkerLock } from './lock';
 
 export const WORKER_VERSION = '3.0.0';
 
@@ -51,7 +51,36 @@ export async function startWorker(): Promise<void> {
   ensureDataDirs();
   await ensurePragmas();
   const lock = new WorkerLock(undefined, WORKER_VERSION);
-  lock.acquire();
+  // While an earlier worker may still answer, wait here (the app keeps this process; no “keeps stopping”), and give up
+  // quietly if the app asks this worker to stop meanwhile.
+  let stopWhileWaiting = false;
+  const onWaitMessage = (m: unknown) => {
+    const type = (m as { type?: unknown } | null)?.type;
+    if (type === 'shutdown' || type === 'bas:shutdown') stopWhileWaiting = true;
+  };
+  const onWaitDisconnect = () => {
+    stopWhileWaiting = true;
+  };
+  if (process.send) {
+    process.on('message', onWaitMessage);
+    process.on('disconnect', onWaitDisconnect);
+  }
+  let taken: Awaited<ReturnType<typeof acquireWorkerLock>>;
+  try {
+    taken = await acquireWorkerLock(lock, {
+      shouldStop: () => stopWhileWaiting,
+      onWait: (message) => console.log(`… ${message}`),
+    });
+  } finally {
+    process.off('message', onWaitMessage);
+    process.off('disconnect', onWaitDisconnect);
+  }
+  if (!taken) {
+    console.log('Worker stopped before it started (asked to stop while waiting for the worker lock).');
+    await db.$disconnect().catch(() => {});
+    process.exit(0);
+  }
+  for (const note of taken.notes) console.log(`… ${note}`);
   const ctx: WorkerContext = { workerId: lock.workerId, stopping: () => stopping };
 
   await db.workerStatus.upsert({
@@ -60,6 +89,7 @@ export async function startWorker(): Promise<void> {
     update: { status: 'RUNNING', pid: process.pid, startedAt: new Date(), lastSeenAt: new Date(), version: WORKER_VERSION },
   });
   await log({ category: 'worker', message: `Worker ${lock.workerId} started (PID ${process.pid}, Node ${process.versions.node}).` });
+  for (const note of taken.notes) await log({ level: 'warn', category: 'worker', message: note });
 
   const { registerBuiltInLoops } = await import('./loops');
   await registerBuiltInLoops(ctx);

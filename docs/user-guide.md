@@ -450,4 +450,4 @@ Nothing is updated without your approval, and nothing runs on a schedule.
 | `media\`, `screenshots\`, `logs\` | Generated images, failure screenshots, logs |
 | `backups\` | Database (+ optional media) backups |
 | `site-icons\` | The websites' icons (a cache, safe to delete; not in backups) |
-| `worker.lock` | Single-worker ownership lock (PID + heartbeat) |
+| `worker.lock` | Single-worker ownership lock (PID + heartbeat). A lock left behind when the computer restarted or the app was ended is taken over by itself: the worker checks the process, since Windows soon gives the same PID to another program |

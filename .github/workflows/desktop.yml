@@ -49,9 +49,10 @@ jobs:
 
       # The app's own ChatGPT tab (owner request: the browser inside the app) on Windows: the real tab, its agent and the
       # extension's ChatGPT scripts against a fake ChatGPT page and the dashboard's agent handlers (no live ChatGPT).
+      # The worker lock too: how Windows reports a process (PowerShell) decides whether an old lock is taken over.
       - name: Test the ChatGPT tab (Electron, fake ChatGPT page)
         run: |
-          npx vitest run tests/unit/desktop-agent.test.ts tests/unit/desktop-google.test.ts tests/unit/desktop-updates.test.ts tests/unit/desktop-ux.test.ts tests/unit/desktop-bundle.test.ts
+          npx vitest run tests/unit/desktop-agent.test.ts tests/unit/desktop-google.test.ts tests/unit/desktop-updates.test.ts tests/unit/desktop-ux.test.ts tests/unit/desktop-bundle.test.ts tests/unit/worker-lock.test.ts
           npx vitest run --config vitest.integration.config.ts tests/integration/desktop-chatgpt.test.ts
 
       - name: Assemble the bundle (the tool and the packages it loads)

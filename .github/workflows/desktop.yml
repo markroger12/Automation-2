@@ -44,14 +44,20 @@ jobs:
         working-directory: desktop
         run: |
           npm ci --no-audit --no-fund
+          # PowerShell runs on after a failed command and reports only the last one: stop at the first failure.
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # Electron itself (the check below runs the tool on it); does nothing when it is already there.
           node node_modules/electron/install.js
 
       # The app's own ChatGPT tab (owner request: the browser inside the app) on Windows: the real tab, its agent and the
       # extension's ChatGPT scripts against a fake ChatGPT page and the dashboard's agent handlers (no live ChatGPT).
+      # The worker lock too: how Windows reports a process (PowerShell) decides whether an old lock is taken over.
       - name: Test the ChatGPT tab (Electron, fake ChatGPT page)
         run: |
-          npx vitest run tests/unit/desktop-agent.test.ts tests/unit/desktop-google.test.ts tests/unit/desktop-updates.test.ts tests/unit/desktop-ux.test.ts tests/unit/desktop-bundle.test.ts
+          npx vitest run tests/unit/desktop-agent.test.ts tests/unit/desktop-google.test.ts tests/unit/desktop-updates.test.ts tests/unit/desktop-ux.test.ts tests/unit/desktop-bundle.test.ts tests/unit/worker-lock.test.ts
+          # PowerShell runs on after a failed command and reports only the last one (a Windows-only failure of the
+          # installer's file list test went unseen that way): stop at the first failure.
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npx vitest run --config vitest.integration.config.ts tests/integration/desktop-chatgpt.test.ts
 
       - name: Assemble the bundle (the tool and the packages it loads)

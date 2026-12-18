@@ -79,6 +79,33 @@ export function chooseLineTarget<T extends TargetLike>(ranked: Ranked<T>[]): { c
 }
 
 /**
+ * A steady random number source for one article (from its id): the end line's random post stays the same when the
+ * stage runs again (Retry, “Automatic” in the Links tab), unless that post no longer opens.
+ */
+export function seededRandom(seed: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** The items in a random order (Fisher–Yates); `random` is replaceable for tests. */
+export function randomOrder<T>(items: T[], random: () => number = Math.random): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/**
  * The internal-link line's target for the previous article this app wrote (as in the owner's earlier tool): its
  * published post from the index, else its planned `/<slug>/` address, predicted only when the site's indexed posts
  * use such addresses. The stage checks the address: a draft's planned address works once the draft is published.

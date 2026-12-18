@@ -98,9 +98,20 @@ export const SETTING_GROUPS: SettingGroup[] = [
       { key: 'internalLinks', label: 'Internal links', type: 'boolean' },
       {
         key: 'previousArticleLink',
-        label: 'Internal link: previous article (end)',
+        label: 'Internal link: end line (“Also read”)',
         type: 'boolean',
-        help: 'An “Also read” line at the end of the article to the article this app wrote before for the same website (as in your earlier tool). If that article is still a draft, its planned address is used; it works once the draft is published. Without a previous article, the most related post is used.',
+        help: 'An “Also read” line at the end of every article, to another post of the same website. Which post: the next setting.',
+      },
+      {
+        key: 'endLinkTarget',
+        label: 'End line links to',
+        type: 'select',
+        options: [
+          { value: 'previous', label: 'The previous article (as in your earlier tool)' },
+          { value: 'related', label: 'A related article (a random one when none is related)' },
+          { value: 'random', label: 'A random article' },
+        ],
+        help: 'Previous: the article this app wrote before for the same website; if it is still a draft, its planned address (it works once the draft is published); without one, the most related post. Related: the most related published post; when no post shares the topic, a random published post. Random: any published post of the website, picked at random. There is always a link when the website has a published post that opens; each one is checked first. Each website can choose its own (website → Settings).',
       },
       {
         key: 'relatedArticleLink',

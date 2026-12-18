@@ -34,6 +34,7 @@ export interface WebsiteFormValues {
       internalLinks?: boolean;
       previousArticleLink?: boolean;
       relatedArticleLink?: boolean;
+      endLinkTarget?: 'previous' | 'related' | 'random';
       rankMathTargetScore?: number;
       reviewThreshold?: number;
       rankMathMode?: 'required' | 'if-installed' | 'off';
@@ -217,6 +218,22 @@ export function WebsiteForm({ initial, categories = [], onSaved }: { initial: We
               <option value="off">Off</option>
             </Select>
           </Field>
+          <Field
+            label="End line (“Also read”) links to"
+            htmlFor="ov-endlink"
+            help="Related: the most related published post; when none is related, a random one. There is always a link when the website has a published post."
+          >
+            <Select
+              id="ov-endlink"
+              value={values.settingsOverrides.seo.endLinkTarget ?? ''}
+              onChange={(e) => setOv('seo', 'endLinkTarget', (e.target.value || undefined) as 'previous' | 'related' | 'random' | undefined)}
+            >
+              <option value="">Global default</option>
+              <option value="previous">The previous article</option>
+              <option value="related">A related article (random if none)</option>
+              <option value="random">A random article</option>
+            </Select>
+          </Field>
           <Field label="SEO review threshold" htmlFor="ov-rt">
             <Input id="ov-rt" type="number" value={values.settingsOverrides.seo.reviewThreshold ?? ''} onChange={(e) => setOv('seo', 'reviewThreshold', optNum(e.target.value))} />
           </Field>
@@ -227,7 +244,7 @@ export function WebsiteForm({ initial, categories = [], onSaved }: { initial: We
               ['seo', 'imagesRequired', 'Missing images → review'],
               ['seo', 'externalLinks', 'External links'],
               ['seo', 'internalLinks', 'Internal links'],
-              ['seo', 'previousArticleLink', 'Internal link: previous article (end)'],
+              ['seo', 'previousArticleLink', 'Internal link: end line (“Also read”)'],
               ['seo', 'relatedArticleLink', 'Internal link: related article (middle)'],
               ['workflow', 'manualTitleApproval', 'Manual title approval'],
               ['workflow', 'manualArticleApproval', 'Manual article approval'],

@@ -97,6 +97,14 @@ export const seoSettingsSchema = z.object({
   previousArticleLink: z.boolean().default(true),
   relatedArticleLink: z.boolean().default(true),
   /**
+   * Owner request 2026-12-18: which post the end line (“Also read: …”) links.
+   * - previous: the article this app wrote before for the same website (as in the owner's earlier tool);
+   * - related: the most related published post; a random published post when none is related;
+   * - random: a random published post.
+   * There is always a link when the website has a post that answers (else the previous article's planned address).
+   */
+  endLinkTarget: z.enum(['previous', 'related', 'random']).default('previous'),
+  /**
    * “Update to latest” (owner request 2026-12-05: “add 1 to 2 more internal links on any word of the article”): new
    * internal links an updated post gets, to published posts of the website it already mentions, on those words.
    */
@@ -175,7 +183,7 @@ function overridable<S extends z.ZodRawShape, K extends keyof S & string>(shape:
 
 export const SITE_OVERRIDE_KEYS = {
   content: ['maxArticleWordCount', 'faqCount', 'quickBioRows', 'tigramWordRange', 'humanizerEnabled'],
-  seo: ['reviewThreshold', 'rankMathTargetScore', 'rankMathMode', 'externalLinks', 'maxExternalLinks', 'internalLinks', 'previousArticleLink', 'relatedArticleLink', 'articleImages', 'imagesRequired', 'imageOutputSize'],
+  seo: ['reviewThreshold', 'rankMathTargetScore', 'rankMathMode', 'externalLinks', 'maxExternalLinks', 'internalLinks', 'previousArticleLink', 'relatedArticleLink', 'endLinkTarget', 'articleImages', 'imagesRequired', 'imageOutputSize'],
   workflow: ['manualTitleApproval', 'manualArticleApproval', 'holdForReview', 'autoSendToWordPress', 'createMissingCategory'],
 } as const;
 
@@ -234,6 +242,8 @@ export interface EffectiveTaskConfig {
   /** Missing in tasks started before 2026-11-15 (read as on). */
   previousArticleLink?: boolean;
   relatedArticleLink?: boolean;
+  /** Missing in tasks started before 2026-12-18 (read as previous). */
+  endLinkTarget?: 'previous' | 'related' | 'random';
   saveToWordPress: boolean;
   humanizerEnabled: boolean;
   humanizerBatchWords: number;
@@ -277,6 +287,7 @@ export function effectiveTaskConfig(global: Settings, site: SiteOverrides, optio
     internalLinks: pick(options.internalLinks, site.seo.internalLinks, global.seo.internalLinks),
     previousArticleLink: pick(site.seo.previousArticleLink, global.seo.previousArticleLink),
     relatedArticleLink: pick(site.seo.relatedArticleLink, global.seo.relatedArticleLink),
+    endLinkTarget: pick(site.seo.endLinkTarget, global.seo.endLinkTarget),
     saveToWordPress: options.saveToWordPress && pick(site.workflow.autoSendToWordPress, global.workflow.autoSendToWordPress),
     humanizerEnabled: pick(site.content.humanizerEnabled, global.content.humanizerEnabled),
     humanizerBatchWords: global.content.humanizerBatchWords,

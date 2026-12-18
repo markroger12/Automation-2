@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isBlockedAddress } from '@/lib/links/net';
 import { identifiesSubject, linkPolicy, pageFacts, parseLinkCandidates, siteKey } from '@/lib/links/verify';
 import { placeLinks } from '@/lib/links/place';
-import { chooseLineTarget, findAnchor, findPhrase, findRelatedAnchor, previousArticleTarget, rankTargets, subjectOf, type TargetLike } from '@/lib/links/internal';
+import { chooseLineTarget, findAnchor, findPhrase, findRelatedAnchor, previousArticleTarget, randomOrder, rankTargets, seededRandom, subjectOf, type TargetLike } from '@/lib/links/internal';
 
 describe('SSRF address checks', () => {
   it('blocks private, loopback, link-local, CGNAT, multicast and reserved addresses (IPv4 and IPv6)', () => {
@@ -230,5 +230,26 @@ describe('owner report: the article links in the EXTERNAL_LINKS prompt and ChatG
     expect(html).toContain('href="https://beaconsoft.net/about-the-crew/"');
     expect(html).toContain('href="https://x.org/a?id=2&amp;k=1"');
     expect(html).not.toContain('utm_');
+  });
+});
+
+describe('end line: a random post (owner request 2026-12-18)', () => {
+  it('shuffles every post exactly once, the same way for the same article', () => {
+    const posts = Array.from({ length: 12 }, (_, i) => i + 1);
+    const a = randomOrder(posts, seededRandom('task-a'));
+    expect([...a].sort((x, y) => x - y)).toEqual(posts);
+    expect(randomOrder(posts, seededRandom('task-a'))).toEqual(a);
+    const others = ['task-b', 'task-c', 'task-d'].map((seed) => randomOrder(posts, seededRandom(seed)));
+    expect(others.some((o) => o.join() !== a.join())).toBe(true);
+    // Over many articles every post comes first sometimes (no post is never picked).
+    const firsts = new Set(Array.from({ length: 400 }, (_, i) => randomOrder(posts, seededRandom(`t${i}`))[0]));
+    expect(firsts.size).toBe(posts.length);
+    const r = seededRandom('x');
+    for (let i = 0; i < 1000; i++) {
+      const v = r();
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThan(1);
+    }
+    expect(randomOrder([], Math.random)).toEqual([]);
   });
 });

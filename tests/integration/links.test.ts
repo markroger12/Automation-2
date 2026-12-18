@@ -341,6 +341,67 @@ describe('EXTERNAL_LINKS + INTERNAL_LINKS stages', () => {
     expect(t.assembledHtml).not.toContain('data-bas-internal-link="1"');
   });
 
+  // Owner request 2026-12-18: “the link in the last line: a random, a related or the previous article. If no related
+  // article is found, put a random link; a link is a must.”
+  it('End line links to: a related article (a random one when none is related) or a random article', async () => {
+    const wp = await startFakeWordPress();
+    servers.push(wp);
+    const heidi = wp.addPost({ title: 'Heidi Klum: Her Modeling Career', status: 'publish', slug: 'heidi-klum-career', content: '<p>Heidi Klum began modeling.</p>', categories: [7] });
+    const pasta = wp.addPost({ title: 'Best Pasta Recipes', status: 'publish', slug: 'pasta', content: '<p>Pasta.</p>', categories: [3] });
+    const garden = wp.addPost({ title: 'Garden Tools Guide', status: 'publish', slug: 'garden-tools', content: '<p>Tools.</p>', categories: [3] });
+    const published = [heidi, pasta, garden].map((p) => `${wp.url}/?p=${p.id}`);
+    const s = await site(wp, 'End Line Blog');
+    const setEndLink = (endLinkTarget: 'previous' | 'related' | 'random') => client.website.update({ where: { id: s.id }, data: { settingsOverrides: JSON.stringify({ seo: { endLinkTarget } }) } });
+    const driver = makeDriver(client);
+
+    // A previous article exists and is published, yet “related” links the most related post, not the previous one.
+    const first = await driver.drive((await task(s, 'Bill Kaulitz Tokio Hotel', 'end-1')).id);
+    // (Its own WordPress title: the test answers' titles all share words such as “Inside … Relationship”.)
+    const prev = wp.addPost({ title: 'Bill Kaulitz on Stage', status: 'publish', slug: 'bill-kaulitz', content: '<p>Bill Kaulitz sings.</p>', categories: [7] });
+    await client.articleTask.update({ where: { id: first.id }, data: { wpPostId: prev.id, wpPostStatus: 'publish' } });
+    await client.website.update({ where: { id: s.id }, data: { linkIndexSyncedAt: null } });
+    await setEndLink('related');
+    const related = await driver.drive((await task(s, 'Heidi Klum Modeling', 'end-2', 'Runway')).id);
+    let int = await stageData(related.id, 'INTERNAL_LINKS');
+    expect(int.endTarget).toBe('related');
+    expect(int.url).toBe(`${wp.url}/?p=${heidi.id}`);
+    expect(int.reason).toMatch(/^most related/);
+    expect(related.assembledHtml).toContain(`<p data-bas-internal-link="1"><strong>Also read:</strong> <a href="${wp.url}/?p=${heidi.id}"`);
+    // The middle link is never the end line's post.
+    expect(int.related?.url ?? null).not.toBe(int.url);
+
+    // No post shares this article's topic: a random published post, never none.
+    const lonely = await driver.drive((await task(s, 'Taylor Swift Eras Tour', 'end-3', 'Travis Kelce')).id);
+    int = await stageData(lonely.id, 'INTERNAL_LINKS');
+    expect(int.reason).toBe('random post of this website (no related post found)');
+    expect([...published, `${wp.url}/?p=${prev.id}`]).toContain(int.url);
+    expect(int.notes.join(' ')).toMatch(/No published post of this website is related to this article, so the end line links a random post/);
+    expect(lonely.assembledHtml).toContain('<p data-bas-internal-link="1"><strong>Also read:</strong>');
+    // The same article keeps the same random post when the stage runs again.
+    const actions = await import('@/lib/tasks/actions');
+    await actions.regenerateStage(lonely.id, 'INTERNAL_LINKS');
+    const again = await driver.drive(lonely.id);
+    expect((await stageData(again.id, 'INTERNAL_LINKS')).url).toBe(int.url);
+
+    // “random”: any published post, even when a related one exists.
+    await setEndLink('random');
+    const random = await driver.drive((await task(s, 'Heidi Klum Runway Facts', 'end-4', 'Modeling')).id);
+    int = await stageData(random.id, 'INTERNAL_LINKS');
+    expect(int.endTarget).toBe('random');
+    expect(int.reason).toBe('random post of this website (End line links to: a random article)');
+    expect([...published, `${wp.url}/?p=${prev.id}`]).toContain(int.url);
+    expect(random.assembledHtml).toContain('<p data-bas-internal-link="1">');
+
+    // “previous” (the default) works as before: the previous article first. Here that is the unpublished “random”
+    // article above, whose address this site cannot predict (?p= addresses), so the most related post is linked.
+    await setEndLink('previous');
+    const previous = await driver.drive((await task(s, 'Heidi Klum Career Facts', 'end-5', 'Modeling')).id);
+    int = await stageData(previous.id, 'INTERNAL_LINKS');
+    expect(int.endTarget).toBe('previous');
+    expect(int.notes.join(' ')).toMatch(/The previous article “[^”]+” is not published and its address cannot be predicted/);
+    expect(int.reason).toMatch(/^most related/);
+  });
+
   it('never links an article to itself and drops posts that are no longer published', async () => {
     const wp = await startFakeWordPress();
     servers.push(wp);

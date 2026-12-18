@@ -16,7 +16,7 @@ Tabs: **Session & categories**, **Health**, **Settings**, **Writer rules** and *
 
 - **Session & categories** — the WordPress login (saved encrypted, typed only into the website's own login page), **Test session**, **Refresh session**, **Sync categories** and the categories list.
 - **Health** — only measured results: session tests, REST API, the account's permissions, the editor and Rank Math, every draft save and media upload.
-- **Settings** — overrides for this website only (content, SEO, internal links, humanizer, Search Console property).
+- **Settings** — overrides for this website only (content, SEO, internal links, humanizer, Search Console property). **End line (“Also read”) links to** chooses the post at the end of each article: **the previous article**, **a related article** (a random one when none is related) or **a random article**. There is always a link when the website has a published post.
 - **Writer rules** — which writer takes which keywords on this website.
 - **Publishing** — publishing stays off until you allow it and type the acknowledgement; **Allow approved updates to live posts** is separate.
 

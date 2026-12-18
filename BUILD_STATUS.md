@@ -6240,6 +6240,45 @@ npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 84 files, 598 tests passed
 ```
 
+## Owner request (2026-12-18): the end link — previous, related or random
+
+The owner asked for an option in the website settings:
+
+> The link in the last line ("Also read") should go to a random, a related or the previous article. If no related article is found, put a random link; a link is a must.
+
+**What changed:**
+- **The setting:** `seo.endLinkTarget` (`previous` | `related` | `random`, default `previous`, so nothing changes until chosen).
+  - **Per website:** website → Settings → **End line (“Also read”) links to** (Global default / The previous article / A related article (random if none) / A random article).
+  - **For all websites:** Settings → SEO, links & images → **End line links to**.
+  - It is frozen into each article's settings when the article starts. Earlier articles read it as `previous`.
+- **How the INTERNAL_LINKS stage picks the end line** (`src/worker/pipelines/links.ts`). A post the owner chose in the Links tab still comes first.
+  - **related:** the closely related published posts, most related first (up to 6 checked). If none is related or none opens, a random published post (up to 10 checked). A note says a random post stood in.
+  - **random:** a random published post (up to 10 checked).
+  - **previous:** as before: the previous article, its planned address while it is a draft, then the most related, previous or latest post.
+- **"A link is a must":** when the chosen way finds nothing that opens, the other ways follow (the previous article and its planned address, then related / previous / latest). There is no link only when the website has no post at all and no previous article.
+- **Every link is checked first.** A post that does not open is skipped and noted, and never checked twice.
+- **The random pick is steady per article:** the posts in post-id order are shuffled with a seed from the article's id (`seededRandom`, `randomOrder` in `src/lib/links/internal.ts`). The same article keeps its post when the step runs again (Retry, "Automatic"), while different articles get different posts.
+- **The middle link** (related article) is still never the end line's post.
+- **The Links tab** heading says "Previous article / Related article / Random article · end of the article" (`endTarget` in the stage data).
+- **Labels:** the switch is renamed "Internal link: end line (“Also read”)", since it no longer always links the previous article.
+- **Docs:** the user guide, the wiki (Websites, The Article Page), the README and the help assistant's facts.
+
+**Checks:**
+- **Integration test** `End line links to: …` (fake WordPress):
+  - **related:** with a published previous article and a related post, the related post is linked. With no related post, a random published post is linked, a note says so, and the same post is linked again when the step re-runs.
+  - **random:** a random published post is linked, even when a related one exists.
+  - **previous:** works as before.
+  - The links file passes in full (8 tests).
+- **Unit test:** `randomOrder` + `seededRandom` shuffle every post exactly once, the same way per article, and every post comes first for some article.
+- **In Chromium:** the option shows on a website's Settings tab with its four choices, and in Settings → SEO, links & images; no console errors.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 84 files, 599 tests passed
+npx vitest run --config vitest.integration.config.ts tests/integration/links.test.ts   # 8 passed
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

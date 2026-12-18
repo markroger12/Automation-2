@@ -42,7 +42,7 @@ The featured image and the two body images, with their alt text and size, your o
 
 ### Links
 
-The external links (each opened and checked) and the two internal links: the **previous article** at the end and a **related article** in the middle, each with **Automatic**, **Remove** and, for the related one, **Choose the word**.
+The external links (each opened and checked) and the two internal links: the **end line** (the previous article, a related one or a random one, as the website's settings say) and a **related article** in the middle, each with **Automatic**, **Remove** and, for the related one, **Choose the word**.
 
 ![Links tab](images/article-links.webp)
 

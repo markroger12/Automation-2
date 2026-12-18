@@ -8,7 +8,7 @@ import { stripTrackingHrefs } from '@/lib/content/markdown';
 import { makeSlug, normalizeText, stripTags } from '@/lib/content/text';
 import { parseLinkCandidates, verifyLink, linkPolicy, type LinkKind } from '@/lib/links/verify';
 import { placeLinks, placeableText } from '@/lib/links/place';
-import { chooseLineTarget, findPhrase, findRelatedAnchor, previousArticleTarget, rankTargets, type TargetLike } from '@/lib/links/internal';
+import { chooseLineTarget, findPhrase, findRelatedAnchor, previousArticleTarget, randomOrder, rankTargets, seededRandom, type TargetLike } from '@/lib/links/internal';
 import { safeFetch } from '@/lib/links/net';
 import type { StageManifest } from '@/modules/types';
 import { refreshLinkIndex } from '@/wordpress/link-index';
@@ -200,6 +200,8 @@ export interface InternalLinkData {
   relatedRemovedByOwner?: boolean;
   /** The two switches as this article had them (Settings → SEO, or the website's own settings). */
   switches?: { previous: boolean; related: boolean };
+  /** Which post the end line links (website → Settings → End line links to); missing before 2026-12-18 (previous). */
+  endTarget?: 'previous' | 'related' | 'random';
   /** Need the owner's attention (they become review reasons). */
   warnings: string[];
   /** Informational (shown, but do not block completion). */
@@ -239,6 +241,7 @@ export function internalLinks(manifest: StageManifest): PipelineStage {
       const wantRelated = ctx.config.relatedArticleLink !== false && relatedOverride?.mode !== 'none';
       const removed = {
         switches: { previous: ctx.config.previousArticleLink !== false, related: ctx.config.relatedArticleLink !== false },
+        endTarget: ctx.config.endLinkTarget ?? 'previous',
         ...(override?.mode === 'none' ? { removedByOwner: true } : {}),
         ...(relatedOverride?.mode === 'none' ? { relatedRemovedByOwner: true } : {}),
       };
@@ -281,12 +284,48 @@ export function internalLinks(manifest: StageManifest): PipelineStage {
       const remember = (t: (typeof targets)[number], v: { ok: boolean; finalUrl: string; note: string }) =>
         db.linkTarget.update({ where: { id: t.id }, data: { lastCheckedAt: new Date(), checkNote: v.note, ...(v.ok ? (v.finalUrl !== t.url ? { url: v.finalUrl } : {}) : /HTTP 4(04|10)/.test(v.note) ? { status: 'BROKEN' } : {}) } });
 
-      // ---- The end line: the previous article (as in the owner's earlier tool), else the most related post.
+      // ---- The end line. Website → Settings → “End line links to” (owner request 2026-12-18): the previous article (as
+      // in the owner's earlier tool), the most related post (a random one when none is related) or a random post. There
+      // is always a link when a post of the website answers: the other ways are tried after the chosen one.
+      const endTarget = removed.endTarget;
       let chosen: { url: string; title: string; reason: string; id?: string } | null = null;
+      const tried = new Set<string>();
+      const tryTargets = async (options: { r: (typeof ranked)[number]; reason: string }[], max: number) => {
+        let checked = 0;
+        for (const option of options) {
+          if (chosen || checked >= max) return;
+          const t = option.r.target as (typeof targets)[number];
+          if (tried.has(t.id)) continue;
+          tried.add(t.id);
+          checked++;
+          const v = await check(t.url);
+          await remember(t, v);
+          if (v.ok) chosen = { url: v.finalUrl, title: t.title, reason: option.reason, id: t.id };
+          else notes.push(`Skipped internal link candidate “${t.title}”: ${v.note}.`);
+        }
+      };
       if (wantLine && override?.mode === 'url') {
         const v = sameHost(override.url) ? await check(override.url) : { ok: false, finalUrl: override.url, note: 'not a URL of this website' };
         if (v.ok) chosen = { url: v.finalUrl, title: override.title ?? ranked.find((r) => r.target.url === override.url)?.target.title ?? override.url, reason: 'chosen by the owner' };
         else warnings.push(`The chosen internal link ${override.url} was not used: ${v.note}.`);
+      }
+      if (wantLine && !chosen && endTarget === 'related') {
+        await tryTargets(
+          ranked.filter((r) => r.related).map((r) => ({ r, reason: `most related (${r.reasons.join('; ') || 'topic match'})` })),
+          6,
+        );
+        if (!chosen && ranked.length)
+          notes.push(
+            ranked.some((r) => r.related)
+              ? 'No related post of this website opened, so the end line links a random post (End line links to: a related article).'
+              : 'No published post of this website is related to this article, so the end line links a random post (End line links to: a related article).',
+          );
+      }
+      if (wantLine && !chosen && (endTarget === 'related' || endTarget === 'random')) {
+        const why = endTarget === 'random' ? 'random post of this website (End line links to: a random article)' : 'random post of this website (no related post found)';
+        // By the post ids in a fixed order, shuffled with this article's own seed: the same post when the stage runs again.
+        const byId = [...ranked].sort((a, b) => a.target.wpPostId - b.target.wpPostId);
+        await tryTargets(randomOrder(byId, seededRandom(ctx.taskId)).map((r) => ({ r, reason: why })), 10);
       }
       if (wantLine && !chosen) {
         const prev = await previousArticle(ctx);
@@ -306,16 +345,13 @@ export function internalLinks(manifest: StageManifest): PipelineStage {
       }
       if (wantLine && !chosen) {
         const plan = chooseLineTarget(ranked);
-        for (const option of plan?.order.slice(0, 6) ?? []) {
-          const t = option.choice.target as (typeof targets)[number];
-          const v = await check(t.url);
-          await remember(t, v);
-          if (v.ok) {
-            chosen = { url: v.finalUrl, title: t.title, reason: option.reason === 'related' ? `most related (${option.choice.reasons.join('; ') || 'topic match'})` : option.reason === 'previous' ? 'previous article (no closely related post)' : 'latest post (no related or previous article)', id: t.id };
-            break;
-          }
-          notes.push(`Skipped internal link candidate “${t.title}”: ${v.note}.`);
-        }
+        await tryTargets(
+          (plan?.order ?? []).map((option) => ({
+            r: option.choice,
+            reason: option.reason === 'related' ? `most related (${option.choice.reasons.join('; ') || 'topic match'})` : option.reason === 'previous' ? 'previous article (no closely related post)' : 'latest post (no related or previous article)',
+          })),
+          6,
+        );
       }
       if (wantLine && !chosen) {
         if (targets.length) warnings.push('No published post of this website could be verified for the internal-link line (all candidates failed).');

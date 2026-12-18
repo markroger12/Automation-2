@@ -28,6 +28,7 @@ interface InternalData {
   removedByOwner?: boolean;
   relatedRemovedByOwner?: boolean;
   switches?: { previous: boolean; related: boolean };
+  endTarget?: 'previous' | 'related' | 'random';
   warnings: string[];
   notes?: string[];
 }
@@ -260,7 +261,7 @@ export function LinksTab({ task, onChanged }: { task: SerializedTaskDetail; onCh
 
       <Card
         title="Internal links"
-        description="Two links to posts of this website: the previous article at the end, and a related article in the middle, on a word the article already uses (otherwise as a line between two sections). Drafts and this article itself are never linked. Each link can be turned off in Settings → SEO or on the website's page."
+        description="Two links to posts of this website: the end line (the previous article, a related one or a random one, as the website's settings say), and a related article in the middle, on a word the article already uses (otherwise as a line between two sections). Drafts and this article itself are never linked. Each link can be turned off in Settings → SEO or on the website's page."
       >
         {!int.data ? (
           <EmptyState title={int.status === 'SKIPPED' ? 'Internal links are off for this article' : 'Not chosen yet'} description={int.message ?? undefined} />
@@ -278,7 +279,7 @@ export function LinksTab({ task, onChanged }: { task: SerializedTaskDetail; onCh
             ))}
             <div className="mt-2 grid gap-3">
               <LinkSlot
-                heading="Previous article · end of the article"
+                heading={`${int.data.endTarget === 'related' ? 'Related article' : int.data.endTarget === 'random' ? 'Random article' : 'Previous article'} · end of the article`}
                 off={int.data.switches?.previous === false}
                 removed={Boolean(int.data.removedByOwner)}
                 link={int.data.url ? { url: int.data.url, title: int.data.title ?? int.data.url, where: <span>on the “{int.data.line}” line at the end</span> } : null}

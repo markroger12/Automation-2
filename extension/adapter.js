@@ -741,12 +741,45 @@
     return assistantMessages().filter((a) => inAnswerOf(userEl, a));
   }
 
-  /** The final user-facing answer element of an assistant turn (skips reasoning/tool blocks). */
+  /** Pop-ups and hidden parts of a turn (a source's preview card, a menu, screen-reader copies): never the answer. */
+  const ANSWER_POPUPS = ['[role="dialog"]', '[role="tooltip"]', '[role="menu"]', '[data-radix-popper-content-wrapper]', '[hidden]', '.sr-only', 'nav', 'aside'];
+
+  /** The element, or one of its parents up to `root`, is not part of the answer text (reasoning, tools, pills, pop-ups). */
+  function outsideAnswer(el, root) {
+    for (let n = el; n && n !== root; n = n.parentElement) {
+      if (SELECTORS.nonAnswer.some((sel) => n.matches(sel)) || ANSWER_POPUPS.some((sel) => n.matches(sel))) return true;
+    }
+    // Reasoning and tool blocks may wrap the whole turn (as before: checked up the page for those).
+    return SELECTORS.nonAnswer.slice(0, 6).some((sel) => el.closest(sel));
+  }
+
+  /**
+   * The final user-facing answer element of an assistant turn (skips reasoning/tool blocks).
+   * Owner report (2026-12-19): with a source pill in its first sentence (“… confirms this relationship. legacy.com”),
+   * the answer was read as 68–72 characters while the page showed 9 titles and the “Recommended Title:” line; every
+   * TITLES answer failed. A small block (a source's card, a pill, a sources line after the answer) is never taken for
+   * the answer: in the Chat/Work layout the answer element is the text block itself, and of several blocks the last is
+   * taken only when it is not much smaller than the largest.
+   */
   function finalAnswerElement(assistantEl) {
-    const blocks = qsAll(SELECTORS.markdown, assistantEl).filter((el) => !SELECTORS.nonAnswer.slice(0, 6).some((sel) => el.closest(sel)));
+    if (SELECTORS.markdown.some((sel) => assistantEl.matches(sel))) return assistantEl;
+    const blocks = qsAll(SELECTORS.markdown, assistantEl).filter((el) => !outsideAnswer(el, assistantEl));
     const outer = blocks.filter((b) => !blocks.some((o) => o !== b && o.contains(b)));
-    if (outer.length) return outer[outer.length - 1];
-    return null;
+    if (!outer.length) return null;
+    const size = (el) => (el.textContent || '').trim().length;
+    const last = outer[outer.length - 1];
+    const largest = outer.reduce((a, b) => (size(b) > size(a) ? b : a));
+    return size(last) >= size(largest) * 0.4 ? last : largest;
+  }
+
+  /** The whole answer to a prompt as markdown: every assistant element after it (for an answer split over several). */
+  function wholeAnswerMarkdown(userEl) {
+    const parts = assistantAfter(userEl);
+    const holders = parts.length ? parts : [genericAnswerAfter(userEl)].filter(Boolean);
+    return holders
+      .map((el) => toMarkdown(el))
+      .filter(Boolean)
+      .join('\n\n');
   }
 
   /**
@@ -1106,6 +1139,7 @@
     looseText,
     assistantAfter,
     finalAnswerElement,
+    wholeAnswerMarkdown,
     genericAnswerAfter,
     answerPlainText,
     answerPictures,

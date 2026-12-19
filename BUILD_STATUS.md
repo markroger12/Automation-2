@@ -6324,6 +6324,37 @@ npx vitest run                     # 85 files, 603 tests passed
 npx vitest run --config vitest.integration.config.ts tests/integration/links.test.ts   # 8 passed
 ```
 
+## Owner report (2026-12-19): every article failed at TITLES — scripts 3.5.11
+
+**What the owner saw** (screenshots): every new article failed with "Titles failed after 3 attempt(s): The TITLES answer had no parseable “Recommended Title:” line".
+- The article's log said "ChatGPT answer saved (68 chars)" / "(72 chars)".
+- The ChatGPT tab showed the whole answer: a first sentence "**Correction:** … confirms this relationship." with a source pill (legacy.com), then 9 numbered titles, then "Recommended Title: …".
+
+**Cause:**
+- ChatGPT now checks facts on the web in such answers and shows a source pill.
+- The scripts read the answer from one text block: the last "markdown" block of the last assistant element.
+- With a source, a short block can come last: a sources line after the answer, a short second assistant part, or a markdown-classed label inside the pill in the Chat/Work layout.
+- So only that block was read: 72 characters, the same count as in the owner's log, reproduced below.
+- The scripts had not changed since 3.5.10 (13 Dec). ChatGPT's page changed, so this was not caused by the app's recent updates.
+
+**Fix** (`extension/adapter.js`, `extension/content.js`, scripts **3.5.11**):
+- **Not part of the answer:** a text block inside a button, a source pill, a reasoning or tool block, a pop-up (a source's preview card, a menu, a tooltip) or a hidden copy.
+- **Chat/Work layout:** the answer element is itself the text block and is read whole.
+- **Several blocks:** the last is taken only when it is at least 40 % of the largest; otherwise the largest.
+- **Safety net:** when what was read is less than half of the answer the page shows (and the page shows more than 200 characters), the whole answer is read instead. That means every assistant part after the prompt, without buttons, pills, reasoning or pop-ups. Image and photo-search answers are left as they were.
+
+**Checks:**
+- **The fake ChatGPT page** now shows the owner's answer: the corrected first sentence with a legacy.com pill, 9 numbered titles (numbered lists are drawn now) and the "Recommended Title:" line. It comes in three layouts: a sources block after the answer, a short second assistant part, and a markdown-classed pill label in the Chat/Work layout.
+- **With the old scripts**, the three new tests failed exactly as in the owner's log: 72, 72 and 10 characters read.
+- **With 3.5.11** they pass:
+  - the whole answer is read (more than 500 characters, the 9th title included, no "legacy.com");
+  - `parseTitles` finds the recommended title and 9 options;
+  - one send.
+- `npx tsc --noEmit` clean; `npx vitest run`: 85 files, 603 tests passed.
+- Full `extension.test.ts` and `desktop-chatgpt.test.ts`: see the PR.
+
+**Not verified here:** the live ChatGPT page itself (only the owner's screenshots of it). The articles that failed need **Retry**; their finished steps are not repeated.
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

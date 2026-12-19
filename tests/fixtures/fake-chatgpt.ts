@@ -90,6 +90,8 @@ export interface FakeChatGptConfig {
   galleryBadge?: boolean;
   /** Answers are shown in a writing block with a “Writing” label and Copy/expand buttons (owner report). */
   writingBlock?: boolean;
+  /** Owner report 2026-12-19: an answer with a source pill in its first sentence, and how the page wraps the source. */
+  citedAnswer?: 'trailing-block' | 'pill-markdown' | 'split-assistant';
   /**
    * Image-search answers show these pictures as a grid of captioned cards that the page cannot load (broken-picture
    * icon with its alt text), while the address itself works (owner report: “Open image in new tab” shows the photo).

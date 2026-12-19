@@ -72,17 +72,33 @@
         const items = [];
         while (i < lines.length && /^- /.test(lines[i])) items.push(lines[i++].slice(2));
         out.push(`<ul>${items.map((t) => `<li>${inline(t)}</li>`).join('')}</ul>`);
+      } else if (/^\d{1,2}\. /.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\d{1,2}\. /.test(lines[i])) items.push(lines[i++].replace(/^\d{1,2}\. /, ''));
+        out.push(`<ol>${items.map((t) => `<li>${inline(t)}</li>`).join('')}</ol>`);
       } else if (line.trim() === '') {
         i++;
       } else {
         const para = [];
-        while (i < lines.length && lines[i].trim() && !/^(#{2,3} |\||- )/.test(lines[i])) para.push(lines[i++]);
+        while (i < lines.length && lines[i].trim() && !/^(#{2,3} |\||- |\d{1,2}\. )/.test(lines[i])) para.push(lines[i++]);
         // softBreaks: a paragraph's single newlines stay newlines, shown by CSS (as reported for the Chat/Work layout).
         out.push(C.softBreaks ? `<p style="white-space:pre-wrap">${para.map(inline).join('\n')}</p>` : `<p>${inline(para.join(' '))}</p>`);
       }
     }
     return out.join('');
   }
+
+  /**
+   * citedAnswer (owner report 2026-12-19): an answer with a source pill in its first sentence, as ChatGPT shows it
+   * since it checks facts on the web. 'trailing-block': a short sources block after the answer; 'pill-markdown': the
+   * pill holds a markdown-classed label; 'split-assistant': a short second assistant part after the answer.
+   */
+  function cited(html) {
+    if (!C.citedAnswer) return html;
+    const label = C.citedAnswer === 'pill-markdown' ? '<span class="markdown-source-label">legacy.com</span>' : 'legacy.com';
+    return html.replace('</p>', ` <span data-testid="webpage-citation-pill"><a href="https://www.legacy.com/us/obituaries/sacbee/name/dorothy-saika" target="_blank" rel="noreferrer">${label}</a></span></p>`);
+  }
+  const SOURCES_LINE = 'Sources: Dorothy Saika Obituary (2009) - Sacramento, CA - Sacramento Bee';
 
   function answerFor(prompt, index) {
     if (Array.isArray(C.answers) && C.answers[index] !== undefined) return C.answers[index];
@@ -162,7 +178,9 @@
             ? `<div class="grid" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${t.galleryBroken.map((u, k) => `<div><div style="width:470px;height:280px;display:flex;align-items:center;justify-content:center;background:#eee;border-radius:12px"><img src="${esc(u)}" alt="Photo ${k + 1} of the person"></div><div>${k + 1}. Photo ${k + 1}</div></div>`).join('')}</div>`
             : '';
         const unverified = t.unverified && doneStreaming ? unverifiedPictures(i, t.unverified) : '';
-        const content = `${tool}${img}${unverified ? `<div class="${std ? 'markdown prose' : 'prose'}">${unverified}</div>` : ''}<div class="${std ? 'markdown prose' : 'prose'}">${md(t.text || '')}</div>${gallery}${cards}`;
+        const trailing = C.citedAnswer === 'trailing-block' && doneStreaming ? `<div class="${std ? 'markdown prose' : 'prose'}"><p>${SOURCES_LINE}</p></div>` : '';
+        const content = `${tool}${img}${unverified ? `<div class="${std ? 'markdown prose' : 'prose'}">${unverified}</div>` : ''}<div class="${std ? 'markdown prose' : 'prose'}">${cited(md(t.text || ''))}</div>${trailing}${gallery}${cards}`;
+        const split = C.citedAnswer === 'split-assistant' && doneStreaming ? `<div data-message-author-role="assistant"><div class="markdown prose"><p>${SOURCES_LINE}</p></div></div>` : '';
         if (C.turnMarkup === 'article') return `<article data-testid="conversation-turn-${i}" data-turn="assistant"><h6 class="sr-only">ChatGPT said:</h6><div data-message-author-role="assistant">${content}</div></article>`;
         if (C.turnMarkup === 'units') {
           // writingBlock: the answer inside ChatGPT's writing block, under its “Writing” label (owner report).
@@ -170,11 +188,11 @@
             ? `<div data-writing-block="true"><div class="wb-header"><span>Writing</span><button aria-label="Copy">⧉</button><button aria-label="Expand">⤢</button></div>${md(t.text || '')}</div>`
             : C.galleryRow && t.gallery
             ? photoRowAnswer(t, doneStreaming)
-            : md(t.text || '');
+            : cited(md(t.text || ''));
           return `<div data-turn-key="turn-${i}"><div data-content-search-unit-key="${id}:${i}:assistant">${tool}${img}<div data-markdown-text-style="assistant-message">${unverified}${answerHtml}</div>${gallery}${cards}<div class="turn-action-controls"><button aria-label="Copy">⧉</button></div></div></div>`;
         }
         return std
-          ? `<div data-testid="conversation-turn-${i}"><div data-message-author-role="assistant">${content}</div></div>`
+          ? `<div data-testid="conversation-turn-${i}"><div data-message-author-role="assistant">${content}</div>${split}</div>`
           : `<article data-turn="assistant">${content}</article>`;
       })
       .join('');

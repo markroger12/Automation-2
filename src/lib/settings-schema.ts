@@ -97,13 +97,13 @@ export const seoSettingsSchema = z.object({
   previousArticleLink: z.boolean().default(true),
   relatedArticleLink: z.boolean().default(true),
   /**
-   * Owner request 2026-12-18: which post the end line (“Also read: …”) links.
+   * Owner requests 2026-12-18/19: which post the end line (“Also read: …”) links — two options, one or the other:
    * - previous: the article this app wrote before for the same website (as in the owner's earlier tool);
-   * - related: the most related published post; a random published post when none is related;
-   * - random: a random published post.
+   * - related: the most related published post; a random published post when none is related.
    * There is always a link when the website has a post that answers (else the previous article's planned address).
+   * “random” (a third option for one day, v3.3.113) is read as related.
    */
-  endLinkTarget: z.enum(['previous', 'related', 'random']).default('previous'),
+  endLinkTarget: z.preprocess((v) => (v === 'random' ? 'related' : v), z.enum(['previous', 'related'])).default('previous'),
   /**
    * “Update to latest” (owner request 2026-12-05: “add 1 to 2 more internal links on any word of the article”): new
    * internal links an updated post gets, to published posts of the website it already mentions, on those words.
@@ -242,7 +242,7 @@ export interface EffectiveTaskConfig {
   /** Missing in tasks started before 2026-11-15 (read as on). */
   previousArticleLink?: boolean;
   relatedArticleLink?: boolean;
-  /** Missing in tasks started before 2026-12-18 (read as previous). */
+  /** Missing in tasks started before 2026-12-18 (read as previous); `random` only in tasks started on v3.3.113. */
   endLinkTarget?: 'previous' | 'related' | 'random';
   saveToWordPress: boolean;
   humanizerEnabled: boolean;

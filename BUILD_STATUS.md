@@ -6278,3 +6278,48 @@ npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 84 files, 599 tests passed
 npx vitest run --config vitest.integration.config.ts tests/integration/links.test.ts   # 8 passed
 ```
+
+## Owner correction (2026-12-19): the end link is two switches, one or the other
+
+The owner wrote back after v3.3.113 (which had a three-choice list):
+
+> I meant 2 options: the previous article's link, or random/related. If I turn previous on, random/related goes off; if I turn random/related on, previous goes off.
+
+**What changed:**
+- **Website → Settings → End link:** two switches replace the list.
+  - **Previous article:** the article this app wrote before for this website.
+  - **Related article (random if none):** the most related published post; a random one when none is related.
+- **How they behave** (`src/lib/end-link.ts`):
+  - turning one on turns the other off;
+  - turning the lit one off leaves both off, which means no end line (as the old on/off switch did);
+  - the switches show the global setting until the website sets its own, and **Follow the global setting** removes the website's own choice.
+- **What they store:**
+  - previous on → `previousArticleLink: true, endLinkTarget: 'previous'`;
+  - related on → `previousArticleLink: true, endLinkTarget: 'related'`;
+  - both off → `previousArticleLink: false`.
+
+  That way the article stage reads the same two settings as before. The separate "Internal link: end line" on/off list on the website form is gone; the two switches cover it.
+- **"Random" is gone as a choice.** `endLinkTarget` is `previous` | `related`, and a stored `random` (possible for one day, on v3.3.113) is read as `related`. Articles that already started with `random` keep it, and the stage still handles them.
+- **Global Settings → SEO, links & images → End line links to** has the same two choices.
+- **Docs:** the user guide, the wiki (Websites, The Article Page), the README, the help assistant's facts and the Links tab text.
+
+**Checks:**
+- **Unit tests:** 4 new tests in `tests/unit/end-link.test.ts`:
+  - one switch on turns the other off; turning the lit one off leaves both off;
+  - what each choice stores, and the global setting shown until the site sets its own;
+  - a stored `random` is read as related, and articles get the website's choice;
+  - an unknown value is refused.
+- **Integration test:** `links.test.ts` (8 passed). The old "random" part now checks that a website that kept `random` gets the related post.
+- **In Chromium:** on a website's Settings tab, the switches behaved as follows:
+  - turning on Related turned off Previous, and the other way round;
+  - turning off the lit one left both off;
+  - the choice stayed after Save and reload;
+  - **Follow the global setting** brought back the global choice;
+  - no console errors.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 85 files, 603 tests passed
+npx vitest run --config vitest.integration.config.ts tests/integration/links.test.ts   # 8 passed
+```

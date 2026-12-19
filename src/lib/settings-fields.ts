@@ -109,9 +109,8 @@ export const SETTING_GROUPS: SettingGroup[] = [
         options: [
           { value: 'previous', label: 'The previous article (as in your earlier tool)' },
           { value: 'related', label: 'A related article (a random one when none is related)' },
-          { value: 'random', label: 'A random article' },
         ],
-        help: 'Previous: the article this app wrote before for the same website; if it is still a draft, its planned address (it works once the draft is published); without one, the most related post. Related: the most related published post; when no post shares the topic, a random published post. Random: any published post of the website, picked at random. There is always a link when the website has a published post that opens; each one is checked first. Each website can choose its own (website → Settings).',
+        help: 'Previous: the article this app wrote before for the same website; if it is still a draft, its planned address (it works once the draft is published); without one, the most related post. Related: the most related published post; when no post shares the topic, a random published post. There is always a link when the website has a published post that opens; each one is checked first. Each website can choose its own with two switches (website → Settings).',
       },
       {
         key: 'relatedArticleLink',

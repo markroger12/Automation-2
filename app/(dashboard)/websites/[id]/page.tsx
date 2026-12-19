@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { parseJson } from '@/lib/json';
-import { parseSiteOverrides } from '@/lib/settings';
+import { getSettings, parseSiteOverrides } from '@/lib/settings';
 import { Alert, Card, Chip, EmptyState, KeyValue, PageHeader, cx, formatDateTime, formatRelative, plural } from '@/components/ui';
 import { ControlActionButton } from '@/components/control-action';
 import { WebsiteForm, type WebsiteFormValues } from '../website-form';
@@ -39,13 +39,14 @@ export default async function WebsitePage({ params, searchParams }: { params: Pr
     include: { wordpressProfile: true, categories: { orderBy: { name: 'asc' } }, _count: { select: { tasks: true } } },
   });
   if (!site) notFound();
-  const [jobs, audits, blockedAttempts, linkTargets, health, failedWp] = await Promise.all([
+  const [jobs, audits, blockedAttempts, linkTargets, health, failedWp, settings] = await Promise.all([
     db.queueJob.findMany({ where: { queue: 'control', websiteId: id }, orderBy: { createdAt: 'desc' }, take: 8 }),
     db.auditLog.findMany({ where: { entityType: 'Website', entityId: id, action: { not: 'publish.blocked' } }, orderBy: { createdAt: 'desc' }, take: 10 }),
     db.auditLog.count({ where: { entityType: 'Website', entityId: id, action: 'publish.blocked' } }),
     db.linkTarget.groupBy({ by: ['status'], where: { websiteId: id }, _count: { _all: true } }),
     siteHealth(id),
     failedWordPressTasks(id),
+    getSettings(),
   ]);
   const linkCount = (status: string) => linkTargets.find((g) => g.status === status)?._count._all ?? 0;
   const profile = site.wordpressProfile;
@@ -233,7 +234,11 @@ export default async function WebsitePage({ params, searchParams }: { params: Pr
 
       {tab === 'settings' ? (
       <Card title="Settings" description="Language, timezone, internal-link line, editor and per-site overrides.">
-        <WebsiteForm initial={initial} categories={site.categories.map((c) => ({ id: c.id, name: c.name }))} />
+        <WebsiteForm
+          initial={initial}
+          categories={site.categories.map((c) => ({ id: c.id, name: c.name }))}
+          globalEndLink={{ previousArticleLink: settings.seo.previousArticleLink, endLinkTarget: settings.seo.endLinkTarget }}
+        />
       </Card>
       ) : null}
 

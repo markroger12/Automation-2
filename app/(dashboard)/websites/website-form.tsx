@@ -6,7 +6,8 @@ import { Save } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/client/api';
 import { PRESET_COUNTRIES } from '@/lib/domain';
 import { Button, useToast } from '@/components/client';
-import { Checkbox, Field, Input, Select, Textarea } from '@/components/form';
+import { Checkbox, Field, Input, Select, Switch, Textarea } from '@/components/form';
+import { endLinkChoice, endLinkOverride, toggleEndLink, type EndLinkChoice } from '@/lib/end-link';
 
 export interface WebsiteFormValues {
   id?: string;
@@ -34,7 +35,7 @@ export interface WebsiteFormValues {
       internalLinks?: boolean;
       previousArticleLink?: boolean;
       relatedArticleLink?: boolean;
-      endLinkTarget?: 'previous' | 'related' | 'random';
+      endLinkTarget?: 'previous' | 'related';
       rankMathTargetScore?: number;
       reviewThreshold?: number;
       rankMathMode?: 'required' | 'if-installed' | 'off';
@@ -67,7 +68,23 @@ const tri = (v: boolean | undefined): Tri => (v === undefined ? '' : v ? 'on' : 
 const fromTri = (v: Tri): boolean | undefined => (v === '' ? undefined : v === 'on');
 const optNum = (v: string): number | undefined => (v.trim() === '' ? undefined : Number(v));
 
-export function WebsiteForm({ initial, categories = [], onSaved }: { initial: WebsiteFormValues; categories?: { id: string; name: string }[]; onSaved?: (id: string) => void }) {
+/** The global end-line settings (Settings → SEO, links & images): what a website follows until it chooses its own. */
+export interface GlobalEndLink {
+  previousArticleLink: boolean;
+  endLinkTarget: string;
+}
+
+export function WebsiteForm({
+  initial,
+  categories = [],
+  onSaved,
+  globalEndLink = { previousArticleLink: true, endLinkTarget: 'previous' },
+}: {
+  initial: WebsiteFormValues;
+  categories?: { id: string; name: string }[];
+  onSaved?: (id: string) => void;
+  globalEndLink?: GlobalEndLink;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [values, setValues] = useState(initial);
@@ -90,6 +107,15 @@ export function WebsiteForm({ initial, categories = [], onSaved }: { initial: We
       return { ...s, settingsOverrides: { ...s.settingsOverrides, [group]: next } };
     });
   const err = (k: string) => errors[k];
+  // The end line: two switches, one or the other (owner request 2026-12-19).
+  const endLink = endLinkChoice(values.settingsOverrides.seo, globalEndLink);
+  const setEndLink = (choice: EndLinkChoice | 'global') =>
+    setValues((s) => {
+      const seo = { ...s.settingsOverrides.seo };
+      delete seo.previousArticleLink;
+      delete seo.endLinkTarget;
+      return { ...s, settingsOverrides: { ...s.settingsOverrides, seo: choice === 'global' ? seo : { ...seo, ...endLinkOverride(choice) } } };
+    });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -193,6 +219,40 @@ export function WebsiteForm({ initial, categories = [], onSaved }: { initial: We
 
       <fieldset className="border-app rounded-lg border p-4">
         <legend className="px-1 text-sm font-semibold">Site overrides (empty = global default)</legend>
+        <div className="end-link mb-4" role="group" aria-labelledby="ov-endlink-title">
+          <div id="ov-endlink-title" className="text-sm font-medium">
+            End link: the “Also read” line at the end of each article
+          </div>
+          <div className="mt-2 grid gap-3 md:grid-cols-2">
+            <Switch
+              id="ov-endlink-previous"
+              label="Previous article"
+              help="The article this app wrote before for this website."
+              checked={endLink.choice === 'previous'}
+              onChange={(e) => setEndLink(toggleEndLink(endLink.choice, 'previous', e.target.checked))}
+            />
+            <Switch
+              id="ov-endlink-related"
+              label="Related article (random if none)"
+              help="The most related published post; a random published post when none is related."
+              checked={endLink.choice === 'related'}
+              onChange={(e) => setEndLink(toggleEndLink(endLink.choice, 'related', e.target.checked))}
+            />
+          </div>
+          <p className="text-muted mt-1.5 text-xs">
+            Turning one on turns the other off. There is always a link when the website has a published post; with both off, there is no end link.{' '}
+            {endLink.fromGlobal ? (
+              'Now following Settings → SEO, links & images.'
+            ) : (
+              <>
+                Set for this website.{' '}
+                <button type="button" className="link" onClick={() => setEndLink('global')}>
+                  Follow the global setting
+                </button>
+              </>
+            )}
+          </p>
+        </div>
         <div className="grid gap-4 md:grid-cols-3">
           <Field label="Max words (celebrity final)" htmlFor="ov-words">
             <Input id="ov-words" type="number" value={values.settingsOverrides.content.maxArticleWordCount ?? ''} onChange={(e) => setOv('content', 'maxArticleWordCount', optNum(e.target.value))} />
@@ -218,22 +278,6 @@ export function WebsiteForm({ initial, categories = [], onSaved }: { initial: We
               <option value="off">Off</option>
             </Select>
           </Field>
-          <Field
-            label="End line (“Also read”) links to"
-            htmlFor="ov-endlink"
-            help="Related: the most related published post; when none is related, a random one. There is always a link when the website has a published post."
-          >
-            <Select
-              id="ov-endlink"
-              value={values.settingsOverrides.seo.endLinkTarget ?? ''}
-              onChange={(e) => setOv('seo', 'endLinkTarget', (e.target.value || undefined) as 'previous' | 'related' | 'random' | undefined)}
-            >
-              <option value="">Global default</option>
-              <option value="previous">The previous article</option>
-              <option value="related">A related article (random if none)</option>
-              <option value="random">A random article</option>
-            </Select>
-          </Field>
           <Field label="SEO review threshold" htmlFor="ov-rt">
             <Input id="ov-rt" type="number" value={values.settingsOverrides.seo.reviewThreshold ?? ''} onChange={(e) => setOv('seo', 'reviewThreshold', optNum(e.target.value))} />
           </Field>
@@ -244,7 +288,6 @@ export function WebsiteForm({ initial, categories = [], onSaved }: { initial: We
               ['seo', 'imagesRequired', 'Missing images → review'],
               ['seo', 'externalLinks', 'External links'],
               ['seo', 'internalLinks', 'Internal links'],
-              ['seo', 'previousArticleLink', 'Internal link: end line (“Also read”)'],
               ['seo', 'relatedArticleLink', 'Internal link: related article (middle)'],
               ['workflow', 'manualTitleApproval', 'Manual title approval'],
               ['workflow', 'manualArticleApproval', 'Manual article approval'],

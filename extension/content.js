@@ -17,7 +17,7 @@
   if (window.__basContentLoaded) return;
   window.__basContentLoaded = true;
 
-  const EXTENSION_VERSION = '3.5.10';
+  const EXTENSION_VERSION = '3.5.11';
   const A = globalThis.BASAdapter;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -287,6 +287,20 @@
         else if (generic) answerEl = A.finalAnswerElement(generic) || generic;
       }
       let text = answerEl ? A.toMarkdown(answerEl) : '';
+      let html = answerEl ? answerEl.innerHTML : null;
+      // Owner report (2026-12-19): the page showed the whole answer (9 titles and the “Recommended Title:” line) but
+      // only its first sentence was read (68–72 characters). When what was read is far less than the answer the page
+      // shows, the whole answer is read instead (every part of it, without buttons, pills, reasoning or pop-ups).
+      if (text && !generating && !expectImages && !photoSearch && userEl) {
+        const shown = A.answerPlainText(userEl).length;
+        if (shown > 200 && text.length < shown * 0.5) {
+          const whole = A.wholeAnswerMarkdown(userEl);
+          if (whole.length > text.length * 1.5) {
+            text = whole;
+            html = null;
+          }
+        }
+      }
       // Owner report (2026-12-07): a photo search answered with a row of photos and one caption line; the page showed
       // the answer, but no text was read from it, and the job waited “for the answer to start” 600 s, four times. For a
       // photo search the whole answer, then the text the page shows, are read too, and its pictures count as an answer.
@@ -337,7 +351,7 @@
         progress(expectImages ? (drawing ? 'ChatGPT is creating the image' : images.length ? `checking that the image is finished (${images.length} found)` : 'waiting for the image') : generating ? `generating (${text.length} chars so far)` : text ? 'checking that the answer is complete' : pictures ? `checking that the answer is complete (${pictures} picture(s), no text)` : 'waiting for the answer to start');
       }
       const composerReady = Boolean(A.findComposer()) && (expectImages ? !drawing : !A.findStopButton());
-      if (stable >= (expectImages && imagesReady ? 6 : 3) && composerReady) return { text, html: answerEl ? answerEl.innerHTML : null, images: imagesReady ? images : [] };
+      if (stable >= (expectImages && imagesReady ? 6 : 3) && composerReady) return { text, html, images: imagesReady ? images : [] };
       await sleep(1000);
     }
   }

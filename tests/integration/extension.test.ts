@@ -112,7 +112,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(stats.sends).toBe(1);
     expect(stats.lastPrompt?.replace(/\s+/g, ' ').trim()).toBe('Generate several credible titles for "Tom Kaulitz Heidi Klum". Recommended Title: <best>');
     const ext = await client.workerStatus.findFirst({ where: { kind: 'EXTENSION' } });
-    expect(ext?.version).toBe('3.5.10');
+    expect(ext?.version).toBe('3.5.11');
     const actions = new Set(server.requests.map((r) => r.action));
     for (const a of ['hello', 'claim', 'progress', 'complete']) expect(actions.has(a)).toBe(true);
   });
@@ -529,7 +529,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
   it("owner request: while the desktop app's own ChatGPT tab is connected, Automation Chrome opens no ChatGPT tab and takes no prompt; Search Console still runs", async () => {
     fake = { variant: 'standard', mode: 'normal' };
     // The desktop app's agent said hello (kept fresh for the test).
-    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.10', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
+    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.11', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
     try {
       const req = await request('A prompt for the desktop app');
       const seen = server.requests.length;
@@ -613,6 +613,49 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     await wait(about.job.id, 'NOT_SIGNED_IN');
     expect(browser.searchConsole.clicks()).toBe(1);
   }, 240_000);
+
+  // Owner report 2026-12-19: every TITLES answer failed (“no parseable Recommended Title: line”); the log said “ChatGPT
+  // answer saved (68 chars)” while the page showed a corrected first sentence with a source pill, 9 titles and the
+  // “Recommended Title:” line. The answer is read whole however the page wraps the source.
+  const TITLES_ANSWER = [
+    '**Correction:** Dorothy Sueko Saika was Pat Morita’s mother, not Tony Cox’s wife. Her obituary, published in The Sacramento Bee in September 2009, confirms this relationship.',
+    '',
+    ...[
+      'Who Was Dorothy Sueko Saika? Meet Pat Morita’s Mother',
+      'Dorothy Sueko Saika: Her Life, Family, and Legacy',
+      'Dorothy Sueko Saika: The Mother of The Karate Kid Star Pat Morita',
+      'Dorothy Sueko Saika: Exploring Pat Morita’s Family Roots',
+      'Dorothy Sueko Saika: Biography, Children, and Family History',
+      'Dorothy Sueko Saika: Remembering the Life of Pat Morita’s Mother',
+      'Dorothy Sueko Saika: What We Know About Her Life and Family',
+      'Dorothy Sueko Saika: A Look at Her Life and Japanese American Heritage',
+      'Dorothy Sueko Saika: From Her California Roots to Her Family Legacy',
+    ].map((t, i) => `${i + 1}. ${t}`),
+    '',
+    'Recommended Title: Who Was Dorothy Sueko Saika? Meet Pat Morita’s Mother',
+  ].join('\n');
+  for (const [citedAnswer, turnMarkup] of [
+    ['trailing-block', 'standard'],
+    ['split-assistant', 'standard'],
+    ['pill-markdown', 'units'],
+  ] as const) {
+    it(`owner report: a titles answer with a source pill is read whole (${citedAnswer})`, async () => {
+      fake = { variant: 'standard', mode: 'normal', ...(turnMarkup === 'units' ? { turnMarkup } : {}), citedAnswer, answers: [TITLES_ANSWER] };
+      browser = await launchWithExtension({ serverOrigin: server.origin, key, config: () => fake });
+      const req = await request('Write 9 SEO titles for Dorothy Sueko Saika. End with: Recommended Title: <best title>');
+      const done = await responseDone(req.responseId, 60_000);
+      expect(done.error).toBeNull();
+      expect(done.status).toBe('COMPLETED');
+      expect(done.resultText!.length).toBeGreaterThan(500);
+      expect(done.resultText).toContain('9. Dorothy Sueko Saika: From Her California Roots to Her Family Legacy');
+      expect(done.resultText).not.toContain('legacy.com');
+      const { parseTitles } = await import('@/modules/celebrity-writer/parsers');
+      const parsed = parseTitles(done.resultText!);
+      expect(parsed.recommended).toBe('Who Was Dorothy Sueko Saika? Meet Pat Morita’s Mother');
+      expect(parsed.options).toHaveLength(9);
+      expect((await fakeStats()).sends).toBe(1);
+    });
+  }
 
   it('owner report: an answer in a writing block is saved without its “Writing” label', async () => {
     fake = { variant: 'standard', mode: 'normal', turnMarkup: 'units', writingBlock: true, answers: ['Lola Simone Rock is the eldest daughter of Chris Rock.\n\n## Who Is Lola Simone Rock?\n\nShe was born in 2002.'] };
@@ -807,7 +850,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
       expect(copies.length).toBe(before + 1);
       const text = readPageCopy(copies[0].name)!.toString('utf8');
       const copy = JSON.parse(text) as { kind: string; stage: string; extension: string; report: string; answer: { tag: string }[] };
-      expect(copy).toMatchObject({ kind: 'chatgpt-gallery', stage: 'waiting for the answer', extension: '3.5.10' });
+      expect(copy).toMatchObject({ kind: 'chatgpt-gallery', stage: 'waiting for the answer', extension: '3.5.11' });
       expect(copy.report).toBe(snap.answerArea);
       expect(copy.answer.length).toBeGreaterThan(0);
       // Neither the prompt nor any chat text is in it.
@@ -836,7 +879,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(copies[0].kind).toBe('chatgpt-gallery');
     const text = readPageCopy(copies[0].name)!.toString('utf8');
     const copy = JSON.parse(text) as { kind: string; said: number; large: number; extension: string; stop: string; gallery: { tag: string }[]; opened: { dialogFound: boolean; dialog: { tag: string; name?: string }[] } };
-    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.10' });
+    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.11' });
     expect(copy.stop).toMatch(/step \d+: /);
     expect(copy.gallery.some((e) => e.tag === 'img')).toBe(true);
     expect(copy.opened.dialogFound).toBe(true);

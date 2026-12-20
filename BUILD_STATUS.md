@@ -6430,6 +6430,36 @@ npx vitest run                     # 86 files, 614 tests passed
 npx next build                     # passes
 ```
 
+## Owner report (2026-12-20): “Approve despite review reasons…” does nothing
+
+**What the owner saw:** a Safe Bio article (“evelyn melendez”, Pairmagazine) stopped at **One person, one website**, because the same person already has an article on Newswritten. Pressing **Approve despite review reasons…** did nothing.
+
+**Cause:**
+- The button asked for the reason with `window.prompt()`.
+- Electron does not support `window.prompt()`: it returns nothing, so the button stopped silently and no request was sent.
+- The same was true of **Save as a template** (new campaign) and **Mark verified** (Recovery).
+- The stop itself was correct, and the server side of “write it anyway” worked.
+
+**Fix:**
+- New `useAskText()` (`src/components/ask-text.tsx`): the app's own dialog for a short text answer (title, explanation, a minimum length, Ctrl+Enter to confirm). The confirm button stays disabled until the answer is long enough.
+- The article page, the new-campaign page and Recovery use it instead of `window.prompt()`.
+- On a stopped Safe Bio article the dialog says what it does: “Write this article anyway?”, the reason is saved with the article and in the audit log, and only that stop passes (the fact check and the quality gate still apply).
+- A guard test fails if `prompt('…')` comes back anywhere in `app/`, `src/` or `desktop/`.
+
+**Checks:**
+- `tests/unit/no-window-prompt.test.ts` (new): no `prompt('…')` call in the app's code. It finds the old line.
+- `tests/unit/safe-bio-writer.test.ts`: the one-person-one-website stop, then the owner's reason, then the article continues to the WordPress step; the reason is in `safeOverrides` and shown as a warning.
+- **In Chromium with `window.prompt` returning nothing (as in Electron):** a Safe Bio article held at One person, one website: the button opens the dialog, confirm is disabled until typing, the request returns 200, and the article is queued again with the reason saved and an audit row. No console errors.
+
+**Not verified here:** the Windows desktop app itself (the dialog is ordinary page code, the same in both).
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 87 files, 615 tests passed
+npx next build                     # passes
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

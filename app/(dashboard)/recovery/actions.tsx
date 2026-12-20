@@ -4,13 +4,15 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/client/api';
 import { Button, useToast } from '@/components/client';
+import { useAskText } from '@/components/ask-text';
 
 export function IncidentActions({ id, hasTask }: { id: string; hasTask: boolean }) {
   const toast = useToast();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
+  const askText = useAskText();
   const run = async (action: 'resolve' | 'dismiss' | 'resume-task' | 'retry-task') => {
-    const note = action === 'resolve' ? (window.prompt('What did you verify? (saved with the incident)') ?? undefined) : undefined;
+    const note = action === 'resolve' ? ((await askText.ask({ title: 'Mark verified', description: 'Saved with the incident.', label: 'What did you verify?', confirmLabel: 'Mark verified', multiline: true, minLength: 1 })) ?? undefined) : undefined;
     if (action === 'resolve' && note === undefined) return;
     setBusy(action);
     try {
@@ -25,6 +27,7 @@ export function IncidentActions({ id, hasTask }: { id: string; hasTask: boolean 
   };
   return (
     <div className="flex flex-wrap justify-end gap-1">
+      {askText.dialog}
       {hasTask ? (
         <>
           <Button size="sm" onClick={() => void run('resume-task')} loading={busy === 'resume-task'} title="Resume from the saved checkpoint (no reset)">

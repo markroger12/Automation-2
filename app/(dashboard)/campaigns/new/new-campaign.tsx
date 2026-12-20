@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { useAskText } from '@/components/ask-text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Eye, Save, Upload } from 'lucide-react';
 import { api } from '@/lib/client/api';
@@ -71,6 +72,7 @@ const FILTERS = [
 export function NewCampaign() {
   const router = useRouter();
   const toast = useToast();
+  const askText = useAskText();
   const fileRef = useRef<HTMLInputElement>(null);
   const [sites, setSites] = useState<Site[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -146,7 +148,7 @@ export function NewCampaign() {
   }
 
   async function saveAsTemplate() {
-    const tname = window.prompt('Template name');
+    const tname = await askText.ask({ title: 'Save as a template', label: 'Template name', confirmLabel: 'Save template', minLength: 1 });
     if (!tname?.trim()) return;
     try {
       await api('/api/campaigns/templates', { body: { name: tname.trim(), websiteId, defaultWriter, options } });
@@ -179,6 +181,7 @@ export function NewCampaign() {
 
   return (
     <div className="space-y-6">
+      {askText.dialog}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card title="Keywords" description="One per line · “keyword | secondary1, secondary2 | example title” · CSV with headers (keyword, secondary_keywords, title, website, category, kind, language, priority, notes) · or columns pasted from a spreadsheet. Up to 1,000 rows.">
           <Textarea aria-label="Keywords" rows={14} className="font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} placeholder={'Tom Kaulitz Heidi Klum | Tokio Hotel, wedding | Tom & Heidi: Their Story\nHow to Install WordPress\nbest free vpn apps'} />

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useAskText } from '@/components/ask-text';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Ban, Download, ExternalLink, Play, RotateCcw, Trash2 } from 'lucide-react';
@@ -26,6 +27,7 @@ type TabId = (typeof BASE_TABS)[number];
 
 export function ArticleDetailView({ initial, initialTab }: { initial: SerializedTaskDetail; initialTab?: string }) {
   const toast = useToast();
+  const askText = useAskText();
   const router = useRouter();
   const [task, setTask] = useState(initial);
   const [tab, setTab] = useState<TabId>((BASE_TABS as readonly string[]).includes(initialTab ?? '') ? (initialTab as TabId) : 'overview');
@@ -101,7 +103,19 @@ export function ArticleDetailView({ initial, initialTab }: { initial: Serialized
   async function reviewAction(kind: 'allow-duplicate' | 'override-quality') {
     let body: unknown = undefined;
     if (kind === 'override-quality') {
-      const reason = window.prompt('Why is this acceptable? (saved in the audit log)');
+      // The app's own dialog: the desktop app does not support window.prompt (owner report: the button did nothing).
+      const safe = task.moduleKey === 'safe-bio-writer' && /Safe Bio Writer:/.test(String(task.reviewReasons ?? ''));
+      const reason = await askText.ask({
+        title: safe ? 'Write this article anyway?' : 'Approve despite review reasons',
+        description: safe
+          ? 'Your reason is saved with the article and in the audit log. It lets only this stop pass: the later checks (fact check, quality gate) still apply.'
+          : 'Your reason is saved in the audit log.',
+        label: 'Why is this acceptable?',
+        placeholder: safe ? 'e.g. This article is for a different reader than the one on my other website' : undefined,
+        confirmLabel: safe ? 'Write it anyway' : 'Approve',
+        multiline: true,
+        minLength: 3,
+      });
       if (!reason) return;
       body = { reason };
     }
@@ -137,6 +151,7 @@ export function ArticleDetailView({ initial, initialTab }: { initial: Serialized
 
   return (
     <>
+      {askText.dialog}
       <PageHeader
         eyebrow={
           <BackLink fallbackHref="/queue" fallbackLabel="Article Queue" />

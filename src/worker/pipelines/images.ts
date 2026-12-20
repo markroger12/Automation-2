@@ -20,7 +20,7 @@ import { faceFingerprint, fingerprintDistance, pictureSharpness, SAME_FACES_BITS
 import type { StageManifest } from '@/modules/types';
 import type { PipelineContext, PipelineStage, StageResult } from '../pipeline/types';
 import { bind, waiting } from './common';
-import { imagesKindFor } from '@/lib/writers/rules';
+import { imagesKindFor, photoSourceFor } from '@/lib/writers/rules';
 
 /**
  * IMAGES: a 16:9 featured image (site template: photo/illustration, title,
@@ -536,7 +536,8 @@ async function celebrityImages(ctx: PipelineContext): Promise<StageResult> {
         if (!galleryNotes.includes(note)) galleryNotes.push(note);
       }
     }
-    const source = ctx.config.celebrityPhotoSource ?? 'chatgpt';
+    // The Safe Bio Writer: only licensed photos (Wikimedia Commons) and the owner's uploads.
+    const source = photoSourceFor(ctx.task.moduleKey, ctx.config.celebrityPhotoSource);
     const timeoutMs = settings.advanced.linkCheckTimeoutSec * 1000 * 2;
     // Without uploads at least 4 photos to choose from; with uploads, only what the places still need.
     const enough = uploads.length ? places : Math.max(4, places);
@@ -662,7 +663,7 @@ async function celebrityImages(ctx: PipelineContext): Promise<StageResult> {
   const single = usable.filter((a) => !collages.has(a.id));
   // Owner report: with one photo, the two-photo featured design became the built-in single-photo design. Owner
   // decision: before that, ChatGPT is asked for photos once more, in a new chat (the photos found so far stay).
-  if (featuredNeeds >= 2 && single.length < featuredNeeds && !state.moreSearched && !state.uploadsOnly && (ctx.config.celebrityPhotoSource ?? 'chatgpt') !== 'commons' && galleryIds.length < 10) {
+  if (featuredNeeds >= 2 && single.length < featuredNeeds && !state.moreSearched && !state.uploadsOnly && photoSourceFor(ctx.task.moduleKey, ctx.config.celebrityPhotoSource) !== 'commons' && galleryIds.length < 10) {
     const res = await ctx.askChatGPT('IMAGE_SEARCH', { person_name: name }, { part: 'gallery-more', newChat: true, expectGallery: true });
     if (res.status === 'waiting') return waiting(`Waiting for ChatGPT: more photos of ${name} for the ${featuredNeeds}-photo featured design`);
     await ctx.progress(`Saving gallery photos of ${name}…`);

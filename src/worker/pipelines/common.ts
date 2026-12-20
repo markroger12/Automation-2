@@ -1,6 +1,6 @@
 import { db } from '@/lib/db';
 import { isCelebrityModule } from '@/lib/domain';
-import { categoryIsAutomatic } from '@/lib/writers/rules';
+import { categoryIsAutomatic, hasKeywordTarget } from '@/lib/writers/rules';
 import { isCustomKey } from '@/lib/writers/types';
 import { parseJson, stringArray } from '@/lib/json';
 import { NeedsReviewError } from '@/lib/pipeline-errors';
@@ -77,7 +77,7 @@ export function precheck(manifest: StageManifest): PipelineStage {
   });
 }
 
-const contentWords = (s: string) => [...new Set(s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])].filter((w) => w.length > 2 && !STOPWORDS.has(w));
+export const contentWords = (s: string) => [...new Set(s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])].filter((w) => w.length > 2 && !STOPWORDS.has(w));
 
 export function duplicatePrecheck(manifest: StageManifest): PipelineStage {
   return bind(manifest, {
@@ -269,8 +269,9 @@ export function seoReportFor(ctx: PipelineContext, html: string) {
     quickBioRows: ctx.config.quickBioRows,
     maxWords: ctx.config.maxWords,
     wordRange: wordRangeFor(t.moduleKey, ctx.config),
-    minKeywordOccurrences: ctx.config.minKeywordOccurrences,
-    maxKeywordOccurrences: ctx.config.maxKeywordOccurrences,
+    // No keyword-count target for the Safe Bio Writer (the advisory check then only asks for a few natural mentions).
+    minKeywordOccurrences: hasKeywordTarget(t.moduleKey) ? ctx.config.minKeywordOccurrences : 0,
+    maxKeywordOccurrences: hasKeywordTarget(t.moduleKey) ? ctx.config.maxKeywordOccurrences : 99,
     densityCeilingPct: ctx.config.keywordDensityCeilingPct,
     externalLinksEnabled: ctx.config.externalLinks,
     // The end line is expected when its switch is on (owner request 2026-11-15: each link can be turned off).
@@ -303,7 +304,7 @@ export function qualityGate(manifest: StageManifest): PipelineStage {
       const categoryValid = Boolean(t.categoryId && site.categories.some((c) => c.id === t.categoryId));
       const assemblyNotes = ctx.stageJson<{ warnings: string[] }>('ASSEMBLY')?.warnings ?? [];
       const extraWarnings: string[] = [];
-      for (const key of ['DUPLICATE_PRECHECK', 'EXTERNAL_LINKS', 'INTERNAL_LINKS', 'IMAGES', 'HUMANIZE', 'RESEARCH_EVIDENCE', 'QUICK_BIO', 'FAQS']) {
+      for (const key of ['DUPLICATE_PRECHECK', 'EXTERNAL_LINKS', 'INTERNAL_LINKS', 'IMAGES', 'HUMANIZE', 'RESEARCH_EVIDENCE', 'QUICK_BIO', 'FAQS', 'ONE_SITE', 'RESEARCH_DOSSIER', 'FACT_CHECK']) {
         const w = ctx.stageJson<{ warnings?: string[] }>(key)?.warnings ?? [];
         extraWarnings.push(...w.map((x) => `${key}: ${x}`));
       }
@@ -334,6 +335,8 @@ export function qualityGate(manifest: StageManifest): PipelineStage {
       const ev = await evaluateArticleEvidence(t.id, articleHtml(ctx));
       for (const h of ev.hardStops) result.hardStops.push({ code: 'RESEARCH_LEAK', message: h, source: 'ASSEMBLY' });
       for (const w of ev.warnings) result.warnings.push({ code: 'EVIDENCE', message: w, source: 'RESEARCH_EVIDENCE' });
+      // Safe Bio Writer: birth, family, death or money claims the fact check could not verify keep the draft from publishing.
+      for (const h of ctx.stageJson<{ hardStops?: string[] }>('FACT_CHECK')?.hardStops ?? []) result.hardStops.push({ code: 'FACT_CHECK', message: h, source: 'FACT_CHECK' });
       if (dup.highest === 'HIGH' && !dup.overridden) result.hardStops.push(dupFinding('DUPLICATE_WORDING'));
       else if (dup.highest === 'MEDIUM' && !dup.overridden) result.warnings.push(dupFinding('DUPLICATE_SIMILAR'));
       result.passed = result.hardStops.length === 0;

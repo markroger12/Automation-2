@@ -184,6 +184,7 @@ export function normalizeWriter(value: string | null | undefined): ActiveModuleK
   if (['celebrity', 'celeb', 'person', 'people', 'promi', 'celebrity article writer'].includes(v)) return 'celebrity-writer';
   if (['celebrity 2', 'celebrity2', 'celebrity-2', 'celeb 2', 'celeb2', 'promi 2', 'celebrity 2 article writer'].includes(v)) return 'celebrity2-writer';
   if (['tigram', 'general', 'topic', 'allgemein', 'tigram article writer'].includes(v)) return 'tigram-writer';
+  if (['safe bio', 'safe-bio', 'safebio', 'safe', 'safe bio writer'].includes(v)) return 'safe-bio-writer';
   // The owner's active writers, by key, name or short name.
   const custom = activeCustomWriters().find((w) => w.key === v || w.name.toLowerCase() === v || w.shortName.toLowerCase() === v);
   return custom ? (custom.key as ActiveModuleKey) : null;

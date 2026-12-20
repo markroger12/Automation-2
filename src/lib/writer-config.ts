@@ -8,10 +8,13 @@ import { customFaqRule, customWordRange } from './writers/rules';
  */
 export const CELEBRITY2_FAQ_COUNT = 5;
 export const CELEBRITY2_WORD_RANGE: [number, number] = [1300, 1600];
+export const SAFE_BIO_WORD_RANGE: [number, number] = [400, 2400];
 
 export function expectedFaqCount(moduleKey: string, config: Pick<EffectiveTaskConfig, 'faqCount' | 'tigramFaqCount'>): number {
   if (moduleKey === 'tigram-writer') return config.tigramFaqCount;
   if (moduleKey === 'celebrity2-writer') return CELEBRITY2_FAQ_COUNT;
+  // Safe Bio Writer: FAQs are optional (0–3, only questions the article does not answer).
+  if (moduleKey === 'safe-bio-writer') return 0;
   const custom = customFaqRule(moduleKey);
   if (custom) return custom.count;
   return config.faqCount;
@@ -20,6 +23,8 @@ export function expectedFaqCount(moduleKey: string, config: Pick<EffectiveTaskCo
 /** Word range checked by the SEO check, or null (the Celebrity writer: at most `maxWords`). */
 export function wordRangeFor(moduleKey: string, config: Pick<EffectiveTaskConfig, 'tigramWordRange'>): [number, number] | null {
   if (moduleKey === 'celebrity2-writer') return CELEBRITY2_WORD_RANGE;
+  // Safe Bio Writer: length follows the verified facts (short is fine); only a sanity range.
+  if (moduleKey === 'safe-bio-writer') return SAFE_BIO_WORD_RANGE;
   const custom = customWordRange(moduleKey);
   if (custom) return custom;
   if (moduleKey !== 'tigram-writer') return null;

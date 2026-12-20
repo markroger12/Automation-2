@@ -306,5 +306,14 @@ describe('Safe Bio Writer end to end (scripted ChatGPT)', () => {
     expect(final.status).toBe('NEEDS_REVIEW');
     expect(final.message).toMatch(/already has an article on your other website Family Stars/);
     expect(await client.chatGPTResponse.count({ where: { taskId: task.id } })).toBe(0);
+    // Owner report (2026-12-20, “evelyn melendez”): approving with a reason writes it anyway on this website.
+    const actions = await import('@/lib/tasks/actions');
+    await actions.overrideQuality(task.id, { reason: 'Different readers: this is the German site' });
+    const after = await drive(task.id);
+    expect(after.status).toBe('LOGIN_REQUIRED');
+    const opts = JSON.parse((await client.articleTask.findUniqueOrThrow({ where: { id: task.id } })).options);
+    expect(opts.safeOverrides).toEqual({ 'one-site': 'Different readers: this is the German site' });
+    const oneSite = JSON.parse((await client.articleStage.findFirstOrThrow({ where: { taskId: task.id, key: 'ONE_SITE' } })).outputJson ?? '{}');
+    expect(oneSite.warnings[0]).toMatch(/^Written anyway by the owner \(Different readers: this is the German site\)/);
   });
 });

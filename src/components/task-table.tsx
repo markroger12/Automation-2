@@ -203,6 +203,7 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
           <option value="celebrity-writer">Celebrity Article Writer</option>
           <option value="celebrity2-writer">Celebrity 2 Article Writer</option>
           <option value="tigram-writer">Tigram Article Writer</option>
+          <option value="safe-bio-writer">Safe Bio Writer</option>
           {allCustomWriters().map((w) => (
             <option key={w.key} value={w.key}>
               {w.name}

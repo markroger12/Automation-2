@@ -2,12 +2,13 @@ import { registerPipeline } from './pipeline/registry';
 import { celebrityPipeline } from './pipelines/celebrity';
 import { celebrity2Pipeline } from './pipelines/celebrity2';
 import { tigramPipeline } from './pipelines/tigram';
+import { safeBioPipeline } from './pipelines/safe-bio';
 import { validateManifest } from '@/modules/types';
 import { registerCustomPipelines } from './pipelines/custom';
 
-/** Registers the active writer pipelines (Celebrity, Celebrity 2, Tigram; Celebrity Writer 2.0 is retired). */
+/** Registers the active writer pipelines (Celebrity, Celebrity 2, Tigram, Safe Bio; Celebrity Writer 2.0 is retired). */
 export function registerBuiltInPipelines(): void {
-  for (const def of [celebrityPipeline, celebrity2Pipeline, tigramPipeline]) {
+  for (const def of [celebrityPipeline, celebrity2Pipeline, tigramPipeline, safeBioPipeline]) {
     const problems = validateManifest(def.manifest);
     if (problems.length) throw new Error(`Invalid pipeline ${def.moduleKey}: ${problems.join('; ')}`);
     registerPipeline(def);

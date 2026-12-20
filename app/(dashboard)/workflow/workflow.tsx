@@ -90,7 +90,7 @@ interface PreviewRow {
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const WRITER_WORD: Record<string, string> = { CELEBRITY: 'celebrity', CELEBRITY2: 'celebrity 2', TIGRAM: 'tigram' };
+const WRITER_WORD: Record<string, string> = { CELEBRITY: 'celebrity', CELEBRITY2: 'celebrity 2', TIGRAM: 'tigram', SAFEBIO: 'safe bio' };
 /** A keyword's writer in the table: the built-in word, or the owner's writer's short name. */
 const writerWord = (type: string) => WRITER_WORD[type] ?? (type.startsWith('custom-') ? moduleShortName(type) : type.toLowerCase());
 /** A writer the owner gave a keyword (chosen, or by their website's or writer's keyword rules): it beats the workflow's writer. */

@@ -2,6 +2,7 @@ import type { ModuleManifest } from './types';
 import { celebrityManifest } from './celebrity-writer/manifest';
 import { celebrity2Manifest } from './celebrity2-writer/manifest';
 import { tigramManifest } from './tigram-writer/manifest';
+import { safeBioManifest } from './safe-bio-writer/manifest';
 import { customManifest } from './custom/manifest';
 import { activeCustomWriters, customWriter } from '@/lib/writers/catalog';
 
@@ -11,7 +12,7 @@ import { activeCustomWriters, customWriter } from '@/lib/writers/catalog';
  * retired: it is not registered here, cannot be selected or queued, and survives only as an archival identifier on
  * historical records.
  */
-export const ACTIVE_MODULES: readonly ModuleManifest[] = [celebrityManifest, celebrity2Manifest, tigramManifest];
+export const ACTIVE_MODULES: readonly ModuleManifest[] = [celebrityManifest, celebrity2Manifest, tigramManifest, safeBioManifest];
 
 /** A writer's steps: built-in, or one of the owner's writers (drafts and archived ones too, for their articles). */
 export function getManifest(key: string): ModuleManifest | undefined {

@@ -7,6 +7,7 @@
  * Client-safe: no Node imports.
  */
 import { CELEBRITY2_ARTICLE_PROMPT } from './celebrity2-writer/prompt';
+import { SAFE_ARTICLE_PROMPT, SAFE_FACT_CHECK_PROMPT, SAFE_RESEARCH_PROMPT, SAFE_TITLES_PROMPT } from './safe-bio-writer/prompts';
 
 export interface PromptVariableDoc {
   name: string;
@@ -18,7 +19,7 @@ export interface PromptVariableDoc {
 }
 
 export interface PromptDefault {
-  moduleKey: 'celebrity-writer' | 'celebrity2-writer' | 'tigram-writer' | 'shared';
+  moduleKey: 'celebrity-writer' | 'celebrity2-writer' | 'tigram-writer' | 'safe-bio-writer' | 'shared';
   stageKey: string;
   name: string;
   description: string;
@@ -207,6 +208,60 @@ Do not write an article; one short caption line is enough.`,
       v('language_variant', 'Article language: “US English”, or “German” on German websites', true, 'input'),
     ],
     content: CELEBRITY2_ARTICLE_PROMPT,
+  },
+  // Safe Bio Writer (owner request 2026-12-20): research with sources → titles → article from the fact sheet → fact check.
+  {
+    moduleKey: 'safe-bio-writer',
+    stageKey: 'RESEARCH_DOSSIER',
+    name: 'Safe Bio — Research with sources',
+    description: 'Research only: a fact sheet with a source for every fact, what is not documented, conflicts, errors other sites repeat, privacy flags and a WRITE / SHORT / SKIP verdict, as one JSON block.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [KEYWORD, SECONDARY, EXAMPLE_TITLE, v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input'), COUNTRY],
+    content: SAFE_RESEARCH_PROMPT,
+  },
+  {
+    moduleKey: 'safe-bio-writer',
+    stageKey: 'TITLES',
+    name: 'Safe Bio — Titles',
+    description: 'Title options from the checked facts only; then a “Recommended Title:” line. Titles promising unconfirmed facts are dropped by the app.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [KEYWORD, EXAMPLE_TITLE, COUNTRY, v('dossier', 'The checked fact sheet (JSON) from the research step', true, 'stage')],
+    content: SAFE_TITLES_PROMPT,
+  },
+  {
+    moduleKey: 'safe-bio-writer',
+    stageKey: 'ARTICLE',
+    name: 'Safe Bio — Article',
+    description: 'The article from the checked fact sheet only: SEO lines, the answer first, unique facts and attributed quotes, optional facts table and up to 3 FAQs, a sources list.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [
+      v('selected_title', 'The approved title', true, 'stage'),
+      KEYWORD,
+      v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input'),
+      COUNTRY,
+      v('dossier', 'The checked fact sheet (JSON) from the research step', true, 'stage'),
+      v('facts_heading', 'Heading of the optional facts table (“Facts at a Glance” / “Steckbrief”)', true, 'settings'),
+      v('faq_heading', 'Heading of the optional FAQs', true, 'settings'),
+      v('sources_heading', 'Heading of the sources list (“Sources” / “Quellen”)', true, 'settings'),
+    ],
+    content: SAFE_ARTICLE_PROMPT,
+  },
+  {
+    moduleKey: 'safe-bio-writer',
+    stageKey: 'FACT_CHECK',
+    name: 'Safe Bio — Fact check',
+    description: 'In a new chat: every sentence checked against the fact sheet and its sources; unsupported ones removed, nothing added; a JSON report at the end.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [v('dossier', 'The checked fact sheet (JSON) from the research step', true, 'stage'), v('article', 'The article from the ARTICLE step, with its SEO lines', true, 'stage')],
+    content: SAFE_FACT_CHECK_PROMPT,
   },
   {
     moduleKey: 'tigram-writer',

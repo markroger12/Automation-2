@@ -6355,6 +6355,81 @@ npx vitest run --config vitest.integration.config.ts tests/integration/links.tes
 
 **Not verified here:** the live ChatGPT page itself (only the owner's screenshots of it). The articles that failed need **Retry**; their finished steps are not repeated.
 
+## Owner request (2026-12-20): the Safe Bio Writer
+
+The owner's sites were hit by Google's 2025–2026 updates. They asked for deep research (two reports in `reports/`, kept local, not in git) and then for "a writer so the articles do not get hit, now and in the coming updates".
+
+**What was built:** a new, separate writer, **Safe Bio Writer** (`safe-bio-writer`, workflow type `SAFEBIO`). The other writers are unchanged.
+
+**Steps** (`src/modules/safe-bio-writer/`, `src/worker/pipelines/safe-bio.ts`):
+1. Pre-check, then the duplicate pre-check (shared).
+2. **ONE_SITE:** stops when another of the owner's websites already has an article (or a published post) about this person.
+3. **RESEARCH_DOSSIER:** ChatGPT researches first and answers with one JSON fact sheet:
+   - every fact with source URL, outlet, date, source type and confirmations;
+   - what is not documented, conflicts, errors other sites repeat, the news hook, unique facts and privacy flags;
+   - a WRITE / SHORT / SKIP verdict.
+4. **The code applies the rules** (`applySafeGates`):
+   - **Sources:** no bio, net-worth, age/height, fan-wiki or forum site counts as a source.
+   - **Birth, family, death and money facts** need 2 confirmations or one primary source (own words, interview, memoir, obituary, record). Money facts are kept only for public figures in their own right.
+   - **Stops before writing** for a child (never, even on approval), a private person, an unconfirmed identity, a SHORT or SKIP verdict, fewer than 3 reliable source websites, or no unique fact.
+   - **What the owner sees:** the research and what was left out (and why) are written to the Research tab.
+   - **Rejected values stay out of the prompts.** A rejected fact reaches the later prompts only as its kind (e.g. "birth date / age (no reliable source)"). A unit test caught the first version passing "$1 million" along.
+5. **TITLES:** from the checked fact sheet only. Titles promising net worth, age, marriage or children without a matching checked fact are dropped (`titleOverpromises`).
+6. **ARTICLE:** from the checked fact sheet only.
+   - **Content:** answer first, unique facts, attributed quotes, corrections of common errors, an optional facts table (checked rows only), up to 3 optional FAQs, and a Sources list.
+   - **No targets:** no keyword counts, no word count, no SEO brief appended.
+7. **FACT_CHECK:** in a new chat (`newChat`).
+   - Every sentence is checked against the fact sheet and its sources; unsupported ones are removed, and nothing may be added.
+   - **Rewrite guard** (`factCheckRewrote`): a version that is longer, or whose sentences are mostly new, is asked again.
+   - **Unresolved claims:** a birth, family, death or money claim becomes a quality-gate hard stop, so the draft is never published automatically. Other unresolved claims become warnings.
+8. Shared later stages: link check, internal links, images, humanizer, assembly, SEO check, quality gate, approval, WordPress draft, Rank Math and verified complete.
+
+**Other settings for this writer:**
+- **Photos:** Wikimedia Commons only, plus uploads (`photoSourceFor`).
+- **Category:** always the "Celebrity" category.
+- **Order and prompts:** the answer's own order is kept, and the prompts are sent as written.
+- **SEO check:** no FAQ count, an optional facts table, a 400–2,400 word sanity range, and no keyword-count target (`hasKeywordTarget`).
+
+**"Write anyway":**
+- **Approve despite review reasons…** on a stopped Safe Bio article records the reason in `options.safeOverrides[gate]` (`heldBySafeGate` in `src/lib/tasks/actions.ts`) and re-runs only that step.
+- The research is not asked again.
+- It is never a general quality override: fact-check publish blocks still apply.
+- A child is refused (409).
+
+**Also:**
+- the writer is listed in Single Article, Bulk Campaigns, the workflow, the queue filter, Productivity and Prompt Manager (4 prompts, editable);
+- campaign rows can name it "Safe Bio";
+- Preview Prompts labels the fact sheet and article as available later;
+- docs: user guide, wiki (Writers and Prompts), README and the help assistant.
+
+**Checks:**
+- **11 new tests** in `tests/unit/safe-bio-writer.test.ts`:
+  - fact-sheet parsing (typographic quotes in text, trailing comma);
+  - source rules;
+  - fact rules;
+  - every stop;
+  - title promises;
+  - article parsing (optional table and FAQs, sources);
+  - the fact-check rewrite guard;
+  - end to end with scripted ChatGPT on the real engine:
+    - the prompts carry only checked facts, the net-worth title is dropped and the check runs in a new chat;
+    - the unverified family claim blocks publishing;
+    - no FAQ or keyword-count check;
+  - a child is refused even on approval;
+  - a thin subject plus the owner's reason continues without re-asking the research, and the reason is shown;
+  - one person, one website stops before any prompt.
+- **Updated tests:** 4 existing tests that list the writers and prompts (17 → 21 prompts, 3 → 4 built-in writers).
+- **In Chromium:** the writer appears on the Writers page and in Single Article; Preview Prompts shows all four steps with no missing values; no console errors.
+
+**Not verified here:** live ChatGPT answers to these prompts (JSON with web search on), and whether articles written this way hold their rankings. The reports explain why no tool can guarantee that.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 86 files, 614 tests passed
+npx next build                     # passes
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

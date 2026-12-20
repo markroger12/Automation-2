@@ -49,6 +49,7 @@ const GROUPS: { key: string; label: string }[] = [
   { key: 'celebrity-writer', label: 'Celebrity Article Writer' },
   { key: 'celebrity2-writer', label: 'Celebrity 2 Article Writer (titles and photos: the Celebrity writer’s prompts)' },
   { key: 'tigram-writer', label: 'Tigram Article Writer' },
+  { key: 'safe-bio-writer', label: 'Safe Bio Writer (research, titles, article, fact check)' },
   { key: 'shared', label: 'Shared stages' },
 ];
 

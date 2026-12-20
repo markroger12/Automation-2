@@ -10,7 +10,7 @@ import { isCustomKey } from '../writers/types';
 
 /** Prompts of a retired writer (Celebrity Writer 2.0) stay readable as an archive and are never edited or used. */
 export function isArchivedPromptModule(moduleKey: string): boolean {
-  return !isCustomKey(moduleKey) && !['celebrity-writer', 'celebrity2-writer', 'tigram-writer', 'shared'].includes(moduleKey);
+  return !isCustomKey(moduleKey) && !['celebrity-writer', 'celebrity2-writer', 'tigram-writer', 'safe-bio-writer', 'shared'].includes(moduleKey);
 }
 
 function assertEditable(row: { moduleKey: string }) {

@@ -5,6 +5,13 @@
 - **Celebrity Article Writer** — six prompts in one ChatGPT chat: titles, research, long article, final article, FAQs and the Quick Bio table.
 - **Celebrity 2 Article Writer** — your own celebrity prompt: one answer gives the whole article (SEO title, meta description, slug, introduction, the Family Profile table, sections with sources, conclusion and five FAQs). The title step is the Celebrity writer's.
 - **Tigram Article Writer** — general topics, one article prompt, generated images.
+- **Safe Bio Writer** — for celebrities' relatives and lesser-known people, built after the research on Google's 2025–2026 updates:
+  - **Research first:** ChatGPT searches the web and returns a fact sheet with a source for every fact and a WRITE / SHORT / SKIP verdict.
+  - **The app keeps only reliably sourced facts:** no bio or net-worth sites, two sources (or a primary one) for birth, family, death and money facts.
+  - **It stops before writing** for a child (never written), a private person, an unclear identity, a thin subject (fewer than 3 reliable websites), nothing new to say, or a person already on another of your websites. Except for a child, **Approve despite review reasons…** with your reason writes it anyway.
+  - **Titles** only promise confirmed facts; the article uses only the checked facts and ends with a **Sources** list; no keyword counts, no forced FAQ or table.
+  - **A fact check in a new chat** removes unsupported sentences; an unverified birth, family, death or money claim keeps the draft from being published automatically.
+  - **Photos** only from Wikimedia Commons or your uploads.
 
 ![Writers](images/writers.webp)
 

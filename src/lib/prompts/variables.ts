@@ -1,4 +1,5 @@
 import type { EffectiveTaskConfig } from '../settings-schema';
+import { safeHeadings } from '@/modules/safe-bio-writer/dossier';
 import type { TemplateVars } from './template';
 import { languageName, wikipediaSite } from '../chatgpt/language';
 import { expectedFaqCount } from '../writer-config';
@@ -41,6 +42,10 @@ export function baseVariables(input: VariableInput): TemplateVars {
     link_count: Math.min(7, Math.max(5, input.config.maxExternalLinks + 2)),
     wikipedia_site: wikipediaSite(input.language),
     categories: input.categories.join('\n'),
+    // Safe Bio Writer headings (its facts table, FAQs and sources list), in the website's language.
+    facts_heading: safeHeadings(input.language).facts,
+    faq_heading: safeHeadings(input.language).faq,
+    sources_heading: safeHeadings(input.language).sources,
   };
 }
 
@@ -48,6 +53,8 @@ export function baseVariables(input: VariableInput): TemplateVars {
 export const DOWNSTREAM_PLACEHOLDERS: Record<string, string> = {
   selected_title: 'available after TITLES (and title approval)',
   final_article: 'available after the article stage',
+  dossier: 'available after the research step (the checked fact sheet)',
+  article: 'available after the article step',
   rankmath_issues: 'available after the WordPress draft is checked by Rank Math',
   image_brief: 'available after IMAGE_PLAN',
   photo_count: 'available when candidate photos are collected',

@@ -65,6 +65,19 @@ export async function overrideQuality(taskId: string, raw: unknown) {
   const task = await loadTask(taskId);
   await assertIdle(taskId);
   if (heldForWordPressEdits(task)) throw new AppError(409, 'WORDPRESS_EDITS', `Draft #${task.wpPostId ?? ''} was changed in WordPress after the app saved it. ${WORDPRESS_EDITS_CHOICE}`);
+  // Safe Bio Writer stops before writing (owner request 2026-12-20): the owner's reason lets that one stop pass; it is
+  // never a general quality override (publish blocks from the fact check stay). A child is never written.
+  const safe = await heldBySafeGate(taskId, task.moduleKey);
+  if (safe) {
+    if (safe.minor) throw new AppError(409, 'SAFE_CHILD', 'The Safe Bio Writer never writes about children (under 18). Cancel this article.');
+    const opts = parseJson<Record<string, unknown>>(task.options, {});
+    const safeOverrides = { ...((opts.safeOverrides as Record<string, string> | undefined) ?? {}), [safe.gate]: reason };
+    await db.articleTask.update({ where: { id: taskId }, data: { options: JSON.stringify({ ...opts, safeOverrides }), status: 'QUEUED', message: 'Written anyway by the owner (reason recorded).', nextAction: null, reviewReasons: '[]' } });
+    await db.articleStage.updateMany({ where: { taskId, key: safe.stage }, data: { status: 'PENDING', error: null } });
+    await audit('task.safe-override', 'ArticleTask', taskId, { gate: safe.gate, reason });
+    await ensureArticleRun(taskId, 'safe-override');
+    return { ok: true };
+  }
   // “Approve despite review reasons” on a task held by the duplicate pre-check allows the duplicate as well.
   const duplicate = await heldForDuplicate(taskId, task.reviewReasons);
   const options = { ...parseJson<Record<string, unknown>>(task.options, {}), qualityOverride: true, qualityOverrideReason: reason, ...(duplicate ? { allowDuplicate: true } : {}) };
@@ -114,6 +127,17 @@ export async function heldForDuplicate(taskId: string, reviewReasons: string | n
   if (parseJson<string[]>(reviewReasons, []).some((r) => /^(Possible duplicate|Duplicate keyword)/.test(r))) return true;
   const stage = await db.articleStage.findUnique({ where: { taskId_key: { taskId, key: 'DUPLICATE_PRECHECK' } }, select: { status: true } });
   return stage?.status === 'FAILED';
+}
+
+/** Is a Safe Bio Writer task held before writing (one person, one website; or the research)? */
+export async function heldBySafeGate(taskId: string, moduleKey: string): Promise<{ gate: 'one-site' | 'research'; stage: string; minor: boolean } | null> {
+  if (moduleKey !== 'safe-bio-writer') return null;
+  const rows = await db.articleStage.findMany({ where: { taskId, key: { in: ['ONE_SITE', 'RESEARCH_DOSSIER'] }, status: 'FAILED' }, select: { key: true, error: true } });
+  const row = rows.find((r) => r.key === 'ONE_SITE') ?? rows.find((r) => r.key === 'RESEARCH_DOSSIER');
+  if (!row || !(row.error ?? '').trim()) return null;
+  // Only a review stop (“Not written: …” / the other website), not a ChatGPT failure of that stage.
+  if (row.key === 'RESEARCH_DOSSIER' && !/^Not written:/.test(row.error ?? '')) return null;
+  return { gate: row.key === 'ONE_SITE' ? 'one-site' : 'research', stage: row.key, minor: /a child \(under 18\)/.test(row.error ?? '') };
 }
 
 /** Owner confirms an intentional duplicate keyword on the same site. */

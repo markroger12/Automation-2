@@ -128,7 +128,30 @@ The **Ask** button in the top bar (also **Ctrl+K** → “Ask the help assistant
   - Every source link is opened and checked. A link that fails (for example a 404) keeps its text and loses the link.
   - Photos: the Celebrity writer's photo search and your uploads. The article keeps ChatGPT's order: conclusion, then the FAQs.
 - **Tigram Article Writer**: general topics, one article prompt.
-- **Category:** a celebrity article (Celebrity and Celebrity 2) always goes into the website's **“Celebrity”** category (German websites: **“Prominente”**; “Celebrities” and “Promis” count too). Nothing to choose, and ChatGPT is not asked.
+- **Safe Bio Writer** (owner request 2026-12-20, after the research on Google's 2025–2026 updates): a person article that is researched first and fact-checked. Use it for celebrities' relatives and lesser-known people.
+  - **Steps:**
+    1. **One person, one website** — stops when another of your websites already has an article about this person (Google lists running several sites to hide scaled content as spam).
+    2. **Research with sources** — ChatGPT searches the web and returns a fact sheet: every fact with its source page, what is not documented, conflicts between sources, errors other sites repeat, privacy flags, and a verdict: WRITE, SHORT or SKIP.
+    3. **Titles** — only from the checked facts. A title that promises something the research did not confirm (net worth, age, marriage, children) is left out.
+    4. **Article** — written only from the checked fact sheet: the answer first, what other pages lack (unique facts, the person's own words with outlet and year, a short timeline, corrections of common errors), an optional facts table (only checked rows), at most 3 optional FAQs, and a **Sources** list at the end. No keyword counts and no word count.
+    5. **Fact check** — in a new ChatGPT chat, every sentence is checked against the sources. Unsupported sentences are removed; nothing may be added (a version that adds or rewrites is asked again).
+  - **What the app decides in code** (whatever ChatGPT says):
+    - a fact needs a real source address; bio, age/height and net-worth sites, fan wikis and forums are never sources;
+    - birth, family, death and money facts need two sources, or one primary source (the person's own words, an interview, a memoir, an obituary, an official record);
+    - net worth only for public figures in their own right;
+    - a fact that was left out is named only by its kind in the writing prompts (for example "birth date"), never with its value.
+  - **It stops before writing** (the article waits in **Needs review**, the reasons on the article page and the research on the **Research** tab) when:
+    - the person is a **child** (under 18) — never written, also not when you approve;
+    - the person is a **private person** with no public role of their own;
+    - the sources do not clearly confirm who this is or the family relation;
+    - the verdict is SHORT or SKIP;
+    - fewer than **3 reliable websites** stand behind the facts;
+    - the research found nothing that typical pages lack.
+  - **To write it anyway** (not for a child): **Approve despite review reasons…** with your reason. The reason is saved and shown with the article; it lets only that stop pass, not the later checks.
+  - **After the fact check:** a birth, family, death or money claim it could not verify keeps the draft from being published automatically (it is still saved as a WordPress draft for you to check).
+  - **Photos:** only Wikimedia Commons (with credit) and your uploads, no web image search. No photo is fine.
+  - **Category:** like the celebrity writers, always the website's "Celebrity" / "Prominente".
+- **Category:** a celebrity article (Celebrity, Celebrity 2 and Safe Bio) always goes into the website's **“Celebrity”** category (German websites: **“Prominente”**; “Celebrities” and “Promis” count too). Nothing to choose, and ChatGPT is not asked.
   - Without such a category the article waits with a message: create it in WordPress, then Websites → the website → Sync categories.
   - Tigram articles keep the category you choose, or ChatGPT picks one.
 - **Your own writers (Writers → New writer):** build a writer without code.

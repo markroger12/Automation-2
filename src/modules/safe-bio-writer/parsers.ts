@@ -4,6 +4,7 @@ import { normalizeText, stripTags, wordCount } from '@/lib/content/text';
 import { FAQ_RE } from '@/lib/content/assembly';
 import { parseTigramArticle } from '../tigram-writer/parsers';
 import { parseQuickBio, type BioRow, type FaqItem } from '../celebrity-writer/parsers';
+import { findJsonObject, trimLabelLines, unwrapArticle } from './json-block';
 
 export interface SafeArticleParse {
   seoTitle: string | null;
@@ -26,37 +27,30 @@ export { SAFE_HEADINGS, safeHeadings } from './dossier';
 
 const SOURCES_RE = /^(?:sources|quellen|references)\b/i;
 
-/** The fact check's report: the last ```json block of its answer, and the answer without it. */
-export function splitFactCheck(text: string): { article: string; report: { removed: string[]; corrected: string[]; unresolved: { sentence: string; problem: string; type: string }[] } | null } {
-  const blocks = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n```/gi)];
-  const last = blocks[blocks.length - 1];
-  if (!last || last.index === undefined) return { article: text, report: null };
-  let report: { removed: string[]; corrected: string[]; unresolved: { sentence: string; problem: string; type: string }[] } | null = null;
-  try {
-    const body = last[1];
-    let raw: Record<string, unknown> | null = null;
-    for (const repair of [(c: string) => c, (c: string) => c.replace(/,\s*([}\]])/g, '$1'), (c: string) => c.replace(/,\s*([}\]])/g, '$1').replace(/[“”]/g, '"')]) {
-      try {
-        raw = JSON.parse(repair(body)) as Record<string, unknown>;
-        break;
-      } catch {
-        /* try the next repair */
-      }
-    }
-    if (!raw) throw new Error('unreadable report');
-    const strings = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x ?? '').trim()).filter(Boolean) : []);
-    report = {
-      removed: strings(raw.removed),
-      corrected: strings(raw.corrected),
-      unresolved: (Array.isArray(raw.unresolved) ? raw.unresolved : [])
-        .map((u) => u as Record<string, unknown>)
-        .map((u) => ({ sentence: String(u.sentence ?? '').trim(), problem: String(u.problem ?? '').trim().toLowerCase(), type: String(u.type ?? 'other').trim().toLowerCase() }))
-        .filter((u) => u.sentence),
-    };
-  } catch {
-    report = null;
-  }
-  return { article: (text.slice(0, last.index) + text.slice(last.index + last[0].length)).trim(), report };
+type FactCheckReport = { removed: string[]; corrected: string[]; unresolved: { sentence: string; problem: string; type: string }[] };
+
+/** The fact check's report is the JSON object with “removed”, “corrected” or “unresolved”. */
+const isReport = (v: Record<string, unknown>) => ['removed', 'corrected', 'unresolved'].some((k) => k in v);
+
+/**
+ * The fact check's report: the last JSON block of its answer (also with the code block's header read into it, or
+ * written without a code block; see json-block.ts), and the answer without it.
+ */
+export function splitFactCheck(text: string): { article: string; report: FactCheckReport | null } {
+  const hit = findJsonObject(text, isReport, { last: true });
+  if (!hit) return { article: text, report: null };
+  const raw = hit.value;
+  const strings = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x ?? '').trim()).filter(Boolean) : []);
+  const report: FactCheckReport = {
+    removed: strings(raw.removed),
+    corrected: strings(raw.corrected),
+    unresolved: (Array.isArray(raw.unresolved) ? raw.unresolved : [])
+      .filter((u): u is Record<string, unknown> => Boolean(u) && typeof u === 'object')
+      .map((u) => ({ sentence: String(u.sentence ?? '').trim(), problem: String(u.problem ?? '').trim().toLowerCase(), type: String(u.type ?? 'other').trim().toLowerCase() }))
+      .filter((u) => u.sentence),
+  };
+  const rest = trimLabelLines(`${text.slice(0, hit.start)}${text.slice(hit.end)}`);
+  return { article: unwrapArticle(rest), report };
 }
 
 /**

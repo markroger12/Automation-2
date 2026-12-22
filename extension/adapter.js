@@ -941,6 +941,27 @@
     return /^(?:writing|schreiben)$/i.test((el.textContent || '').trim()) && !el.querySelector('p, h1, h2, h3, li, table');
   }
 
+  /**
+   * A code block as Markdown: ```language, the code, ```. ChatGPT shows a header above the code (the language and
+   * “Copy code”); its text is not part of the code (owner report 2026-12-22: the fact check's JSON was read as
+   * “jsonCopy code{…” and the app found no report). Editor-style blocks keep one line per line element.
+   */
+  function codeBlockMd(pre) {
+    const code = pre.querySelector('code');
+    const langMatch = /(?:^|\s)language-([\w#+.-]+)/.exec((code && code.getAttribute('class')) || '');
+    const lang = langMatch ? langMatch[1].toLowerCase() : '';
+    const lines = pre.querySelectorAll('.cm-line');
+    let body;
+    if (lines.length) body = Array.from(lines).map((l) => l.textContent).join('\n');
+    else if (code) body = code.textContent;
+    else {
+      const clone = pre.cloneNode(true);
+      clone.querySelectorAll('button, [role="button"]').forEach((b) => b.remove());
+      body = clone.textContent;
+    }
+    return '```' + lang + '\n' + body.replace(/\n+$/, '') + '\n```';
+  }
+
   function blockMd(root, depth) {
     const parts = [];
     for (const child of root.childNodes) {
@@ -971,7 +992,7 @@
             .join('\n'),
         );
       } else if (tag === 'table') parts.push(tableMd(el));
-      else if (tag === 'pre') parts.push('```\n' + el.textContent.replace(/\n$/, '') + '\n```');
+      else if (tag === 'pre') parts.push(codeBlockMd(el));
       else if (tag === 'blockquote') parts.push(blockMd(el, depth).split('\n').map((l) => `> ${l}`).join('\n'));
       else if (tag === 'hr') parts.push('---');
       else if (writingLabel(el)) continue;

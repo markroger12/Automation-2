@@ -112,7 +112,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(stats.sends).toBe(1);
     expect(stats.lastPrompt?.replace(/\s+/g, ' ').trim()).toBe('Generate several credible titles for "Tom Kaulitz Heidi Klum". Recommended Title: <best>');
     const ext = await client.workerStatus.findFirst({ where: { kind: 'EXTENSION' } });
-    expect(ext?.version).toBe('3.5.11');
+    expect(ext?.version).toBe('3.5.12');
     const actions = new Set(server.requests.map((r) => r.action));
     for (const a of ['hello', 'claim', 'progress', 'complete']) expect(actions.has(a)).toBe(true);
   });
@@ -529,7 +529,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
   it("owner request: while the desktop app's own ChatGPT tab is connected, Automation Chrome opens no ChatGPT tab and takes no prompt; Search Console still runs", async () => {
     fake = { variant: 'standard', mode: 'normal' };
     // The desktop app's agent said hello (kept fresh for the test).
-    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.11', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
+    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.12', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
     try {
       const req = await request('A prompt for the desktop app');
       const seen = server.requests.length;
@@ -654,6 +654,28 @@ describe('Chrome extension against a fake ChatGPT page', () => {
       expect(parsed.recommended).toBe('Who Was Dorothy Sueko Saika? Meet Pat Morita’s Mother');
       expect(parsed.options).toHaveLength(9);
       expect((await fakeStats()).sends).toBe(1);
+    });
+  }
+
+  // Owner report (2026-12-22): “The fact check had no report (the JSON block at the end)” on many Safe Bio articles.
+  // ChatGPT draws a code block with a header (“json”, “Copy code”); scripts up to 3.5.11 read it as “jsonCopy code{…”.
+  for (const turnMarkup of ['standard', 'units'] as const) {
+    it(`owner report: a JSON code block is read as clean JSON, without ChatGPT's “json / Copy code” header (${turnMarkup})`, async () => {
+      const report = '{"removed": ["She was born on 12 June 1987."], "corrected": [], "unresolved": [{"sentence": "She has two sisters.", "problem": "unsupported", "type": "family"}]}';
+      const answer = `SEO Title: Lyssa Chapman: Growing Up on Reality TV\nMeta Description: Lyssa Chapman grew up on Dog the Bounty Hunter.\nURL Slug: lyssa-chapman\n\n## Life on the Show\n\nShe appeared on the A&E series Dog the Bounty Hunter.\n\n\`\`\`json\n${report}\n\`\`\``;
+      fake = { variant: 'standard', mode: 'normal', ...(turnMarkup === 'units' ? { turnMarkup } : {}), answers: [answer] };
+      browser = await launchWithExtension({ serverOrigin: server.origin, key, config: () => fake });
+      const req = await request('Fact-check the article below. Then, at the very end, ONE json code block with the report.');
+      const done = await responseDone(req.responseId, 60_000);
+      expect(done.error).toBeNull();
+      expect(done.status).toBe('COMPLETED');
+      expect(done.resultText).toContain(`\`\`\`json\n${report}\n\`\`\``);
+      expect(done.resultText).not.toMatch(/Copy code/);
+      const { splitFactCheck } = await import('@/modules/safe-bio-writer/parsers');
+      const { article, report: parsed } = splitFactCheck(done.resultText!);
+      expect(parsed).toEqual({ removed: ['She was born on 12 June 1987.'], corrected: [], unresolved: [{ sentence: 'She has two sisters.', problem: 'unsupported', type: 'family' }] });
+      expect(article).toContain('She appeared on the A&E series Dog the Bounty Hunter.');
+      expect(article).not.toContain('```');
     });
   }
 
@@ -850,7 +872,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
       expect(copies.length).toBe(before + 1);
       const text = readPageCopy(copies[0].name)!.toString('utf8');
       const copy = JSON.parse(text) as { kind: string; stage: string; extension: string; report: string; answer: { tag: string }[] };
-      expect(copy).toMatchObject({ kind: 'chatgpt-gallery', stage: 'waiting for the answer', extension: '3.5.11' });
+      expect(copy).toMatchObject({ kind: 'chatgpt-gallery', stage: 'waiting for the answer', extension: '3.5.12' });
       expect(copy.report).toBe(snap.answerArea);
       expect(copy.answer.length).toBeGreaterThan(0);
       // Neither the prompt nor any chat text is in it.
@@ -879,7 +901,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(copies[0].kind).toBe('chatgpt-gallery');
     const text = readPageCopy(copies[0].name)!.toString('utf8');
     const copy = JSON.parse(text) as { kind: string; said: number; large: number; extension: string; stop: string; gallery: { tag: string }[]; opened: { dialogFound: boolean; dialog: { tag: string; name?: string }[] } };
-    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.11' });
+    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.12' });
     expect(copy.stop).toMatch(/step \d+: /);
     expect(copy.gallery.some((e) => e.tag === 'img')).toBe(true);
     expect(copy.opened.dialogFound).toBe(true);

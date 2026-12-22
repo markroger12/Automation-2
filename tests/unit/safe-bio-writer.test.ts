@@ -173,6 +173,43 @@ describe('the article and the fact check', () => {
     ).html;
     expect(factCheckRewrote(before, rewritten)).toMatch(/sentences are new/);
   });
+
+  // Owner report (2026-12-22): “The fact check had no report (the JSON block at the end)” on many articles. ChatGPT's
+  // code block has a header (“json”, “Copy code”) that the scripts up to 3.5.11 read into the block.
+  it('reads the report however the code block arrives: with its header read in, in German, without a code block, or with the article in a block', () => {
+    const report = '{"removed": ["She was born on 12 June 1987 in Alaska."], "corrected": [], "unresolved": []}';
+    const checked = ARTICLE.replace(' She was born on 12 June 1987 in Alaska.', '');
+    const before = parseSafeArticle(ARTICLE, 'en').html;
+    const answers = {
+      'old scripts: header in the block': `${checked}\n\n\`\`\`\njsonCopy code${report}\n\`\`\``,
+      'German ChatGPT: header in the block': `${checked}\n\n\`\`\`\njsonCode kopieren${report}\n\`\`\``,
+      'scripts 3.5.12: a clean block': `${checked}\n\n\`\`\`json\n${report}\n\`\`\``,
+      'no code block, header lines left': `${checked}\n\njson\n\nCopy code\n\n${report}`,
+      'JSON as text, a sentence after it': `${checked}\n\n${report}\n\nLet me know if you need anything else.`,
+      'the article in a markdown block': `\`\`\`markdown\n${checked}\n\`\`\`\n\n\`\`\`json\n${report}\n\`\`\``,
+    };
+    for (const [how, answer] of Object.entries(answers)) {
+      const { article, report: r } = splitFactCheck(answer);
+      expect(r, how).toEqual({ removed: ['She was born on 12 June 1987 in Alaska.'], corrected: [], unresolved: [] });
+      expect(article, how).not.toMatch(/Copy code|kopieren|```|"removed"/);
+      const parsed = parseSafeArticle(article, 'en', 'Lyssa Rae Brittain: Growing Up on Reality TV');
+      expect(parsed.problems, how).toEqual([]);
+      expect(parsed.seoTitle, how).toBe("Lyssa Chapman: Dog the Bounty Hunter's Daughter");
+      expect(factCheckRewrote(before, parsed.html), how).toBeNull();
+    }
+    // No report at all: still refused (a fresh prompt is sent).
+    expect(splitFactCheck(checked).report).toBeNull();
+  });
+
+  it('reads the research fact sheet with the code block header read in, and with braces in the text before it', () => {
+    const block = /```json\n([\s\S]*?)\n```/.exec(researchAnswer())![1];
+    for (const answer of [`I searched the web.\n\n\`\`\`\njsonCopy code${block}\n\`\`\``, `I searched for {the name} and opened these pages.\n\n\`\`\`json\n${block}\n\`\`\``, `I searched for {the name}.\n\n${block}`]) {
+      const d = parseDossier(answer);
+      expect(d?.name).toBe('Lyssa Rae Brittain');
+      expect(d?.facts).toHaveLength(7);
+      expect(d?.verdict).toBe('WRITE');
+    }
+  });
 });
 
 let client: PrismaClient;

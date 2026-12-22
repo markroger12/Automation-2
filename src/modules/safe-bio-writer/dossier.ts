@@ -11,6 +11,8 @@
  *    be written anyway by the owner, with a reason.
  */
 
+import { findJsonObject } from './json-block';
+
 /** Headings of the optional facts table, the FAQs and the sources list, by website language. */
 export const SAFE_HEADINGS = {
   en: { facts: 'Facts at a Glance', faq: 'Frequently Asked Questions', sources: 'Sources' },
@@ -116,27 +118,12 @@ function typeOf(raw: string): FactType {
   return 'other';
 }
 
-/** The JSON object in ChatGPT's answer: a ```json block, else the outermost { … }. */
+/** The fact sheet is the JSON object with the person, the facts or the verdict. */
+const isDossier = (v: Record<string, unknown>) => ['person', 'facts', 'verdict', 'identity_confirmed'].some((k) => k in v);
+
+/** The JSON object in ChatGPT's answer: a ```json block (also with its header read into it), else JSON as text. */
 function jsonIn(text: string): unknown {
-  const fenced = /```(?:json)?\s*\n([\s\S]*?)\n```/i.exec(text);
-  const candidates = [fenced?.[1], (() => {
-    const a = text.indexOf('{');
-    const b = text.lastIndexOf('}');
-    return a >= 0 && b > a ? text.slice(a, b + 1) : undefined;
-  })()].filter((c): c is string => Boolean(c));
-  // As written first; then without trailing commas; then with typographic quotes used as JSON quotes. (A quote in
-  // a fact may contain “ ” as text, so they are replaced only when nothing else parses.)
-  const repairs = [(c: string) => c, (c: string) => c.replace(/,\s*([}\]])/g, '$1'), (c: string) => c.replace(/,\s*([}\]])/g, '$1').replace(/[“”]/g, '"')];
-  for (const c of candidates) {
-    for (const repair of repairs) {
-      try {
-        return JSON.parse(repair(c));
-      } catch {
-        /* try the next repair */
-      }
-    }
-  }
-  return null;
+  return findJsonObject(text, isDossier)?.value ?? null;
 }
 
 /** Read the RESEARCH_DOSSIER answer; null when it holds no usable JSON. */

@@ -57,7 +57,19 @@
     let i = 0;
     while (i < lines.length) {
       const line = lines[i];
-      if (/^#{2,3} /.test(line)) {
+      if (/^```/.test(line)) {
+        // A code block as ChatGPT draws it: a header with the language and a “Copy code” button above the code.
+        const lang = line.slice(3).trim();
+        const code = [];
+        i++;
+        while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
+        i++;
+        out.push(
+          `<pre class="overflow-visible!"><div class="contain-inline-size rounded-2xl relative"><div class="flex items-center px-4 py-2 text-xs select-none">${esc(lang)}</div>` +
+            `<div class="sticky top-9"><div class="absolute end-0 bottom-0 flex h-9 items-center pe-2"><div class="flex items-center gap-4 rounded-sm px-2 text-xs"><button class="flex gap-1 items-center select-none py-1" aria-label="Copy"><svg width="16" height="16"></svg>Copy code</button></div></div></div>` +
+            `<div class="overflow-y-auto p-4" dir="ltr"><code class="whitespace-pre!${lang ? ` language-${esc(lang)}` : ''}">${code.map((l) => `<span>${esc(l)}\n</span>`).join('')}</code></div></div></pre>`,
+        );
+      } else if (/^#{2,3} /.test(line)) {
         const n = line.startsWith('###') ? 3 : 2;
         out.push(`<h${n}>${inline(line.replace(/^#+ /, ''))}</h${n}>`);
         i++;
@@ -80,7 +92,7 @@
         i++;
       } else {
         const para = [];
-        while (i < lines.length && lines[i].trim() && !/^(#{2,3} |\||- |\d{1,2}\. )/.test(lines[i])) para.push(lines[i++]);
+        while (i < lines.length && lines[i].trim() && !/^(#{2,3} |\||- |\d{1,2}\. |```)/.test(lines[i])) para.push(lines[i++]);
         // softBreaks: a paragraph's single newlines stay newlines, shown by CSS (as reported for the Chat/Work layout).
         out.push(C.softBreaks ? `<p style="white-space:pre-wrap">${para.map(inline).join('\n')}</p>` : `<p>${inline(para.join(' '))}</p>`);
       }

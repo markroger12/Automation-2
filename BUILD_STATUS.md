@@ -6459,3 +6459,48 @@ npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 87 files, 615 tests passed
 npx next build                     # passes
 ```
+
+## Owner report (2026-12-22): many Safe Bio articles fail at FACT_CHECK — scripts 3.5.12
+
+**What the owner saw:** “Fact check failed after 3 attempt(s): The fact check had no report (the JSON block at the end). A fresh prompt will be sent.” on many Safe Bio articles. The log shows ChatGPT answered each time (7,414, 7,399 and 8,187 characters).
+
+**Cause:**
+- The fact check asks for the corrected article and, at the end, one JSON code block with the report.
+- ChatGPT draws a code block with a header: the language (“json”) and a “Copy code” button.
+- The ChatGPT scripts (up to 3.5.11) read the whole block as text, header included, so the block read “jsonCopy code{…}”. That is not JSON, so the app found no report and refused the answer three times.
+- The research step (also JSON) only worked because it also looked for the outermost “{ … }” in the whole answer. It still failed when the text before the block had a brace.
+- The fake ChatGPT page used by the tests drew no code blocks, so the tests could not see this.
+
+**Fix (both sides, so the app alone is enough even before the scripts update):**
+- **The app** (`src/modules/safe-bio-writer/json-block.ts`, used by the research and the fact check):
+  - reads a code block with a short header before the “{”;
+  - reads JSON written without a code block, also with a sentence after it;
+  - finds the right object by its keys (the report: removed / corrected / unresolved; the fact sheet: person / facts / verdict);
+  - removes leftover header lines and unwraps an article ChatGPT put in a Markdown code block.
+- **ChatGPT scripts 3.5.12** (`extension/adapter.js`, `codeBlockMd`): a code block is read as a fenced block with its language and the code itself — without the header or the button. Editor-style blocks keep one line per line.
+- **Test page:** the fake ChatGPT page now draws code blocks the way ChatGPT does (header, “Copy code” button, `code.language-json`).
+
+**Checks:**
+- **Reproduced first:**
+  - the new unit tests fail on the old parsers with exactly the owner's error (“expected null” for the report);
+  - the new integration test fails with the old scripts (the read answer has no clean JSON block).
+- `tests/unit/safe-bio-writer.test.ts`, 2 new tests:
+  - the report is read with the header read in (English and German ChatGPT), from a clean block, with no code block, with a sentence after it, and with the article in a markdown block; each time the article parses, has no leftovers and passes the rewrite guard;
+  - an answer with no report is still refused;
+  - the research fact sheet is read with the header read in and with braces in the text before it.
+- `tests/integration/extension.test.ts`, 2 new tests (standard and units layouts): a fact-check answer with a JSON code block on the fake ChatGPT page is read as a clean block without “Copy code”, and the app reads its report.
+- Script version 3.5.11 → 3.5.12 in the manifest, background, content script, `EXPECTED_EXTENSION_VERSION` and the tests that name it.
+
+**For the owner:** update, then **Retry** the failed articles. Finished steps are not repeated; the fact check is asked again in a new chat.
+
+**Not verified here:** live ChatGPT. The header text (“json”, “Copy code”) is taken from ChatGPT's current code blocks; the app also reads the report when the header is different or missing.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 87 files, 617 tests passed
+npx vitest run --config vitest.integration.config.ts tests/integration/extension.test.ts
+                                   # 70 passed; 2 failed that also fail on main in this
+                                   # environment (no window open; 3 tiles with 5, filmstrip)
+npx next build                     # passes
+```

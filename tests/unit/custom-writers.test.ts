@@ -98,8 +98,8 @@ describe('Writers → New writer', () => {
     await store.updateCustomWriter('custom-celebrity-family', { config: { ...detail.writer.config, routing: { contains: ['family tree'], personKeywords: true } } });
     await store.setWriterStatus('custom-celebrity-family', 'ACTIVE');
     const { writerChoices, personWriterChoices } = await import('@/lib/writers/options');
-    expect(writerChoices().map((c) => c.short)).toEqual(['Celebrity', 'Celebrity 2', 'Tigram', 'Safe Bio', 'Celebrity Family']);
-    expect(personWriterChoices().map((c) => c.short)).toEqual(['Celebrity', 'Celebrity 2', 'Safe Bio', 'Celebrity Family']);
+    expect(writerChoices().map((c) => c.short)).toEqual(['Celebrity', 'Celebrity 2', 'Insight', 'Story', 'Editor', 'Tigram', 'Safe Bio', 'Celebrity Family']);
+    expect(personWriterChoices().map((c) => c.short)).toEqual(['Celebrity', 'Celebrity 2', 'Insight', 'Story', 'Editor', 'Safe Bio', 'Celebrity Family']);
     const { normalizeWriter, resolveWriter } = await import('@/lib/campaigns/router');
     expect(normalizeWriter('celebrity family')).toBe('custom-celebrity-family');
     expect(resolveWriter({ keyword: 'Soros family tree explained' })).toMatchObject({ writer: 'custom-celebrity-family', source: 'WRITER_RULE' });

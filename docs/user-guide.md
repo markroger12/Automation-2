@@ -127,6 +127,13 @@ The **Ask** button in the top bar (also **Ctrl+K** → “Ask the help assistant
   - A table ChatGPT puts into a code block is turned back into a table.
   - Every source link is opened and checked. A link that fails (for example a 404) keeps its text and loses the link.
   - Photos: the Celebrity writer's photo search and your uploads. The article keeps ChatGPT's order: conclusion, then the FAQs.
+- **Celebrity Insight, Celebrity Story and Celebrity Editor writers** (owner request 2026-12-26: “combine Celebrity and Celebrity 2 into writers with different methods, where ChatGPT adds its own analysis”):
+  - **Same frame as Celebrity 2:** the Celebrity writer's title step, the Celebrity category, its photo search, and one article in the Celebrity 2 format (SEO lines, introduction, quick answer, Family Profile table, sections, conclusion, five FAQs after it).
+  - **Their own analysis:** every section ends with 1–3 sentences on what the facts mean (why it matters, how it connects, what others get wrong), and each writer adds an analysis section. The prompts forbid new facts in the analysis: no invented dates, numbers, quotes, events or private details.
+  - **Celebrity Insight Writer:** research notes first (verified facts with sources, disputed claims, what is not public, what other pages get wrong, angles for analysis, reader questions); then the article from those notes with an **Our Analysis: …** section.
+  - **Celebrity Story Writer:** a dated timeline first (a source per event, turning points, quotes, gaps, the arc); then the life told in chapters, each turning point explained, with a **What … Story Tells Us** section.
+  - **Celebrity Editor Writer:** a complete researched draft first; then a senior editor's pass in the same format: facts checked against their sources, what cannot be confirmed removed, gaps filled, analysis added with an **Our Take** section, filler cut. The editor's version is the article.
+  - Their prompts are in **Prompt Manager** under each writer, and can be edited. A research answer that is too short or names no sources is asked again. When the analysis section is missing, the article is still written and the note says so.
 - **Tigram Article Writer**: general topics, one article prompt.
 - **Safe Bio Writer** (owner request 2026-12-20, after the research on Google's 2025–2026 updates): a person article that is researched first and fact-checked. Use it for celebrities' relatives and lesser-known people.
   - **Steps:**

@@ -6534,6 +6534,58 @@ npx vitest run                     # 88 files, 618 tests passed
 npx next build                     # passes
 ```
 
+## Owner request (2026-12-26): three celebrity writers that add their own analysis
+
+**What the owner asked:** “Celebrity Article Writer and Celebrity 2 Article Writer — combine them and add 2–4 celebrity writers with different methods. In all of them ChatGPT should not only use what Google says but do its own analysis and add something of its own. Make strong writers.” Then: “make 3”.
+
+**What was built** (`src/modules/celebrity-pro/`, `src/worker/pipelines/celebrity-pro.ts`, keys in `src/lib/writers/celebrity-pro.ts`):
+- **Same frame as Celebrity 2:** the Celebrity writer's title step, the Celebrity category, its photo search, link check, humanizer, assembly, SEO check, quality gate and WordPress steps.
+- **One shape for the article:** the Celebrity 2 format, read by the same parser (SEO lines, title, introduction, quick answer, Family Profile table, sections, conclusion, five FAQs after it).
+- **What all three add (prompt rules shared by the three):**
+  - every section ends with 1–3 sentences of analysis, and each writer adds an analysis section;
+  - analysis interprets the facts and never adds facts; it is written as a reading of the public record;
+  - generic praise is cut; popular wrong claims are pointed out;
+  - accuracy rules: a source for every fact, "not publicly known" instead of guesses, net worth only as a named outlet's estimate, quotes word for word, no bio or net-worth sites;
+  - privacy rules for relatives and children; prose without lists; AI phrases avoided.
+- **Celebrity Insight Writer** (`RESEARCH` → `ARTICLE`): research notes (identity, verified facts with sources, disputed, not public, what other pages get wrong, angles for analysis, reader questions); then the article from those notes, with an “Our Analysis: …” section.
+- **Celebrity Story Writer** (`TIMELINE` → `ARTICLE`): a dated timeline (a source per event, ★ turning points, key people, quotes, gaps, the arc); then the life in 4–6 chapters, each turning point explained, with a “What … Story Tells Us” section.
+- **Celebrity Editor Writer** (`DRAFT` → `EDIT`): a complete researched draft; then a senior editor's pass that checks the facts against the sources, removes what it cannot confirm, fills gaps, adds analysis and an “Our Take” section and cuts filler. The editor's version is the article; the draft is kept as its step's output.
+- **The app checks:**
+  - a research answer under 400 characters or without sources is asked again;
+  - an article not in the format (no Family Profile table, no FAQs, under 400 words) is asked again;
+  - a missing analysis section is a note, not a failure.
+- **Six new prompts** (seeded at start, editable in Prompt Manager under each writer). The research notes, the timeline and the draft reach the next prompt as `{{research_notes}}`, `{{timeline}}` and `{{draft}}`; Preview Prompts labels them as available later.
+- **Registered everywhere:**
+  - writer lists, short names (Insight, Story, Editor), person writers, the Celebrity category, the Family Profile table (required), five FAQs and a 1,100–2,100-word range;
+  - the no-lists check, ChatGPT's order (FAQs after the conclusion), and the Celebrity writer's titles and photo prompts;
+  - import names (“insight”, “celebrity story”, …), workflow types (INSIGHT, STORY, EDITOR), the queue filter, campaigns, Productivity, Prompt Manager and the help assistant.
+- **Small fixes found on the way:**
+  - the Bulk Campaigns preview counted only Celebrity, Celebrity 2 and Tigram rows (Safe Bio rows showed nowhere): it now shows one count per writer with ready rows;
+  - Prompt Manager listed the owner's writers between the built-in ones: now built-in writers, then the owner's, then the shared steps;
+  - “Use as a start” on the Writers page is shown only for the writers a new writer can start from (Celebrity, Celebrity 2, Tigram); on Safe Bio it silently started an empty writer.
+
+**Checks:**
+- `tests/unit/celebrity-pro-writers.test.ts` (new, real engine with scripted ChatGPT, the real Celebrity 2 answer as the article):
+  - **Insight:** prompts in order (titles, research, article, then the photo search); the article prompt carries the research notes and the analysis rules with nothing unfilled; Family Profile, five FAQs, the analysis section before the conclusion and the FAQs after it; Celebrity category.
+  - **Story:** on a German website (Prominente, German prompts and headings); a research answer without sources is refused and asked again; the timeline reaches the article prompt.
+  - **Editor:** the editor gets the draft; the final article is the editor's version; the draft gives no analysis note; without an analysis section the article is written with the note.
+  - the parser and research checks;
+  - the writers in every writer list, import names, workflow types and rules.
+- Updated 4 tests that list the writers or count the prompts (21 → 27 prompts).
+- **In Chromium:**
+  - the Writers page shows the three with their steps; Single Article and Prompt Manager list them;
+  - Preview Prompts renders all their steps with nothing missing (the research, timeline and draft shown as available later);
+  - no console errors.
+
+**Not verified here:** live ChatGPT answers to these prompts, and how Google ranks articles written this way.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 89 files, 623 tests passed
+npx next build                     # passes
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

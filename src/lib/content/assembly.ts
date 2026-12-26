@@ -4,6 +4,7 @@ import { dedupeBlocks, sameTitle, WRITING_LABEL_RE } from './markdown';
 import { matchMetaLine, type MetaLines } from './meta-lines';
 import { profileHeadingAsH2 } from './profile-heading';
 import { keepsAnswerOrder, profileTableFor } from '../writers/rules';
+import { writesCelebrity2Format } from '../writers/celebrity-pro';
 
 export interface FaqItem {
   question: string;
@@ -128,7 +129,7 @@ export function assembleArticle(input: AssemblyInput): AssemblyResult {
   const isCelebrity = input.moduleKey === 'celebrity-writer';
   // Celebrity 2 and the owner's writers: the answer's own order (their FAQs after the conclusion when written there).
   const ownOrder = keepsAnswerOrder(input.moduleKey);
-  const faqAfterConclusion = ownOrder && (input.moduleKey === 'celebrity2-writer' || faqWrittenAfterConclusion(sections));
+  const faqAfterConclusion = ownOrder && (writesCelebrity2Format(input.moduleKey) || faqWrittenAfterConclusion(sections));
   const body: Section[] = [];
   let conclusion: Section | null = null;
   let modelFaq: Section | null = null;

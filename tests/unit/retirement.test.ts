@@ -101,8 +101,8 @@ describe('Celebrity Writer 2.0 retirement', () => {
     const { ACTIVE_MODULE_KEYS } = await import('@/lib/domain');
     const { writerOptions, getManifest } = await import('@/modules/registry');
     // Safe Bio Writer added 2026-12-20 (owner request after the Google-update research).
-    expect([...ACTIVE_MODULE_KEYS]).toEqual(['celebrity-writer', 'celebrity2-writer', 'tigram-writer', 'safe-bio-writer']);
-    expect(writerOptions().map((w) => w.key)).toEqual(['celebrity-writer', 'celebrity2-writer', 'tigram-writer', 'safe-bio-writer']);
+    expect([...ACTIVE_MODULE_KEYS]).toEqual(['celebrity-writer', 'celebrity2-writer', 'celebrity-insight-writer', 'celebrity-story-writer', 'celebrity-editor-writer', 'tigram-writer', 'safe-bio-writer']);
+    expect(writerOptions().map((w) => w.key)).toEqual(['celebrity-writer', 'celebrity2-writer', 'celebrity-insight-writer', 'celebrity-story-writer', 'celebrity-editor-writer', 'tigram-writer', 'safe-bio-writer']);
     // Celebrity 2 is a new writer, never the retired 2.0 under another name.
     const { normalizeWriter } = await import('@/lib/campaigns/router');
     expect(normalizeWriter('celebrity-writer-2')).toBeNull();

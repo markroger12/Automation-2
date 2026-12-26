@@ -35,7 +35,13 @@ export async function loadPromptTemplate(moduleKey: string, stageKey: string, we
  * Celebrity 2 uses the Celebrity writer's prompts it has none of its own for (owner: the title step as it is, and the
  * app's own image prompts).
  */
-const BORROWS: Record<string, string> = { 'celebrity2-writer': 'celebrity-writer' };
+const BORROWS: Record<string, string> = {
+  'celebrity2-writer': 'celebrity-writer',
+  // Celebrity Insight / Story / Editor: the Celebrity writer's titles and photo prompts.
+  'celebrity-insight-writer': 'celebrity-writer',
+  'celebrity-story-writer': 'celebrity-writer',
+  'celebrity-editor-writer': 'celebrity-writer',
+};
 
 /** Which module owns a prompt stage key (module-specific first, then the module it borrows from, then shared). */
 export function promptModuleFor(moduleKey: string, stageKey: string): string {

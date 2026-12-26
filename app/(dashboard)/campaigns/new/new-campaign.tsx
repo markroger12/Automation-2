@@ -11,6 +11,7 @@ import { Alert, Card, Chip, cx, plural } from '@/components/ui';
 import { RowStatusChip } from '../shared';
 import { categoryRuleFor } from '@/lib/writers/rules';
 import { writerChoices } from '@/lib/writers/options';
+import { moduleShortName } from '@/lib/domain';
 
 interface Site {
   id: string;
@@ -173,6 +174,11 @@ export function NewCampaign() {
   const rows = useMemo(() => (preview?.rows ?? []).filter((r) => filter === 'all' || r.status === filter), [preview, filter]);
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
   const s = preview?.summary;
+  const readyByWriter = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of preview?.rows ?? []) if (r.status === 'READY' && r.writer) counts.set(r.writer, (counts.get(r.writer) ?? 0) + 1);
+    return [...counts];
+  }, [preview]);
   const siteById = new Map(sites.map((x) => [x.id, x]));
   const sel = [...selected];
   // Bulk category (owner request): the categories of the website the selected rows are on (one website at a time).
@@ -294,9 +300,12 @@ export function NewCampaign() {
           <div className="mb-3 flex flex-wrap gap-2 text-sm">
             <Chip>{s!.rows} rows</Chip>
             <Chip tone="success">{s!.ready} ready</Chip>
-            <Chip tone="brand">{s!.celebrity} celebrity</Chip>
-            <Chip tone="brand">{s!.celebrity2 ?? 0} celebrity 2</Chip>
-            <Chip tone="brand">{s!.tigram} tigram</Chip>
+            {/* One chip per writer with ready rows (Safe Bio and the newer writers had none). */}
+            {readyByWriter.map(([key, n]) => (
+              <Chip key={key} tone="brand">
+                {n} {moduleShortName(key).toLowerCase()}
+              </Chip>
+            ))}
             {s!.needsWriter ? <Chip tone="warning">{s!.needsWriter} need a writer</Chip> : null}
             {s!.needsCategory ? <Chip tone="warning">{s!.needsCategory} need a category</Chip> : null}
             {s!.duplicates ? <Chip tone="warning">{s!.duplicates} possible duplicates</Chip> : null}

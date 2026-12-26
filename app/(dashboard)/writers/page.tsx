@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, CheckCircle2, CircleAlert, CircleDashed, Download, User, Sparkles } from 'lucide-react';
 import { ACTIVE_MODULES } from '@/modules/registry';
 import { db } from '@/lib/db';
-import { listCustomWriters } from '@/lib/writers/store';
+import { START_FROM, listCustomWriters } from '@/lib/writers/store';
 import { Card, Chip, EmptyState, LinkButton, PageHeader, buttonClasses, cx, formatDateTime, plural } from '@/components/ui';
 import { NewWriterButton, type StartOption } from './new-writer';
 import { ImportWritersButton } from './import-writers';
@@ -118,7 +118,8 @@ export default async function WritersPage() {
               </ol>
             </details>
             <div className="flex flex-wrap items-center gap-3 text-sm">
-              <NewWriterButton own={own} initial={m.key} label="Use as a start" variant="secondary" size="sm" />
+              {/* Only writers a new writer can start from (one prompt); the others' prompts are edited in Prompt Manager. */}
+              {(START_FROM as readonly string[]).includes(m.key) ? <NewWriterButton own={own} initial={m.key} label="Use as a start" variant="secondary" size="sm" /> : null}
               <Link className="link" href="/prompts">
                 Edit prompts →
               </Link>

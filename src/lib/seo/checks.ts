@@ -6,6 +6,7 @@ import { isCelebrityModule } from '../domain';
 import { customFaqRule, profileTableFor } from '../writers/rules';
 import { customWriter } from '../writers/catalog';
 import { isCustomKey } from '../writers/types';
+import { writesCelebrity2Format } from '../writers/celebrity-pro';
 
 const customNoLists = (key: string) => Boolean(customWriter(key)?.config.rules.noLists);
 
@@ -211,7 +212,7 @@ export function runSeoChecks(input: SeoInput): SeoReport {
           },
         ]
       : []),
-    ...(input.moduleKey === 'celebrity2-writer' || (isCustomKey(input.moduleKey) && customNoLists(input.moduleKey))
+    ...(writesCelebrity2Format(input.moduleKey) || (isCustomKey(input.moduleKey) && customNoLists(input.moduleKey))
       ? [{ id: 'no-lists', label: 'No bullet/numbered lists in the narrative', passed: $('ul,ol').length === 0, severity: 'warning' as const, weight: 3, detail: `${$('ul,ol').length} list(s)`, fix: 'Rewrite lists as prose paragraphs.' }]
       : []),
     ...(input.moduleKey === 'celebrity-writer'

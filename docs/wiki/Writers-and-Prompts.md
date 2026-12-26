@@ -4,6 +4,12 @@
 
 - **Celebrity Article Writer** — six prompts in one ChatGPT chat: titles, research, long article, final article, FAQs and the Quick Bio table.
 - **Celebrity 2 Article Writer** — your own celebrity prompt: one answer gives the whole article (SEO title, meta description, slug, introduction, the Family Profile table, sections with sources, conclusion and five FAQs). The title step is the Celebrity writer's.
+- **Three celebrity writers with their own analysis** — **Celebrity Insight**, **Celebrity Story** and **Celebrity Editor**. They combine the Celebrity writer's method (research, then an edit) with the Celebrity 2 format (SEO lines, Family Profile table, sections, conclusion, five FAQs). Titles and photos are the Celebrity writer's; the category is always Celebrity.
+  - **What they add:** ChatGPT does not only repeat what it finds. Every section ends with its own analysis: what the facts mean, how they connect, what others get wrong. Each writer also adds one analysis section. Analysis interprets the facts; it never adds facts (no invented dates, numbers, quotes or private details).
+  - **Celebrity Insight Writer:** 1. research notes (a source for every fact, open questions, what other pages get wrong, angles for analysis, reader questions); 2. the article answers readers' questions, facts first, then analysis, with an **Our Analysis** section.
+  - **Celebrity Story Writer:** 1. a dated timeline with a source per event and the turning points; 2. the life told in chapters, each turning point explained, with a **What … Story Tells Us** section.
+  - **Celebrity Editor Writer:** 1. a complete researched draft; 2. a senior editor's pass checks each fact against the sources, removes what it cannot confirm, fills gaps and adds analysis and an **Our Take** section.
+  - A research answer that is too short or names no sources is asked again; a missing analysis section is shown as a note.
 - **Tigram Article Writer** — general topics, one article prompt, generated images.
 - **Safe Bio Writer** — for celebrities' relatives and lesser-known people, built after the research on Google's 2025–2026 updates:
   - **Research first:** ChatGPT searches the web and returns a fact sheet with a source for every fact and a WRITE / SHORT / SKIP verdict.

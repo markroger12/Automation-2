@@ -297,6 +297,10 @@ The editorial humanizer is **off by default**. To turn it on for a website, go t
   - a draft with a serious problem (for example research notes left in the text, or much of its wording repeating another article) is still saved, but a workflow never publishes it automatically, and its keyword says why. To publish it anyway, select the keyword in the workflow's keyword queue and use **Force continue**: the dialog lists the problems you accept, and the draft is published at the next free slot (only where publishing is allowed). This is recorded in the audit log; Retry would only stop again.
   - Turn the switch on for the old *Needs review* behaviour.
 - **Same-site duplicate keyword:** this still pauses before any ChatGPT work. **Approve selected**, **Allow duplicate and continue** and **Approve despite review reasons** all let it continue.
+- **Regenerate a step for many articles:** select the articles in the Article Queue and press **Regenerate step…**:
+  - choose the step; each choice shows how many of the selected articles have reached it (and how many failed there, which is chosen first);
+  - the window lists the steps that run again and how many articles are skipped, and why (their writer cannot regenerate that step, or they have not reached it yet: **Retry** continues those);
+  - it works like **Regenerate** on an article's Stages tab: the steps before it are kept, earlier results stay in the article's history, and changes made in the Editor are saved as a revision first.
 - **Delete articles:**
   - use the bin icon on a queue/history row, **Delete selected**, or **Delete** on the article page;
   - this removes the article from the app only. WordPress drafts and posts stay;

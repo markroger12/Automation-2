@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, CheckCircle2, ExternalLink, Play, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Ban, CheckCircle2, ExternalLink, Play, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { api } from '@/lib/client/api';
 import { moduleDisplayName } from '@/lib/domain';
 import type { TaskListRow } from '@/lib/tasks/query';
@@ -11,6 +11,7 @@ import { Pagination, pageCount, usePageSize } from './data-table';
 import { DatePicker } from './date-picker';
 import { Chip, EmptyState, ProgressBar, StatusChip, cx, formatDateTime, plural } from './ui';
 import { SiteIcon } from './site-icon';
+import { RegenerateStepsDialog } from './regenerate-steps';
 import { allCustomWriters } from '@/lib/writers/catalog';
 
 type Group = 'all' | 'queued' | 'running' | 'review' | 'paused' | 'draft' | 'failed' | 'cancelled';
@@ -65,6 +66,8 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ action: 'cancel' | 'retry' | 'approve' | 'delete'; ids: string[] } | null>(null);
   const [approveReason, setApproveReason] = useState('');
+  // Owner request (2026-12-26): regenerate one step for the selected articles.
+  const [regenIds, setRegenIds] = useState<string[] | null>(null);
   // Owner request: pages instead of one long list (“Results per page”, “Page 1 of N”).
   // Kept with the filters (owner report 2026-12-06: back from an article, the list was on page 1 again).
   const [page, setPage] = usePersistentState<number>(`${storageKey}${campaignId ? `:${campaignId}` : ''}:page`, 1);
@@ -255,6 +258,9 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
           </Button>
           <Button size="sm" onClick={() => setConfirm({ action: 'retry', ids: [...selected] })} loading={busy === 'retry'}>
             <RotateCcw className="h-3.5 w-3.5" /> Retry selected
+          </Button>
+          <Button size="sm" onClick={() => setRegenIds([...selected])} title="Run one step again (with the steps after it) for the selected articles">
+            <RefreshCw className="h-3.5 w-3.5" /> Regenerate step…
           </Button>
           <Button size="sm" variant="danger" onClick={() => setConfirm({ action: 'cancel', ids: [...selected] })} loading={busy === 'cancel'}>
             <Ban className="h-3.5 w-3.5" /> Cancel selected
@@ -471,6 +477,16 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
           'Each task resumes from its first unfinished stage. Completed stages are not repeated.'
         )}
       </ConfirmDialog>
+      <RegenerateStepsDialog
+        ids={regenIds ?? []}
+        open={Boolean(regenIds)}
+        onClose={() => setRegenIds(null)}
+        onDone={() => {
+          setRegenIds(null);
+          setSelected(new Set());
+          void load();
+        }}
+      />
     </div>
   );
 }

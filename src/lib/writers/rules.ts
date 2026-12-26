@@ -1,4 +1,5 @@
 import { customWriter } from './catalog';
+import { isCelebrityPro, writesCelebrity2Format } from './celebrity-pro';
 
 /**
  * What a writer does, in one place (client-safe): the built-in writers' rules, and for the owner's writers their
@@ -10,7 +11,7 @@ export type CategoryRule = { mode: 'celebrity' } | { mode: 'fixed'; name: string
 
 /** celebrity: always the website's “Celebrity”/“Prominente”; fixed: a named category; chatgpt: chosen, else ChatGPT. */
 export function categoryRuleFor(moduleKey: string | null | undefined): CategoryRule {
-  if (moduleKey === 'celebrity-writer' || moduleKey === 'celebrity2-writer' || moduleKey === 'safe-bio-writer') return { mode: 'celebrity' };
+  if (moduleKey === 'celebrity-writer' || moduleKey === 'celebrity2-writer' || isCelebrityPro(moduleKey) || moduleKey === 'safe-bio-writer') return { mode: 'celebrity' };
   const custom = customWriter(moduleKey);
   if (custom) {
     const c = custom.config.category;
@@ -34,12 +35,12 @@ export function imagesKindFor(moduleKey: string | null | undefined): 'person' | 
 /** The writer's own setting turned photos off (the website's image setting still applies to the others). */
 export const imagesOffFor = (moduleKey: string | null | undefined) => customWriter(moduleKey)?.config.images === 'off';
 
-/** The whole article in one answer, kept in ChatGPT's order (its FAQs where it put them): Celebrity 2 and the owner's writers. */
-export const keepsAnswerOrder = (moduleKey: string | null | undefined) => moduleKey === 'celebrity2-writer' || moduleKey === 'safe-bio-writer' || Boolean(customWriter(moduleKey));
+/** The whole article in one answer, kept in ChatGPT's order (its FAQs where it put them): Celebrity 2 and the writers in its format, Safe Bio and the owner's writers. */
+export const keepsAnswerOrder = (moduleKey: string | null | undefined) => writesCelebrity2Format(moduleKey) || moduleKey === 'safe-bio-writer' || Boolean(customWriter(moduleKey));
 
 /** The person's facts table under an H2 (Celebrity 2: “Family Profile”; the owner's person writers: their heading). */
 export function profileTableFor(moduleKey: string | null | undefined, language: string): { required: boolean; heading: string } | null {
-  if (moduleKey === 'celebrity2-writer') return { required: true, heading: language === 'de' ? 'Familienprofil' : 'Family Profile' };
+  if (writesCelebrity2Format(moduleKey)) return { required: true, heading: language === 'de' ? 'Familienprofil' : 'Family Profile' };
   // Safe Bio Writer: an optional table of checked facts only.
   if (moduleKey === 'safe-bio-writer') return { required: false, heading: language === 'de' ? 'Steckbrief' : 'Facts at a Glance' };
   const custom = customWriter(moduleKey);
@@ -50,7 +51,7 @@ export function profileTableFor(moduleKey: string | null | undefined, language: 
 
 /** The prompt is sent as the owner wrote it (no SEO brief added): Celebrity 2, and the owner's writers unless they ask for it. */
 export function sendsPromptAsWritten(moduleKey: string | null | undefined): boolean {
-  if (moduleKey === 'celebrity2-writer' || moduleKey === 'safe-bio-writer') return true;
+  if (writesCelebrity2Format(moduleKey) || moduleKey === 'safe-bio-writer') return true;
   const custom = customWriter(moduleKey);
   return custom ? !custom.config.seoBrief : false;
 }

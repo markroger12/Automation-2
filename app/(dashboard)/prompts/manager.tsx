@@ -48,6 +48,9 @@ interface PromptDetail {
 const GROUPS: { key: string; label: string }[] = [
   { key: 'celebrity-writer', label: 'Celebrity Article Writer' },
   { key: 'celebrity2-writer', label: 'Celebrity 2 Article Writer (titles and photos: the Celebrity writer’s prompts)' },
+  { key: 'celebrity-insight-writer', label: 'Celebrity Insight Writer (research, then the article with analysis; titles and photos: the Celebrity writer’s)' },
+  { key: 'celebrity-story-writer', label: 'Celebrity Story Writer (timeline, then the story; titles and photos: the Celebrity writer’s)' },
+  { key: 'celebrity-editor-writer', label: 'Celebrity Editor Writer (draft, then the editor’s pass; titles and photos: the Celebrity writer’s)' },
   { key: 'tigram-writer', label: 'Tigram Article Writer' },
   { key: 'safe-bio-writer', label: 'Safe Bio Writer (research, titles, article, fact check)' },
   { key: 'shared', label: 'Shared stages' },
@@ -162,7 +165,8 @@ export function PromptManager({ initialId }: { initialId?: string }) {
   return (
     <div className="grid gap-6 xl:grid-cols-[280px_1fr]">
       <nav aria-label="Prompts" className="surface h-fit rounded-xl border p-2">
-        {[...GROUPS.slice(0, 3), ...allCustomWriters().map((w) => ({ key: w.key, label: `${w.name} (your writer${w.status === 'ACTIVE' ? '' : `, ${w.status.toLowerCase()}`})` })), ...GROUPS.slice(3)].map((g) => (
+        {/* The built-in writers, then the owner's writers, then the shared stages. */}
+        {[...GROUPS.filter((g) => g.key !== 'shared'), ...allCustomWriters().map((w) => ({ key: w.key, label: `${w.name} (your writer${w.status === 'ACTIVE' ? '' : `, ${w.status.toLowerCase()}`})` })), ...GROUPS.filter((g) => g.key === 'shared')].map((g) => (
           <div key={g.key} className="mb-2">
             <div className="text-muted px-2 py-1 text-[11px] font-semibold uppercase">{g.label}</div>
             {list

@@ -8,6 +8,7 @@
  */
 import { CELEBRITY2_ARTICLE_PROMPT } from './celebrity2-writer/prompt';
 import { SAFE_ARTICLE_PROMPT, SAFE_FACT_CHECK_PROMPT, SAFE_RESEARCH_PROMPT, SAFE_TITLES_PROMPT } from './safe-bio-writer/prompts';
+import { EDITOR_DRAFT_PROMPT, EDITOR_EDIT_PROMPT, INSIGHT_ARTICLE_PROMPT, INSIGHT_RESEARCH_PROMPT, STORY_ARTICLE_PROMPT, STORY_TIMELINE_PROMPT } from './celebrity-pro/prompts';
 
 export interface PromptVariableDoc {
   name: string;
@@ -19,7 +20,7 @@ export interface PromptVariableDoc {
 }
 
 export interface PromptDefault {
-  moduleKey: 'celebrity-writer' | 'celebrity2-writer' | 'tigram-writer' | 'safe-bio-writer' | 'shared';
+  moduleKey: 'celebrity-writer' | 'celebrity2-writer' | 'celebrity-insight-writer' | 'celebrity-story-writer' | 'celebrity-editor-writer' | 'tigram-writer' | 'safe-bio-writer' | 'shared';
   stageKey: string;
   name: string;
   description: string;
@@ -208,6 +209,74 @@ Do not write an article; one short caption line is enough.`,
       v('language_variant', 'Article language: “US English”, or “German” on German websites', true, 'input'),
     ],
     content: CELEBRITY2_ARTICLE_PROMPT,
+  },
+  // Celebrity Insight / Story / Editor (owner request 2026-12-26): Celebrity's research-and-edit method with Celebrity 2's
+  // format, and ChatGPT's own analysis in every section (interpretation, never new facts). Titles: the Celebrity writer's.
+  {
+    moduleKey: 'celebrity-insight-writer',
+    stageKey: 'RESEARCH',
+    name: 'Celebrity Insight — Research',
+    description: 'Research only: verified facts with sources, disputed claims, what is not public, what other pages get wrong, angles for analysis and reader questions.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [KEYWORD, v('selected_title', 'The approved title', true, 'stage'), v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input')],
+    content: INSIGHT_RESEARCH_PROMPT,
+  },
+  {
+    moduleKey: 'celebrity-insight-writer',
+    stageKey: 'ARTICLE',
+    name: 'Celebrity Insight — Article with analysis',
+    description: 'The whole article from the research notes: facts first, then analysis in every section, an “Our Analysis” section, Family Profile table and five FAQs.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [v('selected_title', 'The approved title', true, 'stage'), KEYWORD, SECONDARY, v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input'), COUNTRY, v('research_notes', 'The research notes from the research step', true, 'stage')],
+    content: INSIGHT_ARTICLE_PROMPT,
+  },
+  {
+    moduleKey: 'celebrity-story-writer',
+    stageKey: 'TIMELINE',
+    name: 'Celebrity Story — Timeline research',
+    description: 'Research only: a dated timeline with a source per event, turning points, key people, quotes, gaps and the arc of the story.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [KEYWORD, v('selected_title', 'The approved title', true, 'stage'), v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input')],
+    content: STORY_TIMELINE_PROMPT,
+  },
+  {
+    moduleKey: 'celebrity-story-writer',
+    stageKey: 'ARTICLE',
+    name: 'Celebrity Story — Story article',
+    description: 'A narrative feature in life chapters from the timeline: each turning point explained, a “What the story tells us” section, Family Profile table and five FAQs.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [v('selected_title', 'The approved title', true, 'stage'), KEYWORD, SECONDARY, v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input'), COUNTRY, v('timeline', 'The timeline from the timeline research step', true, 'stage')],
+    content: STORY_ARTICLE_PROMPT,
+  },
+  {
+    moduleKey: 'celebrity-editor-writer',
+    stageKey: 'DRAFT',
+    name: 'Celebrity Editor — Draft',
+    description: 'A complete researched first draft in the Celebrity 2 format, for the editor’s pass.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [v('selected_title', 'The approved title', true, 'stage'), KEYWORD, SECONDARY, v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input'), COUNTRY],
+    content: EDITOR_DRAFT_PROMPT,
+  },
+  {
+    moduleKey: 'celebrity-editor-writer',
+    stageKey: 'EDIT',
+    name: 'Celebrity Editor — Editor’s pass',
+    description: 'The senior editor checks the draft’s facts against sources, fills gaps, adds analysis and an “Our Take” section, and cuts filler. The final article.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [v('selected_title', 'The approved title', true, 'stage'), KEYWORD, SECONDARY, v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input'), COUNTRY, v('draft', 'The draft from the draft step', true, 'stage')],
+    content: EDITOR_EDIT_PROMPT,
   },
   // Safe Bio Writer (owner request 2026-12-20): research with sources → titles → article from the fact sheet → fact check.
   {

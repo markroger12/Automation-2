@@ -18,6 +18,7 @@ The **Article Queue** shows what is running and what waits for you, live. Filter
 - Each row shows the article's step, a progress bar, the worker / ChatGPT tab and when it was updated.
 - A stopped article says why and what to do next (for example *Check Logs for details, then Retry*).
 - Coming back from an article keeps your filters, page and scroll position.
+- **Regenerate step…** (select several rows): choose one step, for example *Fact check*, *Images* or *Article*, and it runs again for every selected article, with the steps that depend on it, as **Regenerate** does on the article page. The window says how many of the selected articles have reached that step; the others are skipped, with the reason in the message. Earlier results stay in each article's history.
 
 ## Article History
 

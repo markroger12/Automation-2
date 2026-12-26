@@ -6,6 +6,7 @@ import { audit } from '../audit';
 import { parseJson, stringArray } from '../json';
 import { sanitizeArticleHtml } from '../html/sanitize';
 import { getManifest } from '@/modules/registry';
+import { moduleDisplayName } from '../domain';
 import { regenerationPlan } from '@/modules/types';
 import { ensureArticleRun } from './lifecycle';
 import { runSeoChecks } from '../seo/checks';
@@ -237,6 +238,64 @@ export async function regenerateStage(taskId: string, stageKey: string, opts: { 
   await audit('task.regenerate', 'ArticleTask', taskId, { stageKey, plan, ...(opts.uploadsOnly ? { uploadsOnly: true } : {}) });
   await ensureArticleRun(taskId, `regenerate:${stageKey}`);
   return { ok: true, plan };
+}
+
+/** A step that has run (finished, failed or skipped) can be regenerated, as on the article page's Stages tab. */
+const RAN = ['COMPLETED', 'FAILED', 'SKIPPED'];
+
+export interface RegenerableStep {
+  key: string;
+  label: string;
+  description: string;
+  /** Selected articles whose writer has this step. */
+  has: number;
+  /** Of those, the articles where it has run, so it can be regenerated now. */
+  ready: number;
+  /** Of those, the articles where it failed (the step the window suggests first). */
+  failed: number;
+  /** The steps that run again (this one and those that depend on it), by label, for the first writer with it. */
+  plan: string[];
+}
+
+/**
+ * The steps that can be regenerated for the selected articles (owner request 2026-12-26: “Regenerate” for many
+ * articles at once on the Article Queue). Writers differ, so each step says how many of the articles have it and
+ * how many have reached it.
+ */
+export async function regenerableSteps(ids: string[]): Promise<{ total: number; steps: RegenerableStep[] }> {
+  const tasks = await db.articleTask.findMany({ where: { id: { in: ids } }, select: { moduleKey: true, legacy: true, stages: { select: { key: true, status: true } } } });
+  const steps = new Map<string, RegenerableStep>();
+  for (const t of tasks) {
+    const manifest = t.legacy ? undefined : getManifest(t.moduleKey);
+    if (!manifest) continue;
+    const status = new Map(t.stages.map((s) => [s.key, s.status]));
+    for (const s of manifest.stages.filter((x) => x.regenerable)) {
+      let step = steps.get(s.key);
+      if (!step) {
+        const label = (key: string) => manifest.stages.find((x) => x.key === key)?.label ?? key;
+        step = { key: s.key, label: s.label, description: s.description, has: 0, ready: 0, failed: 0, plan: regenerationPlan(manifest, s.key).map(label) };
+        steps.set(s.key, step);
+      }
+      step.has++;
+      if (RAN.includes(status.get(s.key) ?? '')) step.ready++;
+      if (status.get(s.key) === 'FAILED') step.failed++;
+    }
+  }
+  return { total: ids.length, steps: [...steps.values()] };
+}
+
+/**
+ * Regenerate one step of an article from the queue: the same as the article page (regenerateStage), only for a step
+ * the article's writer has and that has already run. Anything else is skipped with a reason the queue shows.
+ */
+export async function regenerateFromQueue(taskId: string, stageKey: string) {
+  const task = await loadTask(taskId);
+  const stage = getManifest(task.moduleKey)!.stages.find((s) => s.key === stageKey);
+  if (!stage) throw new AppError(409, 'NO_SUCH_STEP', `the ${moduleDisplayName(task.moduleKey)} has no such step`);
+  if (!stage.regenerable) throw new AppError(409, 'NOT_REGENERABLE', `${stage.label} cannot be regenerated directly`);
+  const row = await db.articleStage.findUnique({ where: { taskId_key: { taskId, key: stageKey } }, select: { status: true } });
+  if (!row || !RAN.includes(row.status)) throw new AppError(409, 'NOT_REACHED', `${stage.label} has not run yet (Retry continues the article)`);
+  return regenerateStage(taskId, stageKey);
 }
 
 export const contentSchema = z.object({ html: z.string().max(2_000_000), baseVersion: z.number().int().min(0) });

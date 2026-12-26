@@ -6504,3 +6504,32 @@ npx vitest run --config vitest.integration.config.ts tests/integration/extension
                                    # environment (no window open; 3 tiles with 5, filmstrip)
 npx next build                     # passes
 ```
+
+## Owner request (2026-12-26): regenerate a step for the selected articles
+
+**What the owner asked:** a screenshot of the Article Queue's selection bar (20 selected: Approve, Retry, Cancel, Delete) with “add a regenerate option for a step here”.
+
+**What was built:**
+- **Regenerate step…** in the selection bar (Article Queue, Article History and a campaign's article list). It opens a window (`src/components/regenerate-steps.tsx`):
+  - **Step:** every step the selected articles' writers can regenerate, each with how many of the articles have reached it and how many failed there. The step most of them failed at is chosen first;
+  - the step's description, the steps that run again (this one and those that depend on it), and how many articles will be regenerated or skipped, and why;
+  - the confirm button names the number of articles that will be regenerated.
+- **Server:**
+  - `regenerableSteps(ids)` in `src/lib/tasks/actions.ts` (route `POST /api/tasks/bulk/steps`);
+  - `regenerateFromQueue(taskId, stageKey)`: the article page's `regenerateStage`, only for a step the writer can regenerate and that has run (finished, failed or skipped), as the Stages tab offers it;
+  - `POST /api/tasks/bulk` gets the action `regenerate` with `stageKey`. Each article is handled on its own; the reasons for skipped ones come back and are shown once each, with a count.
+
+**Checks:**
+- `tests/unit/bulk-regenerate.test.ts` (new), on the real engine with scripted ChatGPT:
+  - a Celebrity and a Tigram article run to the WordPress step, and a third waits unstarted;
+  - the step list counts them right (Internal links: 3 have it, 2 ready); steps that run once (the duplicate check, the WordPress draft) are not offered;
+  - regenerating Internal links on one article keeps the earlier result as a revision, runs the step again and the article settles again;
+  - a step the writer does not have, a step that cannot be regenerated and a step not reached yet are refused with their reasons; the other articles are not touched.
+- **In Chromium** (6 articles of 3 writers selected): the window lists the steps with their counts; “Regenerate for 2 articles” regenerated 2 and the message listed the 4 skipped, with reasons. No console errors.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 88 files, 618 tests passed
+npx next build                     # passes
+```

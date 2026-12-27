@@ -18,6 +18,18 @@ The preview checks every line **before anything is created**:
 
 Fix lines in the preview, then **Create campaign**: one article is queued per ready line, and nothing is ever duplicated, even after a restart. **Campaigns never publish.**
 
+Your keyword sheet can be pasted as it is: **Primary Keyword**, **Secondary Keywords**, **Title**, **Related Details** (the details are kept as the line's notes).
+
+## Keywords (your keyword library)
+
+**Keywords** (left menu, under Articles) keeps every keyword:
+- the ones you used before, fetched from your articles, campaigns and workflows by themselves;
+- the ones you add: paste your sheet (Primary Keyword, Secondary Keywords, Title, Related Details) or load a CSV/TXT file. A keyword already there gets the new title and details, and its secondary keywords are merged.
+
+The list shows each keyword with its title, related details, secondary keywords and **the websites it is used on**. Choose a website to see what is **not used there** yet. **Remove from library** hides a keyword for good (paste it again to bring it back); articles are not changed.
+
+**Suggest from Keywords** (in Bulk Campaigns, Single Article, Workflow → Add keywords and on the Keywords page): choose how many, and the app picks that many at random from the keywords **not used on that website** — not an article there (a cancelled one does not count), not in its workflow, not waiting in a campaign, not a published post. **Shuffle again** picks others; untick the ones you do not want, then **Add**. A keyword written on a website is never suggested for it again; other websites can still get it.
+
 ## The campaign page
 
 The campaign's progress (drafts, running, queued, review, paused, failed), and every line with its writer, state, article and SEO score. **Pause**, **Cancel**, **Export CSV** and **Delete** are at the top; select lines for Retry, priority, writer, category and **Write anyway**.

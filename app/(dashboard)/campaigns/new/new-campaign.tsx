@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useAskText } from '@/components/ask-text';
+import { CAMPAIGN_PREFILL_KEY, SuggestKeywordsButton, fillKeywordBox, keywordsInBox } from '@/components/suggest-keywords';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Eye, Save, Upload } from 'lucide-react';
 import { api } from '@/lib/client/api';
@@ -92,6 +93,20 @@ export function NewCampaign() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>('all');
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+
+  // Suggestions sent from the Keywords page (“Suggest for a website”) open here, in the keyword box.
+  useEffect(() => {
+    const raw = sessionStorage.getItem(CAMPAIGN_PREFILL_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(CAMPAIGN_PREFILL_KEY);
+    try {
+      const p = JSON.parse(raw) as { websiteId?: string; text?: string };
+      if (p.websiteId) setWebsiteId(p.websiteId);
+      if (p.text) setText(p.text);
+    } catch {
+      /* not ours */
+    }
+  }, []);
 
   useEffect(() => {
     void api<{ websites: Site[] }>('/api/websites').then((r) => {
@@ -206,6 +221,8 @@ export function NewCampaign() {
             <Button size="sm" onClick={() => fileRef.current?.click()}>
               <Upload className="h-4 w-4" /> Load a CSV/TXT file
             </Button>
+            {/* Owner request 2026-12-27: random keywords from the Keywords library not used on this website yet. */}
+            <SuggestKeywordsButton websiteId={websiteId} exclude={keywordsInBox(text)} onUse={(entries) => fillKeywordBox(text, entries, setText)} />
             <Button size="sm" variant="primary" onClick={() => void runPreview()} loading={previewing} disabled={!text.trim() || !websiteId}>
               <Eye className="h-4 w-4" /> Preview
             </Button>

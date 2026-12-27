@@ -26,6 +26,8 @@ export interface ImportRow {
   language: string | null;
   priority: number | null;
   notes: string | null;
+  /** “Related Details” (the owner's keyword sheets: who the person is to the famous relative, e.g. “Erykah Badu's mother”). */
+  relatedDetails: string | null;
   errors: string[];
 }
 
@@ -58,6 +60,11 @@ const HEADER_ALIASES: Record<string, keyof ImportRow> = {
   priority: 'priority',
   notes: 'notes',
   note: 'notes',
+  'related details': 'relatedDetails',
+  related_details: 'relatedDetails',
+  related: 'relatedDetails',
+  'related detail': 'relatedDetails',
+  relation: 'relatedDetails',
 };
 
 const clean = (s: string) => s.normalize('NFKC').replace(/[​-‍﻿]/g, '').replace(/\s+/g, ' ').trim();
@@ -132,11 +139,13 @@ function finalize(row: Omit<ImportRow, 'errors'>): ImportRow {
   return { ...row, errors };
 }
 
-const blank = (line: number, raw: string): Omit<ImportRow, 'errors'> => ({ line, raw, keyword: '', secondaryKeywords: [], exampleTitle: null, website: null, category: null, writer: null, language: null, priority: null, notes: null });
+const blank = (line: number, raw: string): Omit<ImportRow, 'errors'> => ({ line, raw, keyword: '', secondaryKeywords: [], exampleTitle: null, website: null, category: null, writer: null, language: null, priority: null, notes: null, relatedDetails: null });
 
 const LANG: Record<string, string> = { en: 'en', english: 'en', englisch: 'en', de: 'de', german: 'de', deutsch: 'de' };
 
-export function parseImport(input: string): ParseResult {
+/** `maxRows`: at most this many rows (Bulk Campaigns: 1,000; the keyword library takes more). */
+export function parseImport(input: string, opts: { maxRows?: number } = {}): ParseResult {
+  const maxRows = opts.maxRows ?? MAX_IMPORT_ROWS;
   const text = input.replace(/\r\n?/g, '\n');
   const format = detect(text);
   const problems: string[] = [];
@@ -169,17 +178,18 @@ export function parseImport(input: string): ParseResult {
       if (!rawLine.trim()) return;
       const row = blank(i + 1, rawLine);
       if (format === 'pipe') {
-        const [kw, secondary, title] = rawLine.split('|');
+        const [kw, secondary, title, related] = rawLine.split('|');
         row.keyword = clean(kw ?? '');
         row.secondaryKeywords = secondary ? splitList(secondary) : [];
         row.exampleTitle = title && clean(title) ? clean(title) : null;
+        row.relatedDetails = related && clean(related) ? clean(related) : null;
       } else row.keyword = clean(rawLine);
       rows.push(finalize(row));
     });
   }
-  if (rows.length > MAX_IMPORT_ROWS) {
-    problems.push(`${rows.length} rows found; at most ${MAX_IMPORT_ROWS} are imported at once. Rows after ${MAX_IMPORT_ROWS} were left out.`);
-    rows = rows.slice(0, MAX_IMPORT_ROWS);
+  if (rows.length > maxRows) {
+    problems.push(`${rows.length} rows found; at most ${maxRows} are imported at once. Rows after ${maxRows} were left out.`);
+    rows = rows.slice(0, maxRows);
   }
   if (!rows.length) problems.push('No keywords found.');
   return { format, rows, problems };

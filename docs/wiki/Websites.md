@@ -27,3 +27,20 @@ A sign-in page with a CAPTCHA or a 2-step code is never handled by the app: it o
 Every website at a glance: summary tiles (websites, needing attention, may publish, queued or running, waiting for review), then one card per website with its health, articles by state, and **Pause / Priority / Max in progress**. **Check all sessions** tests every website; **Copy settings** copies safe settings from one website to others.
 
 ![Website Control](images/website-control.webp)
+
+## Plugins
+
+**Websites → Plugins** installs a plugin on one website or many at once, and activates it:
+
+1. **Paste the plugin's link** and press **Check**. The link can be:
+   - a wordpress.org plugin page (`https://wordpress.org/plugins/rank-math/`) or just the plugin's name (`rank-math`);
+   - a direct download link to the plugin's ZIP file (Dropbox and Google Drive share links work too).
+
+   A ZIP is downloaded and checked first: it must be a WordPress plugin, not a theme, and its files may not leave its folder. You see its name, version, author, what WordPress and PHP it needs, and its SHA-256.
+2. **Choose the websites** (or **Select all**) and press **Install on N websites**. Each website installs it with its own WordPress login, one after the other:
+   - a wordpress.org plugin through WordPress's plugin API (WordPress downloads it itself);
+   - a ZIP through WordPress's own **Upload Plugin** page;
+   - WordPress's plugin list then confirms the plugin and its version, and it is activated (unless you switched that off).
+3. **Installs** shows each website's result: *active*, *installed* (with the reason when WordPress could not activate it), or *failed* with WordPress's own message; **Retry** after fixing (for example after logging in to the website).
+
+An installed plugin is left as it is (and activated if asked). **Replace an installed copy** makes a ZIP replace it (also with an older version) through WordPress's “Replace current with uploaded”. wordpress.org plugins are updated by WordPress's own Updates screen. The signed-in account must be allowed to install plugins (an administrator), and websites with file changes switched off (`DISALLOW_FILE_MODS`) cannot get plugins this way.

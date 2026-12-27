@@ -29,7 +29,11 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Websites',
     icon: 'Globe',
     section: 'Websites',
-    children: [{ href: '/website-control', label: 'Website Control', icon: 'LayoutGrid' }],
+    // Owner request 2026-12-27: install and activate plugins from a link, on one website or many.
+    children: [
+      { href: '/website-control', label: 'Website Control', icon: 'LayoutGrid' },
+      { href: '/plugins', label: 'Plugins', icon: 'Plug' },
+    ],
   },
   { href: '/prompts', label: 'Prompt Manager', icon: 'MessageSquareText', section: 'Content tools' },
   {
@@ -164,6 +168,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
   { href: '/websites?add=1', label: 'Add a website', icon: 'Globe', keywords: 'wordpress site connect login' },
   { href: '/campaigns/new', label: 'New bulk campaign', icon: 'Layers', keywords: 'bulk many keywords batch' },
   { href: '/keywords', label: 'Add or suggest keywords', icon: 'Library', keywords: 'keyword library list sheet suggest random unused' },
+  { href: '/plugins', label: 'Install a plugin', icon: 'Plug', keywords: 'plugins install activate zip add-on extension' },
   { href: '/workflow', label: 'Plan keywords for the week', icon: 'CalendarClock', keywords: 'workflow schedule calendar queue daily' },
   { href: '/writers', label: 'New or imported writer', icon: 'Bot', keywords: 'writer prompt custom import export' },
   { href: '/queue', label: 'See articles in progress', icon: 'ListOrdered', keywords: 'queue running status jobs' },

@@ -2,6 +2,7 @@ import type { APIRequestContext, APIResponse, BrowserContext } from 'playwright'
 import { FatalError, LoginRequiredError, TransientError } from '@/lib/pipeline-errors';
 import { assertRequestAllowed } from './publish-guard';
 import type { SiteRef } from './browser';
+import { load } from 'cheerio';
 
 /**
  * The ONLY place that sends requests to WordPress on the app's behalf. It uses
@@ -54,6 +55,11 @@ interface CallOptions {
   body?: Buffer;
   headers?: Record<string, string>;
   timeoutMs?: number;
+  /**
+   * Answers with a WordPress error code are the result, not a passing problem (plugin installs: “folder_exists”,
+   * an activation error come with status 500): thrown as WpApiError with the code instead of a retryable error.
+   */
+  codedErrors?: boolean;
 }
 
 const decodeEntities = (s: string) =>
@@ -64,6 +70,15 @@ const decodeEntities = (s: string) =>
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>');
+
+/** An installed plugin as the REST API lists it. */
+export interface WpPlugin {
+  /** “folder/main-file” (without .php). */
+  plugin: string;
+  status: 'active' | 'inactive' | 'network-active' | string;
+  name: string;
+  version: string | null;
+}
 
 export class WpClient {
   private constructor(
@@ -159,7 +174,7 @@ export class WpClient {
     if (status === 401 || err.code === 'rest_not_logged_in') {
       throw new LoginRequiredError('wordpress', `${this.site.name}: the WordPress session expired (${err.code ?? status}).`, this.site.id);
     }
-    if (status >= 500 || status === 429 || status === 408) {
+    if ((status >= 500 || status === 429 || status === 408) && !(options.codedErrors && err.code)) {
       throw new TransientError(`WordPress answered ${status} for ${method} ${route}${err.message ? `: ${stripTags(err.message)}` : ''}`);
     }
     throw new WpApiError(`WordPress answered ${status} for ${method} ${route}: ${stripTags(err.message ?? text.slice(0, 200))}`, status, err.code ?? null, err.data ?? null);
@@ -343,6 +358,58 @@ export class WpClient {
   async currentUser(): Promise<{ id: number; name: string; roles: string[]; capabilities: Record<string, boolean> }> {
     const { data } = await this.call<{ id: number; name: string; roles?: string[]; capabilities?: Record<string, boolean> }>('GET', '/wp/v2/users/me', { query: { context: 'edit', _fields: 'id,name,roles,capabilities' } });
     return { id: data.id, name: data.name, roles: data.roles ?? [], capabilities: data.capabilities ?? {} };
+  }
+
+  // ---------------- plugins ----------------
+
+  /** The installed plugins (id “folder/main-file”, status, name, version). Needs the activate_plugins capability. */
+  async listPlugins(): Promise<WpPlugin[]> {
+    const { data } = await this.call<WpPlugin[]>('GET', '/wp/v2/plugins', { query: { context: 'edit', _fields: 'plugin,status,name,version' } });
+    return Array.isArray(data) ? data.map((p) => ({ plugin: p.plugin, status: p.status, name: decodeEntities(String(p.name ?? '')), version: p.version ?? null })) : [];
+  }
+
+  /** Install a plugin from the wordpress.org directory (WordPress downloads it itself), and activate it when asked. */
+  async installDirectoryPlugin(slug: string, active: boolean): Promise<WpPlugin> {
+    const { data } = await this.call<WpPlugin>('POST', '/wp/v2/plugins', { json: { slug, status: active ? 'active' : 'inactive' }, timeoutMs: Math.max(this.timeoutMs, 180_000), codedErrors: true });
+    return { plugin: data.plugin, status: data.status, name: decodeEntities(String(data.name ?? '')), version: data.version ?? null };
+  }
+
+  /** Activate (or deactivate) an installed plugin. */
+  async setPluginStatus(plugin: string, status: 'active' | 'inactive'): Promise<WpPlugin> {
+    const { data } = await this.call<WpPlugin>('POST', `/wp/v2/plugins/${plugin}`, { json: { status }, timeoutMs: Math.max(this.timeoutMs, 120_000), codedErrors: true });
+    return { plugin: data.plugin, status: data.status, name: decodeEntities(String(data.name ?? '')), version: data.version ?? null };
+  }
+
+  /**
+   * Upload a plugin ZIP through WordPress's own “Upload Plugin” form (with its form key), as the owner would. When
+   * the plugin is already installed, WordPress (5.5+) offers “Replace current with uploaded”: followed only with
+   * `replace`. Returns WordPress's result page; the caller checks the plugin list.
+   */
+  async uploadPluginZip(zip: Buffer, filename: string, replace: boolean): Promise<{ page: string; existed: boolean; replaced: boolean; noForm: boolean }> {
+    const formUrl = `${this.site.adminUrl}plugin-install.php?tab=upload`;
+    await assertRequestAllowed(this.site.id, { method: 'GET', url: formUrl }, this.taskId);
+    const formRes = await this.request.get(formUrl, { timeout: this.timeoutMs, failOnStatusCode: false });
+    if (/wp-login\.php/.test(formRes.url())) throw new LoginRequiredError('wordpress', `${this.site.name}: the WordPress session ended while opening “Upload Plugin”.`, this.site.id);
+    const html = await formRes.text();
+    const $ = load(html);
+    const form = $('form[action*="upload-plugin"]').first();
+    if (!form.length) return { page: html, existed: false, replaced: false, noForm: true };
+    const action = new URL(form.attr('action')!, formRes.url()).toString();
+    const fields: Record<string, string> = {};
+    form.find('input[type="hidden"]').each((_, el) => {
+      const name = $(el).attr('name');
+      if (name) fields[name] = $(el).attr('value') ?? '';
+    });
+    await assertRequestAllowed(this.site.id, { method: 'POST', url: action, body: '[plugin zip]', contentType: 'multipart/form-data' }, this.taskId);
+    const res = await this.request.post(action, { multipart: { ...fields, pluginzip: { name: filename, mimeType: 'application/zip', buffer: zip }, 'install-plugin-submit': 'Install Now' }, timeout: Math.max(this.timeoutMs, 300_000), failOnStatusCode: false });
+    const page = await res.text();
+    const overwrite = load(page)('a[href*="overwrite=update-plugin"], a[href*="overwrite=downgrade-plugin"]').first().attr('href');
+    if (!overwrite) return { page, existed: false, replaced: false, noForm: false };
+    if (!replace) return { page, existed: true, replaced: false, noForm: false };
+    const url = new URL(overwrite.replace(/&amp;/g, '&'), res.url()).toString();
+    await assertRequestAllowed(this.site.id, { method: 'GET', url }, this.taskId);
+    const again = await this.request.get(url, { timeout: Math.max(this.timeoutMs, 300_000), failOnStatusCode: false });
+    return { page: await again.text(), existed: true, replaced: true, noForm: false };
   }
 
   // ---------------- Rank Math ----------------

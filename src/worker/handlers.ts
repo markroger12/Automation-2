@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { runPluginInstall } from '@/wordpress/plugin-install';
 import { log, errorMessage } from '@/lib/log';
 import { registerControlHandler } from './control';
 import { launchAutomationChrome } from '@/lib/automation-chrome';
@@ -61,6 +62,8 @@ export function registerBuiltInControlHandlers(): void {
   registerControlHandler('wp.refresh-apply', async (job, payload) => applyContentRevision(String(payload.revisionId ?? job.relatedId)));
   // Update to latest (owner request 2026-11-27): read the website's posts; read one for an update and ask ChatGPT;
   // write an approved update to the same post; undo it (see src/wordpress/post-updates.ts).
+  // Owner request 2026-12-27: install (and activate) a plugin from a link on a website.
+  registerControlHandler('wp.install-plugin', async (job, payload) => runPluginInstall(String(payload.installId ?? job.relatedId)));
   registerControlHandler('wp.import-posts', async (job, payload) => importSitePosts(String(payload.websiteId ?? job.websiteId), (payload.filter ?? { olderThanMonths: null, categoryIds: [] }) as ImportFilter));
   registerControlHandler('wp.post-update-start', async (job, payload) => {
     const id = String(payload.updateId ?? job.relatedId);

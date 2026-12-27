@@ -79,6 +79,7 @@ model Website {
   searchSnapshots          SearchPerformanceSnapshot[]
   refreshCandidates        RefreshCandidate[]
   sitePosts                SitePost[]
+  pluginInstalls           PluginInstall[]
 }
 
 model Category {
@@ -1035,4 +1036,32 @@ model KeywordEntry {
   removedAt         DateTime?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
+}
+
+/// A plugin installed from a link (owner request 2026-12-27): one row per website of an install, a batch for many.
+model PluginInstall {
+  id            String    @id @default(cuid())
+  batchId       String
+  websiteId     String
+  website       Website   @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  /// The link as the owner gave it.
+  link          String
+  kind          String // WPORG (wordpress.org directory) | ZIP (a downloaded plugin ZIP)
+  slug          String?
+  /// The downloaded ZIP (data/plugins/<sha256>.zip).
+  zipSha256     String?
+  pluginName    String?
+  pluginVersion String?
+  /// WordPress's id of the plugin (folder/main-file without .php), once known.
+  pluginFile    String?
+  activate      Boolean   @default(true)
+  replace       Boolean   @default(false)
+  status        String    @default("QUEUED") // QUEUED | RUNNING | ACTIVE | INSTALLED | FAILED
+  message       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  finishedAt    DateTime?
+
+  @@index([websiteId, createdAt])
+  @@index([batchId])
 }

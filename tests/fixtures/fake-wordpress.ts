@@ -51,10 +51,23 @@ export interface FakeWpOptions {
    * 'never': nothing does (wp-cron.php blocked).
    */
   cron?: 'visits' | 'missed' | 'never';
+  /** Installed plugins (REST id “folder/main”). */
+  plugins?: FakePlugin[];
+  /** Plugins the fake wordpress.org directory has (slug → name and version). */
+  directory?: Record<string, { name: string; version: string }>;
+  /** false: file changes are switched off (DISALLOW_FILE_MODS): no “Upload Plugin” form. */
+  fileMods?: boolean;
+}
+
+export interface FakePlugin {
+  plugin: string;
+  name: string;
+  version: string;
+  status: 'active' | 'inactive';
 }
 
 const ROLE_CAPS: Record<NonNullable<FakeWpOptions['role']>, string[]> = {
-  administrator: ['read', 'edit_posts', 'upload_files', 'publish_posts', 'manage_categories'],
+  administrator: ['read', 'edit_posts', 'upload_files', 'publish_posts', 'manage_categories', 'install_plugins', 'activate_plugins'],
   editor: ['read', 'edit_posts', 'upload_files', 'publish_posts', 'manage_categories'],
   author: ['read', 'edit_posts', 'upload_files', 'publish_posts'],
   contributor: ['read', 'edit_posts'],
@@ -78,7 +91,10 @@ export interface FakePost {
 export interface FakeWp {
   url: string;
   adminUrl: string;
-  options: Required<Omit<FakeWpOptions, 'categories'>> & { categories: NonNullable<FakeWpOptions['categories']> };
+  options: Required<Omit<FakeWpOptions, 'categories' | 'plugins'>> & { categories: NonNullable<FakeWpOptions['categories']> };
+  /** Installed plugins by id (“folder/main”), and how many ZIPs were uploaded. */
+  plugins: Map<string, FakePlugin>;
+  uploads(): number;
   sessions: Set<string>;
   requests: { method: string; path: string; body: string }[];
   posts: Map<number, FakePost>;
@@ -254,6 +270,8 @@ export async function startFakeWordPress(opts: FakeWpOptions = {}): Promise<Fake
     twoFactor: opts.twoFactor ?? '',
     captcha: opts.captcha ?? false,
     cron: opts.cron ?? 'visits',
+    directory: opts.directory ?? {},
+    fileMods: opts.fileMods ?? true,
     categories: opts.categories ?? [
       { id: 1, name: opts.language === 'de' ? 'Allgemein' : 'Uncategorized', slug: opts.language === 'de' ? 'allgemein' : 'uncategorized', count: 3 },
       { id: 7, name: 'Celebrities', slug: 'celebrities', count: 12 },
@@ -268,6 +286,10 @@ export async function startFakeWordPress(opts: FakeWpOptions = {}): Promise<Fake
   const posts = new Map<number, FakePost>();
   const tags: FakeWp['tags'] = [];
   const media: FakeWp['media'] = new Map();
+  const plugins = new Map((opts.plugins ?? []).map((p) => [p.plugin, { ...p }]));
+  // Uploaded ZIPs waiting for “Replace current with uploaded” (package id → plugin).
+  const pendingPackages = new Map<number, FakePlugin>();
+  let uploads = 0;
   let nextId = 100;
   const t = (en: string, de: string) => (options.language === 'de' ? de : en);
   const can = (cap: string) => ROLE_CAPS[options.role].includes(cap);
@@ -391,6 +413,31 @@ export async function startFakeWordPress(opts: FakeWpOptions = {}): Promise<Fake
       if (restRoute === '/wp/v2/users/me' && method === 'GET') {
         if (!authed) return json(401, { code: 'rest_not_logged_in', message: 'You are not currently logged in.' });
         return json(200, { id: 1, name: 'Fake Owner', roles: [options.role], capabilities: Object.fromEntries(ROLE_CAPS[options.role].map((c) => [c, true])) });
+      }
+      // Plugins (as WordPress 5.5+): list, install from the directory, activate.
+      if (restRoute === '/wp/v2/plugins' || restRoute.startsWith('/wp/v2/plugins/')) {
+        if (!authed) return json(401, { code: 'rest_not_logged_in', message: 'You are not currently logged in.' });
+        if (!can('activate_plugins')) return json(403, { code: 'rest_cannot_view_plugins', message: 'Sorry, you are not allowed to manage plugins for this site.' });
+        const id = restRoute === '/wp/v2/plugins' ? null : decodeURIComponent(restRoute.slice('/wp/v2/plugins/'.length));
+        if (!id && method === 'GET') return json(200, [...plugins.values()]);
+        if (!id && method === 'POST') {
+          if (!can('install_plugins')) return json(403, { code: 'rest_cannot_install_plugin', message: 'Sorry, you are not allowed to install plugins on this site.' });
+          const slug = String(data.slug ?? '');
+          const dir = options.directory[slug];
+          if (!dir) return json(500, { code: 'plugins_api_failed', message: 'Plugin not found.' });
+          if ([...plugins.keys()].some((k) => k.split('/')[0] === slug)) return json(500, { code: 'folder_exists', message: 'Destination folder already exists.' });
+          const plugin: FakePlugin = { plugin: `${slug}/${slug}`, name: dir.name, version: dir.version, status: data.status === 'active' ? 'active' : 'inactive' };
+          plugins.set(plugin.plugin, plugin);
+          return json(201, plugin);
+        }
+        const plugin = id ? plugins.get(id) : undefined;
+        if (!plugin) return json(404, { code: 'rest_plugin_not_found', message: 'Plugin not found.' });
+        if (method === 'POST' || method === 'PUT') {
+          if (data.status === 'active' && /Broken/.test(plugin.name)) return json(500, { code: 'unexpected_output', message: 'The plugin generated 312 characters of unexpected output during activation.' });
+          if (data.status === 'active' || data.status === 'inactive') plugin.status = data.status;
+          return json(200, plugin);
+        }
+        return json(200, plugin);
       }
       if (restRoute === '/wp/v2/categories') {
         const perPage = Number(url.searchParams.get('per_page') ?? '10');
@@ -524,6 +571,38 @@ export async function startFakeWordPress(opts: FakeWpOptions = {}): Promise<Fake
           .join('');
         return send(200, html(options.language, `${adminBar}<table class="wp-list-table"><tbody id="the-list">${trs}</tbody></table>`, 'wp-admin'));
       }
+      if (p === '/wp-admin/plugin-install.php' && url.searchParams.get('tab') === 'upload') {
+        if (!options.fileMods || !can('install_plugins')) return send(403, html(options.language, `<div class="wp-die-message">${t('Sorry, you are not allowed to access this page.', 'Du bist leider nicht berechtigt, auf diese Seite zuzugreifen.')}</div>`, 'wp-core-ui'));
+        return send(200, html(options.language, `${adminBar}<div class="wrap"><h1>${t('Add Plugins', 'Plugins hinzufügen')}</h1><div class="upload-plugin"><form method="post" enctype="multipart/form-data" class="wp-upload-form" action="${baseUrl}/wp-admin/update.php?action=upload-plugin"><input type="hidden" id="_wpnonce" name="_wpnonce" value="upl0ad" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/plugin-install.php?tab=upload" /><input type="file" id="pluginzip" name="pluginzip" accept=".zip" /><input type="submit" name="install-plugin-submit" id="install-plugin-submit" class="button" value="${t('Install Now', 'Jetzt installieren')}" /></form></div></div>`, 'wp-admin'));
+      }
+      if (p === '/wp-admin/update.php' && url.searchParams.get('action') === 'upload-plugin') {
+        const done = (msg: string, plugin: FakePlugin) => send(200, html(options.language, `${adminBar}<div class="wrap"><h1>${t('Installing plugin from uploaded file', 'Plugin wird aus hochgeladener Datei installiert')}</h1><p>${msg}</p><p><a class="button" href="plugins.php?action=activate&amp;plugin=${encodeURIComponent(plugin.plugin + '.php')}&amp;_wpnonce=act1">${t('Activate Plugin', 'Plugin aktivieren')}</a></p></div>`, 'wp-admin'));
+        // “Replace current with uploaded”.
+        if (req.method === 'GET' && url.searchParams.get('overwrite')) {
+          const pending = pendingPackages.get(Number(url.searchParams.get('package')));
+          if (!pending) return send(200, html(options.language, `${adminBar}<div class="wrap"><p>${t('The package could not be found.', 'Das Paket wurde nicht gefunden.')}</p></div>`, 'wp-admin'));
+          const old = plugins.get(pending.plugin);
+          plugins.set(pending.plugin, { ...pending, status: old?.status ?? 'inactive' });
+          return done(t('Plugin updated successfully.', 'Das Plugin wurde erfolgreich aktualisiert.'), pending);
+        }
+        if (req.method !== 'POST' || !/name="_wpnonce"\r\n\r\nupl0ad/.test(body)) return send(403, html(options.language, `<div class="wp-die-message">${t('The link you followed has expired.', 'Der Link, dem du gefolgt bist, ist abgelaufen.')}</div>`, 'wp-core-ui'));
+        uploads++;
+        // The test ZIPs store the main file unpacked: its path and header are readable in the upload.
+        const file = body.slice(Math.max(0, body.indexOf('name="pluginzip"')));
+        const main = /([a-z0-9-]+)\/([a-z0-9-]+)\.php/.exec(file);
+        const name = /Plugin Name:\s*([^\r\n]+)/.exec(file)?.[1].trim();
+        const version = /Version:\s*([^\r\n]+)/.exec(file)?.[1].trim() ?? '';
+        if (!main || !name) return send(200, html(options.language, `${adminBar}<div class="wrap"><p>${t('The package could not be installed. No valid plugins were found.', 'Das Paket konnte nicht installiert werden. Es wurden keine gültigen Plugins gefunden.')}</p><p>${t('Plugin installation failed.', 'Die Installation des Plugins ist fehlgeschlagen.')}</p></div>`, 'wp-admin'));
+        const plugin: FakePlugin = { plugin: `${main[1]}/${main[2]}`, name, version, status: 'inactive' };
+        const existing = [...plugins.values()].find((x) => x.plugin.split('/')[0] === main[1]);
+        if (existing) {
+          const pkg = 55 + pendingPackages.size;
+          pendingPackages.set(pkg, plugin);
+          return send(200, html(options.language, `${adminBar}<div class="wrap"><p>${t('Destination folder already exists.', 'Zielverzeichnis existiert bereits.')}</p><p>${t('This plugin is already installed.', 'Dieses Plugin ist bereits installiert.')}</p><table><tr><td>${t('Current', 'Aktuell')}</td><td>${existing.version}</td></tr><tr><td>${t('Uploaded', 'Hochgeladen')}</td><td>${version}</td></tr></table><p><a class="button button-primary update-from-upload-overwrite" href="update.php?action=upload-plugin&amp;package=${pkg}&amp;overwrite=update-plugin&amp;_wpnonce=ovr1">${t('Replace current with uploaded', 'Aktuelle Version durch hochgeladene ersetzen')}</a> <a class="button" href="plugin-install.php">${t('Cancel and go back', 'Abbrechen und zurückgehen')}</a></p></div>`, 'wp-admin'));
+        }
+        plugins.set(plugin.plugin, plugin);
+        return done(t('Plugin installed successfully.', 'Das Plugin wurde erfolgreich installiert.'), plugin);
+      }
       if (p === '/wp-admin/post-new.php') {
         if (options.editor === 'gutenberg') {
           return send(200, html(options.language, `${adminBar}${overlay}<div class="edit-post-layout"><div class="block-editor"></div></div>`, 'wp-admin block-editor-page'));
@@ -573,6 +652,8 @@ export async function startFakeWordPress(opts: FakeWpOptions = {}): Promise<Fake
     posts,
     tags,
     media,
+    plugins,
+    uploads: () => uploads,
     addPost,
     redirects,
     logoutAll: () => sessions.clear(),

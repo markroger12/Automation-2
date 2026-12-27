@@ -443,6 +443,27 @@ The editorial humanizer is **off by default**. To turn it on for a website, go t
 
 Nothing is updated without your approval, and nothing runs on a schedule.
 
+## Plugins
+
+- **Websites → Plugins** (owner request 2026-12-27) installs a plugin from its link, on one website or many, and activates it.
+- **The link:** a wordpress.org plugin page, the plugin's name (e.g. `rank-math`), or a direct link to the plugin's ZIP file (Dropbox and Google Drive share links work too).
+- **Check** first:
+  - a ZIP is downloaded and must be a WordPress plugin: not a theme, no files leaving its folder, at most 64 MB;
+  - you see its name, version, author, what WordPress and PHP it needs, and its SHA-256;
+  - every website then gets exactly that file (kept in `data\plugins`).
+- **Choose the websites** and press **Install on N websites**. Each website uses its own WordPress login:
+  - wordpress.org plugins go through WordPress's plugin API (WordPress downloads them itself);
+  - ZIPs go through WordPress's own **Upload Plugin** page;
+  - WordPress's plugin list confirms the plugin and version, then it is activated (switch off **Activate after installing** to only install).
+- **Already installed:** the plugin is left as it is (and activated if asked). With **Replace an installed copy**, a ZIP replaces it through WordPress's “Replace current with uploaded”. wordpress.org plugins are updated by WordPress's own Updates screen.
+- **Installs** lists each website's result:
+  - *active*;
+  - *installed*, with the reason when activation failed;
+  - *failed*, with WordPress's own message.
+  - **Retry** (or **Retry failed installs**) after fixing the cause, e.g. after logging in.
+  - Needs an account allowed to install plugins (an administrator); a website with `DISALLOW_FILE_MODS` cannot get plugins this way.
+- Every install is in the audit log (link, file SHA-256, websites, result).
+
 ## Productivity, websites and recovery
 
 - **Productivity** (sidebar) counts only verified drafts: an article counts once, when its WordPress draft was read back and verified. The post ID is kept as proof, and retries never count twice. The page shows:

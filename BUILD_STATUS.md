@@ -6639,6 +6639,67 @@ npx vitest run                     # 90 files, 627 tests passed
 npx next build                     # passes
 ```
 
+## Owner request (2026-12-27): Plugins — install and activate a plugin from a link, on one website or many
+
+**What the owner asked:** “Add an option to install plugins on a site: I put the plugin's link in the tool and it installs it, with activation. A bulk option too.”
+
+**What was built:**
+- **Data:** a `PluginInstall` table (migration `20261227160000_plugin_installs`: one new table, nothing existing changes). One row per website per install, a batch id for many websites.
+- **The link** (`src/wordpress/plugins.ts`, `parsePluginLink`): a wordpress.org plugin page (any language), a wordpress.org download link, the plugin's name (`rank-math`), or any http(s) link to a ZIP. Dropbox (`dl=1`) and Google Drive (download link, its “can't scan” page followed once) share links are turned into downloads. Other schemes are refused.
+- **Check before installing** (`checkPluginLink`):
+  - **wordpress.org:** the plugin is looked up on api.wordpress.org (name, version, author, requirements); an unknown plugin is refused.
+  - **ZIP:**
+    - downloaded through the app's safe fetcher (no private addresses, at most 64 MB);
+    - it must be a ZIP whose top level or one folder down has a PHP file with a `Plugin Name:` header, as WordPress reads it (`readZipPlugin`, a small ZIP reader, no new dependency);
+    - refused: a theme, file names leaving the folder, unpacked size over 300 MB, a web page instead of the file;
+    - kept in `data/plugins/<sha256>.zip`, so every website gets exactly the checked file.
+- **Install** (control job `wp.install-plugin`, `src/wordpress/plugin-install.ts`), with each website's own WordPress session (`withWordPressSession`, saved sign-in when needed):
+  - the account must have `install_plugins`;
+  - **wordpress.org:** `POST /wp/v2/plugins {slug, status}` (WordPress downloads it itself). “folder_exists”: the installed plugin is left as it is and activated if asked;
+  - **ZIP:** WordPress's own **Upload Plugin** form (its form key), in the WordPress client (`WpClient.uploadPluginZip`), so only the client talks to WordPress. When the plugin is installed, WordPress's “Replace current with uploaded” is followed only with **Replace an installed copy**;
+  - **WordPress's plugin list confirms** the plugin and its version after the upload, then it is activated (`POST /wp/v2/plugins/<id> {status: active}`). An activation error leaves the plugin installed and says WordPress's reason;
+  - plugin calls read WordPress's error codes on status 500 (`codedErrors`) instead of treating them as passing errors;
+  - each result (active / installed / failed with WordPress's message) is stored on the row, logged and audited (link, SHA-256, websites).
+- **Plugins page** (menu → Websites → Plugins; Ctrl+K “Install a plugin”):
+  1. **The plugin:** the link, **Check**, the plugin's details, “Activate after installing” (on) and “Replace an installed copy” (off).
+  2. **The websites:** checkboxes with sign-in state and **Select all**, then “Install on N websites”. A confirmation names the plugin and the websites and warns that a plugin runs code on the website.
+  3. **Installs:** each website's result, refreshed while installs run, with **Retry** per row and **Retry failed installs**.
+
+**Checks:**
+- `tests/unit/plugins.test.ts` (new):
+  - link forms (wordpress.org pages, download links, names, Dropbox, Drive; refused schemes and non-plugin wordpress.org pages);
+  - ZIPs stored and packed, a single-file plugin, and the refusals (theme, no plugin header, file names leaving the folder, not a ZIP).
+- `tests/integration/plugin-install.test.ts` (new): two fake WordPress websites with a real browser session:
+  - a wordpress.org plugin on both at once, installed and activated; again: left as it is;
+  - a ZIP link checked (name, version, author, requirements, SHA-256), uploaded through Upload Plugin, confirmed and activated;
+  - not replaced without “Replace”; replaced with it (1.2.0 → 1.3.0);
+  - an activation error kept as “installed” with WordPress's reason;
+  - a website with uploads switched off fails with that reason, also on Retry;
+  - a link to a web page and an unknown wordpress.org plugin are refused.
+- **The fake WordPress** got plugins:
+  - the plugin REST routes;
+  - the Upload Plugin page and update.php, with “Replace current with uploaded”;
+  - `fileMods: false`, and the administrator's install/activate rights.
+- WordPress integration tests (drafts, session, post updates, workflow publishing, auto-login, plugins): 6 files, 50 tests passed.
+- **Existing safety tests kept:**
+  - “only the WordPress client sends requests to WordPress”: the upload is in the client;
+  - the quick-search test: the new action does not answer “website”, “WordPress” or “bulk”.
+- **In Chromium:**
+  - a web page link is refused with the reason;
+  - the wordpress.org link showed Classic Editor 1.7.0 with its requirements;
+  - Select all, confirm and 4 installs queued with their state; no console errors (only the expected 400 of the refused link).
+- `prisma migrate diff` (migrations vs schema): empty.
+
+**Not verified here:** a real WordPress website (only the fake); Google Drive's “can't scan” page for large files.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 91 files, 630 tests passed
+npx vitest run --config vitest.integration.config.ts <6 WordPress files>   # 50 passed
+npx next build                     # passes
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

@@ -12,7 +12,7 @@ import { isCustomKey } from '@/lib/writers/types';
 import { MAX_SECONDARY_KEYWORDS } from '@/lib/content/text';
 import { Button, ConfirmDialog, CopyButton, useToast } from '@/components/client';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/form';
-import { SuggestKeywordsButton } from '@/components/suggest-keywords';
+import { SuggestKeywordsButton, kindForWriter } from '@/components/suggest-keywords';
 import { Alert, Card, Chip, cx } from '@/components/ui';
 
 export interface SiteOption {
@@ -332,6 +332,7 @@ export function SingleArticleForm({
               <SuggestKeywordsButton
                 single
                 websiteId={form.websiteId}
+                kind={kindForWriter(form.moduleKey)}
                 onUse={([e]) => setForm((f) => ({ ...f, keyword: e.keyword, secondaryKeywords: e.secondaryKeywords.join('\n'), exampleTitle: e.title ?? '' }))}
               />
             </div>

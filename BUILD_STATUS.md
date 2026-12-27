@@ -6699,3 +6699,56 @@ npx vitest run                     # 91 files, 630 tests passed
 npx vitest run --config vitest.integration.config.ts <6 WordPress files>   # 50 passed
 npx next build                     # passes
 ```
+
+## Owner report (2026-12-28): German keywords suggested for an English website — strict language and type
+
+**What the owner saw:** “Suggest keywords from your library” for an English website (Fuzzcrust) offered “Christa Müller”, used on the German website Promizeiten. The owner asked: “German apart, Tigram apart, Celebrity apart”. Then: “make the keyword filter very strong, no mistakes in the filtering, even if ChatGPT is used.”
+
+**What was built:**
+- **Two new facts per keyword:** language (`en` | `de`) and type (`PERSON`: the celebrity writers | `GENERAL`: Tigram), each with where it came from:
+  - `OWNER`: set by the owner (the Add form's choice, a Language or Writer column, or **Set as**);
+  - `USAGE`: the keyword's own articles, campaign lines or workflow keywords agree on the website's language and on the writer;
+  - `CHATGPT`: confirmed by ChatGPT;
+  - `GUESS`: worked out from the words (German words or letters; the app's keyword router; “Who is …” titles);
+  - `UNSURE`: ChatGPT could not tell.
+  - Migration `20261228120000_keyword_language_kind`: new nullable columns only; the app fills them.
+- **ChatGPT checks** (`requestKeywordChecks` / `applyKeywordChecks`):
+  - keywords whose language or type is only a guess are sent to ChatGPT in batches of 100, at most 10 prompts waiting;
+  - each is a new chat, an app prompt with no article (`createAppChatGPTRequest`, stage `KEYWORD_CHECK`);
+  - the answer, one line per keyword (`<n> | EN/DE/UNSURE | PERSON/TOPIC/UNSURE`), replaces guesses only, never the owner's choice or what the articles say;
+  - “UNSURE” marks the keyword for the owner;
+  - a failed check, or an answer without readable lines, is asked again;
+  - a guess is replaced as soon as the keyword's own articles show its language or writer.
+- **Suggestions:**
+  - only keywords in the website's language, of the chosen type (Celebrity / Tigram / Both; the window starts on the writer's type), and **confirmed**;
+  - the window says how many are not suggested yet (being checked or unsure).
+- **Keywords page:**
+  - filters by language, type and check state (confirmed / ChatGPT is checking / unsure);
+  - chips on each keyword (English / German, Celebrity / Tigram, “checking…”, “unsure: set it”);
+  - a line with how many are being checked or unsure;
+  - **Set as: English / German / Celebrity / Tigram** for selected keywords;
+  - the Add form's Language and Type choices (default: ChatGPT checks).
+
+**Checks:**
+- `tests/unit/keyword-library.test.ts` (6 tests, 2 new):
+  - a keyword written on the German website is German even with an English title;
+  - German sheets, an English Tigram keyword and Language/Writer columns are read;
+  - English websites never get a German keyword; Celebrity and Tigram stay apart;
+  - guesses wait for ChatGPT (answered through the same job bridge the extension uses) and are not suggested before;
+  - “UNSURE” is never suggested until the owner sets it;
+  - older keywords get their language and type;
+  - the check prompt and answer parsing; a check without readable lines is asked again.
+- **In Chromium:**
+  - the Keywords page showed 11 keywords being checked and the filters;
+  - the Suggest window for an English website showed only the 9 confirmed English celebrity keywords and said that 13 wait for their check;
+  - no console errors.
+- `prisma migrate diff` (migrations vs schema): empty.
+
+**Not verified here:** live ChatGPT answers to the check prompt.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 91 files, 632 tests passed
+npx next build                     # passes
+```

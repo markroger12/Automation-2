@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Library, Shuffle } from 'lucide-react';
 import { api } from '@/lib/client/api';
-import type { LibraryEntry } from '@/lib/keywords/library';
+import type { KeywordKind, KeywordLanguage, LibraryEntry } from '@/lib/keywords/library';
+import { isCelebrityModule } from '@/lib/domain';
 import { Button, Modal, useToast } from './client';
 import { Field, Input } from './form';
 import { Alert, Chip, plural } from './ui';
@@ -59,30 +60,43 @@ export function fillKeywordBox(text: string, entries: LibraryEntry[], setText: (
  * “Suggest from Keywords” (owner request 2026-12-27): random keywords from the library that are not used on this
  * website yet, as many as the owner chooses. `single`: Single Article (pick one).
  */
-export function SuggestKeywordsButton({ websiteId, single, exclude = [], onUse, disabled }: { websiteId: string; single?: boolean; exclude?: string[]; onUse: (entries: LibraryEntry[]) => void; disabled?: boolean }) {
+/** The keyword type that fits a writer: people for the celebrity writers, topics for Tigram; none for “automatic”. */
+export function kindForWriter(moduleKey: string | null | undefined): KeywordKind | undefined {
+  if (!moduleKey || moduleKey === 'AUTO') return undefined;
+  return isCelebrityModule(moduleKey) ? 'PERSON' : 'GENERAL';
+}
+
+const KIND_LABEL: Record<KeywordKind | 'ANY', string> = { PERSON: 'Celebrity', GENERAL: 'Tigram', ANY: 'Both' };
+const LANGUAGE_NAME: Record<KeywordLanguage, string> = { en: 'English', de: 'German' };
+
+export function SuggestKeywordsButton({ websiteId, single, exclude = [], onUse, disabled, kind }: { websiteId: string; single?: boolean; exclude?: string[]; onUse: (entries: LibraryEntry[]) => void; disabled?: boolean; /** The type the writer needs (the window starts on it). */ kind?: KeywordKind }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" onClick={() => setOpen(true)} disabled={disabled || !websiteId} title={websiteId ? 'Random keywords from your Keywords library that are not used on this website yet' : 'Choose a website first'}>
         <Library className="h-4 w-4" /> {single ? 'Suggest a keyword' : 'Suggest from Keywords'}
       </Button>
-      {open ? <SuggestKeywordsDialog websiteId={websiteId} single={single} exclude={exclude} onClose={() => setOpen(false)} onUse={(e) => { onUse(e); setOpen(false); }} /> : null}
+      {open ? <SuggestKeywordsDialog websiteId={websiteId} single={single} exclude={exclude} initialKind={kind ?? 'PERSON'} onClose={() => setOpen(false)} onUse={(e) => { onUse(e); setOpen(false); }} /> : null}
     </>
   );
 }
 
-function SuggestKeywordsDialog({ websiteId, single, exclude, onClose, onUse }: { websiteId: string; single?: boolean; exclude: string[]; onClose: () => void; onUse: (entries: LibraryEntry[]) => void }) {
+type Suggestions = { suggestions: LibraryEntry[]; available: number; websiteName: string; language: KeywordLanguage; kind: KeywordKind | 'ANY'; unconfirmed: number };
+
+function SuggestKeywordsDialog({ websiteId, single, exclude, initialKind, onClose, onUse }: { websiteId: string; single?: boolean; exclude: string[]; initialKind: KeywordKind; onClose: () => void; onUse: (entries: LibraryEntry[]) => void }) {
   const toast = useToast();
   const [count, setCount] = useState(single ? 5 : 10);
-  const [data, setData] = useState<{ suggestions: LibraryEntry[]; available: number; websiteName: string } | null>(null);
+  // Owner request 2026-12-28: Celebrity and Tigram keywords apart; always in the website's language.
+  const [kind, setKind] = useState<KeywordKind | 'ANY'>(initialKind);
+  const [data, setData] = useState<Suggestions | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(
-    async (n: number) => {
+    async (n: number, k: KeywordKind | 'ANY' = kind) => {
       setBusy(true);
       try {
-        const res = await api<{ suggestions: LibraryEntry[]; available: number; websiteName: string }>('/api/keywords/suggest', { body: { websiteId, count: n, exclude } });
+        const res = await api<Suggestions>('/api/keywords/suggest', { body: { websiteId, count: n, exclude, kind: k } });
         setData(res);
         setChosen(new Set(single ? [] : res.suggestions.map((s) => s.id)));
       } catch (e) {
@@ -91,7 +105,7 @@ function SuggestKeywordsDialog({ websiteId, single, exclude, onClose, onUse }: {
         setBusy(false);
       }
     },
-    [websiteId, exclude, single, toast],
+    [websiteId, exclude, single, toast, kind],
   );
 
   useEffect(() => {
@@ -107,7 +121,7 @@ function SuggestKeywordsDialog({ websiteId, single, exclude, onClose, onUse }: {
       onClose={onClose}
       width={720}
       title={single ? 'Suggest a keyword from your library' : 'Suggest keywords from your library'}
-      description={data ? `${plural(data.available, 'keyword')} in your library ${data.available === 1 ? 'is' : 'are'} not used on ${data.websiteName} yet. A keyword used there is never suggested again.` : 'Random keywords that are not used on this website yet.'}
+      description={data ? `${plural(data.available, `${LANGUAGE_NAME[data.language]}${data.kind === 'ANY' ? '' : ` ${KIND_LABEL[data.kind].toLowerCase()}`} keyword`)} in your library ${data.available === 1 ? 'is' : 'are'} not used on ${data.websiteName} yet (only keywords in the website's language). A keyword used there is never suggested again.` : 'Random keywords that are not used on this website yet.'}
       footer={
         <>
           <Link href="/keywords" className="text-sm link mr-auto">
@@ -129,13 +143,33 @@ function SuggestKeywordsDialog({ websiteId, single, exclude, onClose, onUse }: {
           <Field label="How many" htmlFor="kw-count" className="w-32">
             <Input id="kw-count" type="number" min={1} max={500} value={count} onChange={(e) => setCount(Math.max(1, Math.min(500, Number(e.target.value) || 1)))} />
           </Field>
+          <div className="flex gap-1" role="group" aria-label="Keyword type">
+            {(['PERSON', 'GENERAL', 'ANY'] as const).map((k) => (
+              <Button
+                key={k}
+                variant={kind === k ? 'primary' : 'secondary'}
+                aria-pressed={kind === k}
+                onClick={() => {
+                  setKind(k);
+                  void load(count, k);
+                }}
+              >
+                {KIND_LABEL[k]}
+              </Button>
+            ))}
+          </div>
           <Button onClick={() => void load(count)} loading={busy}>
             <Shuffle className="h-4 w-4" /> {data ? 'Shuffle again' : 'Suggest'}
           </Button>
         </div>
+        {data && data.unconfirmed > 0 ? (
+          <p className="text-muted text-xs">
+            {plural(data.unconfirmed, 'keyword')} {data.unconfirmed === 1 ? 'is' : 'are'} not suggested yet: ChatGPT is still checking {data.unconfirmed === 1 ? 'its' : 'their'} language and type, or could not tell. Only confirmed keywords are suggested; you can set them on the <Link className="link" href="/keywords">Keywords</Link> page.
+          </p>
+        ) : null}
         {data && data.available === 0 ? (
           <Alert tone="warning">
-            No unused keyword for this website in your library. Add keywords on the <Link className="link" href="/keywords">Keywords</Link> page.
+            No unused {LANGUAGE_NAME[data.language]} {data.kind === 'ANY' ? '' : KIND_LABEL[data.kind].toLowerCase()} keyword for this website in your library. Try another type, or add keywords on the <Link className="link" href="/keywords">Keywords</Link> page.
           </Alert>
         ) : null}
         <ul className="divide-y divide-[var(--border)] rounded-lg border" aria-busy={busy}>

@@ -38,6 +38,8 @@ export const dataPaths = {
   workerLock: () => path.join(dataDir(), 'worker.lock'),
   uploads: () => path.join(dataDir(), 'uploads'),
   reports: () => path.join(dataDir(), 'reports'),
+  /** Plugin ZIPs downloaded from the owner's links (src/wordpress/plugins.ts), by SHA-256, for installing on websites. */
+  plugins: () => path.join(dataDir(), 'plugins'),
   /** Website icons (favicons) drawn again as PNG (src/lib/site-icons.ts): a cache, not in backups. */
   siteIcons: () => path.join(dataDir(), 'site-icons'),
 };

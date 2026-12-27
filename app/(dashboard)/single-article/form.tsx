@@ -12,6 +12,7 @@ import { isCustomKey } from '@/lib/writers/types';
 import { MAX_SECONDARY_KEYWORDS } from '@/lib/content/text';
 import { Button, ConfirmDialog, CopyButton, useToast } from '@/components/client';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/form';
+import { SuggestKeywordsButton } from '@/components/suggest-keywords';
 import { Alert, Card, Chip, cx } from '@/components/ui';
 
 export interface SiteOption {
@@ -326,6 +327,14 @@ export function SingleArticleForm({
 
         <Card title="Keywords & guidance">
           <div className="space-y-4">
+            {/* Owner request 2026-12-27: a keyword from the Keywords library that is not used on this website yet. */}
+            <div className="flex justify-end">
+              <SuggestKeywordsButton
+                single
+                websiteId={form.websiteId}
+                onUse={([e]) => setForm((f) => ({ ...f, keyword: e.keyword, secondaryKeywords: e.secondaryKeywords.join('\n'), exampleTitle: e.title ?? '' }))}
+              />
+            </div>
             <Field label="Primary Keyword" htmlFor="sa-keyword" required error={errors.keyword} help={`One keyword or phrase, e.g. “Tom Kaulitz Heidi Klum”. Spelling and capitalization are kept. ${form.keyword.trim().length}/160`}>
               <Input id="sa-keyword" value={form.keyword} onChange={(e) => set('keyword', e.target.value)} placeholder="Tom Kaulitz Heidi Klum" autoFocus invalid={Boolean(errors.keyword)} aria-describedby="sa-keyword-help" />
             </Field>

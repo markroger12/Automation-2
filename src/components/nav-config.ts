@@ -20,6 +20,8 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/single-article', label: 'Single Article', icon: 'PenLine', section: 'Articles' },
   { href: '/queue', label: 'Article Queue', icon: 'ListOrdered', match: ['/articles'] },
   { href: '/campaigns', label: 'Bulk Campaigns', icon: 'Layers' },
+  // Owner request 2026-12-27: the keyword library; suggestions of keywords not used on a website yet.
+  { href: '/keywords', label: 'Keywords', icon: 'Library' },
   { href: '/history', label: 'Article History', icon: 'History' },
   { href: '/writers', label: 'Writers', icon: 'Bot' },
   {
@@ -161,6 +163,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
   { href: '/single-article', label: 'New article', icon: 'PenLine', keywords: 'write post single generate keyword' },
   { href: '/websites?add=1', label: 'Add a website', icon: 'Globe', keywords: 'wordpress site connect login' },
   { href: '/campaigns/new', label: 'New bulk campaign', icon: 'Layers', keywords: 'bulk many keywords batch' },
+  { href: '/keywords', label: 'Add or suggest keywords', icon: 'Library', keywords: 'keyword library list sheet suggest random unused' },
   { href: '/workflow', label: 'Plan keywords for the week', icon: 'CalendarClock', keywords: 'workflow schedule calendar queue daily' },
   { href: '/writers', label: 'New or imported writer', icon: 'Bot', keywords: 'writer prompt custom import export' },
   { href: '/queue', label: 'See articles in progress', icon: 'ListOrdered', keywords: 'queue running status jobs' },

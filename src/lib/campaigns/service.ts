@@ -132,7 +132,8 @@ export async function previewCampaign(raw: unknown): Promise<{ format: string; p
       categoryName: category?.name ?? null,
       language,
       priority: r.priority ?? 0,
-      notes: r.notes,
+      // The owner's keyword sheets have “Related Details” (e.g. “Erykah Badu's mother”): kept as the line's notes.
+      notes: r.notes ?? (r.relatedDetails ? `Related details: ${r.relatedDetails}` : null),
       writer: decision.writer,
       writerSource: decision.writer ? decision.source : null,
       routerConfidence: decision.confidence,

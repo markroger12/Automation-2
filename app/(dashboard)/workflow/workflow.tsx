@@ -36,7 +36,7 @@ import { ScreenshotModal } from '@/components/screenshot-modal';
 import { KeywordIdeas } from './keyword-ideas';
 import { MoveKeywords } from './move-keywords';
 import { Field, Input, Select, Switch, Textarea } from '@/components/form';
-import { SuggestKeywordsButton, fillKeywordBox, keywordsInBox } from '@/components/suggest-keywords';
+import { SuggestKeywordsButton, fillKeywordBox, keywordsInBox, kindForWriter } from '@/components/suggest-keywords';
 import { Card, Chip, PageHeader, StatusChip, cx, type ChipTone, plural } from '@/components/ui';
 import { formatInZone } from '@/lib/workflow/time';
 import { inspectionProperty, searchConsoleHome } from '@/lib/workflow/search-console';
@@ -786,7 +786,7 @@ export function WorkflowPage({ sites, initialSiteId, description, place }: { sit
       >
         {/* Owner request 2026-12-27: random keywords from the Keywords library not used on this website yet. */}
         <div className="mb-2 flex justify-end">
-          <SuggestKeywordsButton websiteId={siteId} exclude={keywordsInBox(text)} onUse={(entries) => { fillKeywordBox(text, entries, setText); setPreview(null); }} />
+          <SuggestKeywordsButton websiteId={siteId} kind={kindForWriter(form.writerPreference)} exclude={keywordsInBox(text)} onUse={(entries) => { fillKeywordBox(text, entries, setText); setPreview(null); }} />
         </div>
         <Textarea aria-label="Workflow keywords" rows={8} value={text} onChange={(e) => { setText(e.target.value); setPreview(null); }} />
         {preview ? (

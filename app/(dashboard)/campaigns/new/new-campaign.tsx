@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useAskText } from '@/components/ask-text';
-import { CAMPAIGN_PREFILL_KEY, SuggestKeywordsButton, fillKeywordBox, keywordsInBox } from '@/components/suggest-keywords';
+import { CAMPAIGN_PREFILL_KEY, SuggestKeywordsButton, fillKeywordBox, keywordsInBox, kindForWriter } from '@/components/suggest-keywords';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Eye, Save, Upload } from 'lucide-react';
 import { api } from '@/lib/client/api';
@@ -222,7 +222,7 @@ export function NewCampaign() {
               <Upload className="h-4 w-4" /> Load a CSV/TXT file
             </Button>
             {/* Owner request 2026-12-27: random keywords from the Keywords library not used on this website yet. */}
-            <SuggestKeywordsButton websiteId={websiteId} exclude={keywordsInBox(text)} onUse={(entries) => fillKeywordBox(text, entries, setText)} />
+            <SuggestKeywordsButton websiteId={websiteId} kind={kindForWriter(defaultWriter)} exclude={keywordsInBox(text)} onUse={(entries) => fillKeywordBox(text, entries, setText)} />
             <Button size="sm" variant="primary" onClick={() => void runPreview()} loading={previewing} disabled={!text.trim() || !websiteId}>
               <Eye className="h-4 w-4" /> Preview
             </Button>

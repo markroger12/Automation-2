@@ -1032,6 +1032,18 @@ model KeywordEntry {
   title             String?
   relatedDetails    String?
   source            String   @default("MANUAL") // MANUAL | HISTORY
+  /// The keyword's language (en | de) and type (PERSON: celebrity writers | GENERAL: Tigram), owner request
+  /// 2026-12-28: suggestions only in the website's language and the chosen type. Filled by the app when not set.
+  language          String?
+  kind              String?
+  /// Where each came from (owner request 2026-12-28: “no mistakes in the filtering, even if ChatGPT is needed”):
+  /// OWNER (set by the owner), USAGE (the keyword's own articles), CHATGPT (confirmed by ChatGPT), GUESS (worked out
+  /// from the words; checked by ChatGPT next), UNSURE (ChatGPT could not tell). Only OWNER/USAGE/CHATGPT are suggested.
+  languageSource    String?
+  kindSource        String?
+  /// The ChatGPT check this keyword waits for, and its line number in that prompt.
+  checkResponseId   String?
+  checkIndex        Int?
   /// Removed by the owner: hidden, and not fetched again from the articles (pasting it again brings it back).
   removedAt         DateTime?
   createdAt         DateTime @default(now())

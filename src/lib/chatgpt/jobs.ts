@@ -193,6 +193,36 @@ export async function createPostUpdateChatGPTRequest(
   return { responseId: response.id, jobId: job.id, created };
 }
 
+/**
+ * A prompt of the app's own (no article, run or post update), e.g. the keyword library's check of keyword languages
+ * and types (owner request 2026-12-28). Always a new chat. The answer is read from its ChatGPTResponse. Idempotent by
+ * operationId.
+ */
+export async function createAppChatGPTRequest(
+  input: { stageKey: string; operationId: string; prompt: string; language: string; timeoutSec: number },
+  client: Tx = db,
+): Promise<{ responseId: string; jobId: string; created: boolean }> {
+  const existing = await client.chatGPTResponse.findUnique({ where: { operationId: input.operationId } });
+  const promptHash = promptFingerprint(input.prompt);
+  const response = existing ?? (await client.chatGPTResponse.create({ data: { stageKey: input.stageKey, attempt: 1, operationId: input.operationId, promptHash, renderedPrompt: input.prompt } }));
+  const payload: ChatGPTJobPayload = {
+    operationId: input.operationId,
+    taskId: null,
+    stageKey: input.stageKey,
+    prompt: input.prompt,
+    promptHash,
+    conversationUrl: null,
+    newChat: true,
+    attachments: [],
+    expectImages: false,
+    timeoutSec: input.timeoutSec,
+    language: input.language,
+  };
+  const { job, created } = await enqueue({ queue: 'chatgpt', kind: 'chatgpt.prompt', idempotencyKey: `chatgpt:${input.operationId}`, relatedId: response.id, maxAttempts: 4, payload }, client);
+  if (!existing || existing.jobId !== job.id) await client.chatGPTResponse.update({ where: { id: response.id }, data: { jobId: job.id } });
+  return { responseId: response.id, jobId: job.id, created };
+}
+
 /** Wake whoever waits for this ChatGPT job: the article run, a Humanizer run, or a post update. */
 async function wakeOwner(job: QueueJob, payload: ChatGPTJobPayload, client: Tx): Promise<void> {
   if (job.taskId) await wakeArticleJob(job.taskId, client);

@@ -12,6 +12,25 @@ let lib: typeof import('@/lib/keywords/library');
 let siteA: string;
 let siteB: string;
 
+/**
+ * Answer the waiting keyword checks as ChatGPT would (through the same job bridge the extension uses): `decide` gives
+ * “EN | PERSON” and so on for each keyword line of the prompt. Returns how many prompts were answered.
+ */
+async function answerChecks(decide: (keyword: string) => string = () => 'EN | PERSON'): Promise<number> {
+  const jobs = await import('@/lib/chatgpt/jobs');
+  let answered = 0;
+  for (;;) {
+    const claim = await jobs.claimChatGPTJob({ installId: 'test', tabId: `k${answered}` });
+    if (!('job' in claim)) break;
+    expect(claim.payload.stageKey).toBe('KEYWORD_CHECK');
+    expect(claim.payload.newChat).toBe(true);
+    const lines = [...claim.payload.prompt.matchAll(/^(\d+)\. ([^|]+?) \|/gm)].map((m) => `${m[1]} | ${decide(m[2].trim())}`);
+    await jobs.completeChatGPTJob({ jobId: claim.job.id, tabId: `k${answered}`, text: lines.join('\n'), images: [], conversationUrl: 'https://chatgpt.com/c/11111111-2222-4333-8444-555555555555' });
+    answered++;
+  }
+  return answered;
+}
+
 // The owner's sheet, as pasted from a spreadsheet (tabs; empty entries in the secondary list).
 const SHEET = [
   'Primary Keyword\tSecondary Keywords\tTitle\tRelated Details',
@@ -81,6 +100,10 @@ describe('the keyword library', () => {
     const used = new Set(['evelyn melendez', 'kimberly buffington', 'marcy gumbel', 'francie frane']);
     let seq = 0;
     const rnd = () => [0.9, 0.1, 0.5, 0.3][seq++ % 4];
+    // The sheet's keywords are only guessed English celebrity keywords until ChatGPT confirms them: only a keyword
+    // whose own article shows its language and writer (Ava McEnroe's cancelled one) can be suggested before that.
+    expect((await lib.suggestKeywords({ websiteId: siteA, count: 50 })).suggestions.map((k) => k.keyword)).toEqual(['Ava McEnroe']);
+    expect(await answerChecks()).toBe(1);
     const s = await lib.suggestKeywords({ websiteId: siteA, count: 2 }, rnd);
     expect(s.websiteName).toBe('Pair Magazine');
     expect(s.available).toBe(3); // kolleen, ava (cancelled there), dorothy
@@ -117,10 +140,96 @@ describe('the keyword library', () => {
     expect((await lib.listKeywords({ q: 'evelyn' })).rows[0]).toMatchObject({ keyword: 'Evelyn Melendez', source: 'MANUAL' });
   });
 
+  // Owner report (2026-12-28, a screenshot): German keywords were suggested for an English website. German apart,
+  // Tigram apart, Celebrity apart.
+  it('keeps German and English, Celebrity and Tigram keywords apart: suggestions only in the website’s language and the chosen type', async () => {
+    const websites = await import('@/lib/websites');
+    const promi = (await websites.createWebsite({ name: 'Promizeiten', publicUrl: 'https://promi.example', language: 'de', targetCountry: 'Germany', timezone: 'Europe/Berlin' })).id;
+    await client.category.create({ data: { websiteId: promi, externalId: 3, name: 'Prominente', slug: 'prominente' } });
+    const create = await import('@/lib/tasks/create');
+    // Written on the German website: German, even with an English title.
+    await create.createArticleTask({ moduleKey: 'celebrity2-writer', keyword: 'Christa Müller', exampleTitle: 'Who is Christa Müller? All about oskar lafontaine spouse', websiteId: promi, idempotencyKey: 'kw:german-1' }, { source: 'SINGLE', enqueue: false });
+    // A German sheet (chosen in the form), an English Tigram keyword (worked out), and a sheet with Language and Writer columns.
+    await lib.addKeywords({ text: 'Primary Keyword\tSecondary Keywords\tTitle\tRelated Details\nVerona Pooth\tverona pooth alter\tWer ist Verona Pooth? Alles über ihr Leben\tModeratorin', language: 'de' });
+    await lib.addKeywords({ text: 'best balcony plants for shade\nhow to repot a cactus' });
+    await lib.addKeywords({ text: 'keyword,language,writer\nHeidi Klum Kinder,de,celebrity\nGartenideen für kleine Balkone,de,tigram' });
+    await lib.addKeywords({ text: 'Lumo Vant' });
+    // What the app could only guess goes to ChatGPT; its answers replace the guesses, “UNSURE” is left to the owner.
+    const waiting = await lib.listKeywords({ status: 'checking', limit: 200 });
+    expect(waiting.rows.map((r) => r.keyword).sort()).toEqual(['Lumo Vant', 'Verona Pooth', 'best balcony plants for shade', 'how to repot a cactus']);
+    expect(waiting.rows.every((r) => r.checking && !r.sure)).toBe(true);
+    await answerChecks((k) => (/balcony|cactus/.test(k) ? 'EN | TOPIC' : /Verona/.test(k) ? 'DE | PERSON' : /Lumo/.test(k) ? 'UNSURE | PERSON' : 'EN | PERSON'));
+    const all = (await lib.listKeywords({ limit: 200 })).rows;
+    const of = (k: string) => all.find((r) => r.keyword === k)!;
+    expect(of('Christa Müller')).toMatchObject({ language: 'de', kind: 'PERSON' });
+    expect(of('Verona Pooth')).toMatchObject({ language: 'de', kind: 'PERSON' });
+    expect(of('best balcony plants for shade')).toMatchObject({ language: 'en', kind: 'GENERAL' });
+    expect(of('how to repot a cactus')).toMatchObject({ language: 'en', kind: 'GENERAL' });
+    expect(of('Heidi Klum Kinder')).toMatchObject({ language: 'de', kind: 'PERSON' });
+    expect(of('Gartenideen für kleine Balkone')).toMatchObject({ language: 'de', kind: 'GENERAL' });
+    expect(of('Kolleen Maria Gipson')).toMatchObject({ language: 'en', kind: 'PERSON', sure: true });
+    expect(of('Lumo Vant')).toMatchObject({ sure: false, unsure: true, checking: false });
+    expect((await lib.listKeywords({ status: 'unsure' })).rows.map((r) => r.keyword)).toEqual(['Lumo Vant']);
+    // Never suggested while unsure; the owner's choice makes it sure.
+    expect((await lib.suggestKeywords({ websiteId: siteB, count: 500, kind: 'ANY' })).suggestions.map((k) => k.keyword)).not.toContain('Lumo Vant');
+    await lib.setKeywordsInfo({ ids: [of('Lumo Vant').id], language: 'en' });
+    expect((await lib.suggestKeywords({ websiteId: siteB, count: 500, kind: 'PERSON' })).suggestions.map((k) => k.keyword)).toContain('Lumo Vant');
+
+    // An English website: never a German keyword; Celebrity and Tigram apart.
+    const enPeople = await lib.suggestKeywords({ websiteId: siteB, count: 500, kind: 'PERSON' });
+    expect(enPeople.language).toBe('en');
+    expect(enPeople.suggestions.every((k) => k.language === 'en' && k.kind === 'PERSON')).toBe(true);
+    expect(enPeople.suggestions.map((k) => k.keyword)).not.toContain('Christa Müller');
+    expect(enPeople.unconfirmed).toBe(0);
+    const enTopics = await lib.suggestKeywords({ websiteId: siteB, count: 500, kind: 'GENERAL' });
+    expect(enTopics.suggestions.map((k) => k.keyword).sort()).toEqual(['best balcony plants for shade', 'how to repot a cactus']);
+    // The German website: only German ones (Christa Müller is already written there).
+    const dePeople = await lib.suggestKeywords({ websiteId: promi, count: 500, kind: 'PERSON' });
+    expect(dePeople.suggestions.map((k) => k.keyword).sort()).toEqual(['Heidi Klum Kinder', 'Verona Pooth']);
+    expect((await lib.suggestKeywords({ websiteId: promi, count: 500, kind: 'GENERAL' })).suggestions.map((k) => k.keyword)).toEqual(['Gartenideen für kleine Balkone']);
+
+    // The page's filters, and the owner's correction of what the app worked out.
+    expect((await lib.listKeywords({ language: 'de', limit: 200 })).rows.every((r) => r.language === 'de')).toBe(true);
+    expect((await lib.listKeywords({ kind: 'GENERAL', limit: 200 })).total).toBe(3);
+    expect(await lib.setKeywordsInfo({ ids: [of('how to repot a cactus').id], kind: 'PERSON', language: 'de' })).toEqual({ changed: 1 });
+    expect((await lib.listKeywords({ q: 'cactus' })).rows[0]).toMatchObject({ language: 'de', kind: 'PERSON' });
+
+    // Keywords added before languages and types existed get them (from their articles, or from their words).
+    await client.keywordEntry.updateMany({ data: { language: null, kind: null } });
+    const filled = (await lib.listKeywords({ limit: 200 })).rows;
+    expect(filled.find((r) => r.keyword === 'Christa Müller')).toMatchObject({ language: 'de', kind: 'PERSON' });
+    expect(filled.find((r) => r.keyword === 'best balcony plants for shade')).toMatchObject({ language: 'en', kind: 'GENERAL' });
+    expect(await client.keywordEntry.count({ where: { OR: [{ language: null }, { kind: null }] } })).toBe(0);
+    // Their guesses are not suggested until ChatGPT has checked them again.
+    expect((await lib.suggestKeywords({ websiteId: siteB, count: 500, kind: 'GENERAL' })).suggestions).toEqual([]);
+  });
+
+  it('reads ChatGPT’s check answers and asks again when a check fails or its answer cannot be read', async () => {
+    expect(lib.keywordCheckPrompt([{ keyword: 'Ava | McEnroe', title: 'Who is Ava?', relatedDetails: null }])).toMatch(/\n1\. Ava McEnroe \| Who is Ava\? \| $/);
+    const parsed = lib.parseKeywordCheck('Here you go:\n1 | EN | PERSON\n2. | de | topic\n**3** | UNSURE | PERSON\nnonsense');
+    expect([...parsed]).toEqual([
+      [1, { language: 'en', kind: 'PERSON' }],
+      [2, { language: 'de', kind: 'GENERAL' }],
+      [3, { language: null, kind: 'PERSON' }],
+    ]);
+    // The checks the previous test left waiting are answered first, so the next prompt is Zora Pell's.
+    await answerChecks();
+    await lib.addKeywords({ text: 'Zora Pell' });
+    const jobs = await import('@/lib/chatgpt/jobs');
+    const claim = await jobs.claimChatGPTJob({ installId: 'test', tabId: 'kx' });
+    if (!('job' in claim)) throw new Error('no check was asked');
+    await jobs.completeChatGPTJob({ jobId: claim.job.id, tabId: 'kx', text: 'Sorry, I cannot help with that.', images: [], conversationUrl: 'https://chatgpt.com/c/11111111-2222-4333-8444-555555555555' });
+    // Nothing readable: still a guess, and checked again.
+    await lib.listKeywords({});
+    expect((await lib.listKeywords({ q: 'zora' })).rows[0]).toMatchObject({ sure: false, checking: true });
+    expect(await answerChecks()).toBe(1);
+    expect((await lib.listKeywords({ q: 'zora' })).rows[0]).toMatchObject({ sure: true, checking: false, language: 'en', kind: 'PERSON' });
+  });
+
   it('puts suggestions into a keyword box in the owner’s format, or keeps a box’s own simple format', async () => {
     const { addToKeywordBox, keywordsInBox } = await import('@/components/suggest-keywords');
     const { parseImport } = await import('@/lib/campaigns/parse');
-    const entry = { id: '1', keyword: 'Garrett Reid', secondaryKeywords: ['garrett reid death', 'andy reid son'], title: "Who is Garrett Reid? All about Andy Reid's son", relatedDetails: "Andy Reid's son", source: 'MANUAL' as const, createdAt: '', usedOn: [] };
+    const entry = { language: 'en' as const, kind: 'PERSON' as const, sure: true, checking: false, unsure: false, id: '1', keyword: 'Garrett Reid', secondaryKeywords: ['garrett reid death', 'andy reid son'], title: "Who is Garrett Reid? All about Andy Reid's son", relatedDetails: "Andy Reid's son", source: 'MANUAL' as const, createdAt: '', usedOn: [] };
     const sheet = addToKeywordBox('', [entry])!;
     expect(sheet.split('\n')[0]).toBe('Primary Keyword\tSecondary Keywords\tTitle\tRelated Details');
     const parsed = parseImport(sheet);

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus, Search, Trash2, Upload } from 'lucide-react';
 import { api } from '@/lib/client/api';
-import type { LibraryEntry } from '@/lib/keywords/library';
+import type { KeywordKind, KeywordLanguage, LibraryEntry } from '@/lib/keywords/library';
 import { Button, ConfirmDialog, useToast } from '@/components/client';
 import { Field, Select, Textarea } from '@/components/form';
 import { Pagination, usePageSize } from '@/components/data-table';
@@ -17,6 +17,8 @@ interface Listing {
   total: number;
   counts: { all: number; unused: number | null; used: number | null };
   fetched: number;
+  checking: number;
+  unsure: number;
 }
 
 
@@ -31,6 +33,13 @@ export function KeywordLibrary() {
   const [q, setQ] = useState('');
   const [websiteId, setWebsiteId] = useState('');
   const [usage, setUsage] = useState<Usage>('all');
+  // Owner request 2026-12-28: English and German, Celebrity and Tigram keywords apart.
+  const [language, setLanguage] = useState<'all' | KeywordLanguage>('all');
+  const [kind, setKind] = useState<'all' | KeywordKind>('all');
+  const [status, setStatus] = useState<'all' | 'sure' | 'checking' | 'unsure'>('all');
+  const [addLanguage, setAddLanguage] = useState<'' | KeywordLanguage>('');
+  const [addKind, setAddKind] = useState<'' | KeywordKind>('');
+  const [suggestKind, setSuggestKind] = useState<KeywordKind>('PERSON');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize('keywords', 50);
   const [data, setData] = useState<Listing | null>(null);
@@ -54,6 +63,9 @@ export function KeywordLibrary() {
     const p = new URLSearchParams({ usage, offset: String((page - 1) * pageSize), limit: String(pageSize) });
     if (q.trim()) p.set('q', q.trim());
     if (websiteId) p.set('websiteId', websiteId);
+    if (language !== 'all') p.set('language', language);
+    if (kind !== 'all') p.set('kind', kind);
+    if (status !== 'all') p.set('status', status);
     try {
       const res = await api<Listing>(`/api/keywords?${p}`);
       setData(res);
@@ -63,7 +75,7 @@ export function KeywordLibrary() {
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [q, websiteId, usage, page, pageSize, toast]);
+  }, [q, websiteId, usage, language, kind, status, page, pageSize, toast]);
 
   useEffect(() => {
     const t = setTimeout(() => void load(), q ? 250 : 0);
@@ -73,7 +85,7 @@ export function KeywordLibrary() {
   async function add() {
     setAdding(true);
     try {
-      const res = await api<{ added: number; updated: number; skipped: { line: number; keyword: string; reason: string }[]; notes: string[] }>('/api/keywords', { body: { text } });
+      const res = await api<{ added: number; updated: number; skipped: { line: number; keyword: string; reason: string }[]; notes: string[] }>('/api/keywords', { body: { text, ...(addLanguage ? { language: addLanguage } : {}), ...(addKind ? { kind: addKind } : {}) } });
       setSkipped(res.skipped);
       toast(res.added || res.updated ? 'success' : 'error', `${plural(res.added, 'keyword')} added${res.updated ? `, ${res.updated} updated` : ''}${res.skipped.length ? `, ${res.skipped.length} skipped` : ''}.${res.notes.length ? ` ${res.notes.join(' ')}` : ''}`);
       if (res.added || res.updated) setText('');
@@ -83,6 +95,17 @@ export function KeywordLibrary() {
       toast('error', (e as Error).message);
     } finally {
       setAdding(false);
+    }
+  }
+
+  async function setInfo(change: { language?: KeywordLanguage; kind?: KeywordKind }) {
+    try {
+      const res = await api<{ changed: number }>('/api/keywords/info', { body: { ids: [...selected], ...change } });
+      toast('success', `${plural(res.changed, 'keyword')} set as ${change.language ? (change.language === 'de' ? 'German' : 'English') : change.kind === 'GENERAL' ? 'Tigram' : 'Celebrity'}.`);
+      setSelected(new Set());
+      await load();
+    } catch (e) {
+      toast('error', (e as Error).message);
     }
   }
 
@@ -106,7 +129,7 @@ export function KeywordLibrary() {
   return (
     <div className="space-y-6">
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <Card title="Add keywords" description="Paste your sheet with its header (Primary Keyword, Secondary Keywords, Title, Related Details), or load a CSV/TXT file. One keyword per line works too. A keyword already in the library gets the new title and details, and its secondary keywords are merged.">
+        <Card title="Add keywords" description="Paste your sheet with its header (Primary Keyword, Secondary Keywords, Title, Related Details), or load a CSV/TXT file. One keyword per line works too. Choose the language and type of what you paste and they are used at once; otherwise ChatGPT checks each keyword first, and it is suggested only after that. A keyword already in the library gets the new title and details, and its secondary keywords are merged.">
           <Textarea aria-label="Keywords to add" rows={8} className="font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLE} />
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <input
@@ -123,6 +146,16 @@ export function KeywordLibrary() {
             <Button size="sm" onClick={() => fileRef.current?.click()}>
               <Upload className="h-4 w-4" /> Load a CSV/TXT file
             </Button>
+            <select aria-label="Language of the pasted keywords" value={addLanguage} onChange={(e) => setAddLanguage(e.target.value as '' | KeywordLanguage)} className="surface rounded-lg border px-2 py-1.5 text-sm">
+              <option value="">Language: ChatGPT checks</option>
+              <option value="en">English</option>
+              <option value="de">German</option>
+            </select>
+            <select aria-label="Type of the pasted keywords" value={addKind} onChange={(e) => setAddKind(e.target.value as '' | KeywordKind)} className="surface rounded-lg border px-2 py-1.5 text-sm">
+              <option value="">Type: ChatGPT checks</option>
+              <option value="PERSON">Celebrity</option>
+              <option value="GENERAL">Tigram</option>
+            </select>
             <Button size="sm" variant="primary" onClick={() => void add()} loading={adding} disabled={!text.trim()}>
               <Plus className="h-4 w-4" /> Add to the library
             </Button>
@@ -144,7 +177,7 @@ export function KeywordLibrary() {
           ) : null}
         </Card>
 
-        <Card title="Suggest for a website" description="Random keywords that are not used on that website yet: not an article there, not in its workflow, not waiting in a campaign, not a published post. They open in a new Bulk Campaign.">
+        <Card title="Suggest for a website" description="Random keywords in the website's language that are not used there yet: not an article there, not in its workflow, not waiting in a campaign, not a published post. They open in a new Bulk Campaign.">
           <div className="space-y-3">
             <Field label="Website" htmlFor="kw-site">
               <Select id="kw-site" value={suggestSite} onChange={(e) => setSuggestSite(e.target.value)}>
@@ -157,8 +190,15 @@ export function KeywordLibrary() {
                 ))}
               </Select>
             </Field>
+            <Field label="Type" htmlFor="kw-kind">
+              <Select id="kw-kind" value={suggestKind} onChange={(e) => setSuggestKind(e.target.value as KeywordKind)}>
+                <option value="PERSON">Celebrity keywords</option>
+                <option value="GENERAL">Tigram keywords</option>
+              </Select>
+            </Field>
             <SuggestKeywordsButton
               websiteId={suggestSite}
+              kind={suggestKind}
               onUse={(entries) => {
                 sessionStorage.setItem(CAMPAIGN_PREFILL_KEY, JSON.stringify({ websiteId: suggestSite, text: `${SHEET_HEADER}\n${toSheetRows(entries).join('\n')}` }));
                 router.push('/campaigns/new');
@@ -184,6 +224,22 @@ export function KeywordLibrary() {
               className="surface w-full rounded-lg border py-2 pr-3 pl-8 text-sm"
             />
           </label>
+          <select aria-label="Filter by language" value={language} onChange={(e) => { setLanguage(e.target.value as 'all' | KeywordLanguage); setPage(1); }} className="surface rounded-lg border px-2 py-2 text-sm">
+            <option value="all">All languages</option>
+            <option value="en">English</option>
+            <option value="de">German</option>
+          </select>
+          <select aria-label="Filter by type" value={kind} onChange={(e) => { setKind(e.target.value as 'all' | KeywordKind); setPage(1); }} className="surface rounded-lg border px-2 py-2 text-sm">
+            <option value="all">Celebrity and Tigram</option>
+            <option value="PERSON">Celebrity</option>
+            <option value="GENERAL">Tigram</option>
+          </select>
+          <select aria-label="Filter by check" value={status} onChange={(e) => { setStatus(e.target.value as typeof status); setPage(1); }} className="surface rounded-lg border px-2 py-2 text-sm">
+            <option value="all">Any check state</option>
+            <option value="sure">Confirmed</option>
+            <option value="checking">ChatGPT is checking</option>
+            <option value="unsure">Unsure: set them</option>
+          </select>
           <select
             aria-label="Filter by website"
             value={websiteId}
@@ -229,9 +285,33 @@ export function KeywordLibrary() {
             <span className="text-muted text-xs">{data ? plural(data.counts.all, 'keyword') : ''}</span>
           )}
         </div>
+        {data && (data.checking || data.unsure) ? (
+          <div className="border-app flex flex-wrap items-center gap-3 border-b px-4 py-2 text-xs">
+            {data.checking ? <span>{plural(data.checking, 'keyword')}: ChatGPT is checking the language and type (in batches of 100, between articles).</span> : null}
+            {data.unsure ? (
+              <button className="link" onClick={() => { setStatus('unsure'); setPage(1); }}>
+                {plural(data.unsure, 'keyword')} ChatGPT could not tell: set them
+              </button>
+            ) : null}
+            <span className="text-muted">Only confirmed keywords are suggested.</span>
+          </div>
+        ) : null}
         {selected.size ? (
           <div className="border-app surface-2 flex flex-wrap items-center gap-2 border-b px-4 py-2 text-sm">
             <strong>{selected.size} selected</strong>
+            <span className="text-muted text-xs">Set as:</span>
+            {(
+              [
+                ['English', { language: 'en' }],
+                ['German', { language: 'de' }],
+                ['Celebrity', { kind: 'PERSON' }],
+                ['Tigram', { kind: 'GENERAL' }],
+              ] as const
+            ).map(([label, change]) => (
+              <Button key={label} size="sm" onClick={() => void setInfo(change)}>
+                {label}
+              </Button>
+            ))}
             <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>
               <Trash2 className="h-3.5 w-3.5" /> Remove from library
             </Button>
@@ -287,6 +367,11 @@ export function KeywordLibrary() {
                     <td>
                       <div className="font-medium">{r.keyword}</div>
                       {r.title ? <div className="text-muted text-xs">{r.title}</div> : null}
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        <Chip>{r.language === 'de' ? 'German' : 'English'}</Chip>
+                        <Chip tone={r.kind === 'GENERAL' ? 'warning' : 'brand'}>{r.kind === 'GENERAL' ? 'Tigram' : 'Celebrity'}</Chip>
+                        {r.checking ? <Chip title="Its language and type are guessed; ChatGPT confirms them before it is suggested.">checking…</Chip> : r.unsure ? <Chip tone="danger" title="ChatGPT could not tell; select it and set the language and type.">unsure: set it</Chip> : !r.sure ? <Chip title="Guessed; ChatGPT checks it soon.">not checked yet</Chip> : null}
+                      </div>
                       {r.relatedDetails ? (
                         <div className="mt-1">
                           <Chip tone="brand">{r.relatedDetails}</Chip>

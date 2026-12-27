@@ -6585,3 +6585,56 @@ npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 89 files, 623 tests passed
 npx next build                     # passes
 ```
+
+## Owner request (2026-12-27): Keywords — a keyword library with suggestions per website
+
+**What the owner asked:** “Add an option named Keywords. All keywords in it: the ones I used before fetched, and the ones I add myself, in my format (Primary Keyword, Secondary Keywords, Title, Related Details). When I write an article for a website, there should be an option to suggest keywords from the keyword database: random keywords, as many as I select, and next time on that website a keyword already used there is not suggested again.”
+
+**What was built:**
+- **Data:** a `KeywordEntry` table (migration `20261227120000_keyword_library`: one new table, nothing existing changes): keyword, secondary keywords, title, related details, source (added by the owner / from earlier articles), and `removedAt`.
+- **Which websites use a keyword is not stored:** it is read live, so it is always current. Used means:
+  - an article on that website that is not cancelled;
+  - a keyword in its workflow (not skipped);
+  - a campaign line waiting to be written there;
+  - a published post of it (a link target with that keyword).
+  - A deleted article frees its keyword, as in the duplicate checks.
+- **Keywords used before** (`syncKeywordHistory`): articles, campaign lines and workflow keywords not in the library yet are added. This happens when the page opens and before suggestions; the most complete version is taken (with secondary keywords and a title). Entries already in the library are never changed.
+- **Adding** (`addKeywords`):
+  - the campaign parser now reads a **Related Details** column, also as the 4th field of `keyword | secondary | title | details` lines;
+  - the owner's sheet is pasted as it is; empty entries in the secondary list are dropped;
+  - a keyword pasted again keeps one entry (new title and details, secondary keywords merged);
+  - up to 20,000 lines at once; more than 30 secondary keywords keeps the first 30, with a note.
+- **Suggestions** (`suggestKeywords`): random keywords (Fisher–Yates) not used on the website and not already in the keyword box, as many as asked, with how many are available.
+- **Removing** hides a keyword for good (it is not fetched back from the articles); pasting it again brings it back.
+- **Keywords page** (menu → Articles → Keywords; Ctrl+K “Add or suggest keywords”):
+  - **Add keywords:** paste or load a file;
+  - **Suggest for a website:** the suggestions open in a new Bulk Campaign;
+  - **The list:** search, a website filter (“Not used on …”, “Used there”, “All” with counts), the websites each keyword is used on, its source, and remove.
+- **Suggest from Keywords** button (`src/components/suggest-keywords.tsx`) in Bulk Campaigns, Single Article (“Suggest a keyword”: keyword, secondary keywords and title filled in) and Workflow → Add keywords:
+  - choose how many; tick or untick; “Shuffle again”;
+  - the keywords go into the box in the owner's sheet format (or the box's own line format); another CSV format is replaced only after the owner agrees.
+- **Bulk Campaigns:** the Related Details column no longer shows “Ignored unknown column”; it is kept as the line's notes.
+
+**Checks:**
+- `tests/unit/keyword-library.test.ts` (new, 4 tests):
+  - fetching an earlier article's keyword (once);
+  - the owner's sheet with Related Details and empty secondary entries;
+  - merging a pasted-again keyword; search by related details;
+  - suggestions for a website, with a fixed random sequence: never a keyword used there by an article, a workflow keyword or a published post; a cancelled article does not count; keywords already in the box are left out; another website gets all;
+  - a campaign created from the sheet keeps Related Details as notes, and its keyword is then not suggested for that website;
+  - removing hides for good, and pasting again brings it back;
+  - the keyword-box formats round-trip through the campaign parser.
+- **In Chromium:**
+  - the Keywords page fetched 22 keywords of earlier articles and added the owner's 7 sheet lines;
+  - the website filter shows the counts;
+  - Bulk Campaigns' Suggest put 3 unused keywords into the box in the sheet format and the preview read 3 lines;
+  - Single Article's Suggest filled in an unused keyword;
+  - no console errors.
+- `prisma migrate diff` from the migrations to the schema: empty.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 90 files, 627 tests passed
+npx next build                     # passes
+```

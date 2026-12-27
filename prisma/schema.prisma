@@ -1019,3 +1019,20 @@ model PostUpdate {
   @@index([websiteId, status])
 }
 
+
+/// The owner's keyword library (owner request 2026-12-27): every keyword used before (articles, campaigns, workflows)
+/// and the ones the owner adds, in the owner's sheet format. Which websites a keyword is used on is not stored: it is
+/// read from the articles, workflows, campaign lines and published posts, so it is always current.
+model KeywordEntry {
+  id                String   @id @default(cuid())
+  keyword           String
+  normalizedKeyword String   @unique
+  secondaryKeywords String   @default("[]")
+  title             String?
+  relatedDetails    String?
+  source            String   @default("MANUAL") // MANUAL | HISTORY
+  /// Removed by the owner: hidden, and not fetched again from the articles (pasting it again brings it back).
+  removedAt         DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}

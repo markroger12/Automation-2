@@ -1246,7 +1246,13 @@ async function start() {
   const prepared = await runToEnd('setup', toolEntry('preflight', 'scripts/preflight.ts'), env);
   if (prepared !== 0) {
     status('Preparing failed.', recent.slice(-10).join('\n'));
-    await fail('The data could not be prepared.', `Nothing was deleted. Last lines of the log (${logFile}):\n\n${recent.slice(-12).join('\n')}`);
+    // Owner report 2026-12-28: the backup before an update filled the drive. Said plainly, with the folder to clean.
+    const noSpace = recent.slice(-12).some((line) => /free space|disk is full/i.test(line));
+    await fail(
+      noSpace ? 'Not enough free space on the drive.' : 'The data could not be prepared.',
+      `Nothing was deleted. Last lines of the log (${logFile}):\n\n${recent.slice(-12).join('\n')}`,
+      noSpace ? { label: 'Open the backups folder', folder: path.join(dataDir, 'backups') } : { label: 'Open the data folder', folder: dataDir },
+    );
     return;
   }
   // Both start now; the card says what the app waits for (owner QA report: “Starting the worker…” showed for 18 s
@@ -1287,9 +1293,11 @@ async function start() {
 }
 
 /** A stop the owner must see; in the smoke test the result file says it instead. */
-async function fail(message, detail) {
+async function fail(message, detail, open) {
   if (smoke) return smokeDone(false, `${message} ${detail}`);
-  await dialog.showMessageBox({ type: 'error', title: TITLE, message, detail, buttons: ['Quit'] });
+  const buttons = open ? [open.label, 'Quit'] : ['Quit'];
+  const { response } = await dialog.showMessageBox({ type: 'error', title: TITLE, message, detail, buttons, defaultId: buttons.length - 1, cancelId: buttons.length - 1 });
+  if (open && response === 0 && fs.existsSync(open.folder)) await shell.openPath(open.folder);
   quitApp();
 }
 

@@ -6810,3 +6810,59 @@ npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 92 files, 635 tests passed
 npx next build                     # passes
 ```
+
+## Owner report (2026-12-28): “The data could not be prepared … database or disk is full” after updating to v3.3.146
+
+**What the owner saw:** after the update to v3.3.146 the app did not start. Log: `Raw query failed. Code: 13. Message: database or disk is full`.
+
+**Cause** (reproduced on a 400 MB test disk with the released code; same error):
+- **The failing step:** before applying pending migrations, the app makes a full backup with `VACUUM INTO` into `data\backups`. The drive had less free space than the database's size, so the backup failed.
+- **Backups pile up:** every release with a migration adds a full copy, and none is ever removed. There were 4 such releases on 2026-12-27/28.
+- **The half-written copy:** the failed backup left a partial database (no manifest.json) that took the drive's last free space. In the reproduction: 85 MB, 0 MB left.
+
+**What was built:**
+- `src/lib/backup.ts`:
+  - `freeBytes` (fs.statfsSync), `backupBytesNeeded` (database + WAL + 64 MB), `isCompleteSqliteFile` (the SQLite header's page count × page size equals the file size), `backupSpace` (free space, need, backups' total, what to delete), `formatBytes`;
+  - `createBackup` removes its own partial files when `VACUUM INTO` fails, and turns a full drive into `BackupSpaceError` with free space, need and the backups' size;
+  - `removeIncompleteBackups` removes the partial database files of backup folders without manifest.json (written last by every backup since 2026-10-15) whose database is not whole, older than 2 minutes. A finished backup, a whole database, a backup being made, or another file in the folder is never removed;
+  - `deleteBackup(name)`: only a listed backup, through `safeJoin`.
+- `scripts/migrate.ts`, `backupBeforeMigrating`:
+  1. remove unfinished backups;
+  2. make the backup when it fits;
+  3. without room, migrations that only add (`isAdditiveMigration`: only CREATE TABLE, CREATE INDEX, ALTER TABLE ADD COLUMN) run without a backup, when at least 64 MB is free for the update itself;
+  4. otherwise stop: “Not enough free space for the backup … Nothing was changed.”
+- `desktop/main.cjs`: when preparing fails for lack of space, the window's title is “Not enough free space on the drive.”, with a button **Open the backups folder**. Any other preparing failure gets **Open the data folder**.
+- `src/lib/health.ts`: a banner when the drive is almost full (less than 1 GB, or less than the next backup needs), with the backups' size and a link to Recovery. The disk is checked at most once a minute.
+- **Recovery → Local backups:**
+  - every backup with its date, its kind (before an update / made by you) and size;
+  - the total, the drive's free space and the next backup's need;
+  - a red line when it does not fit;
+  - **Delete** per backup (asks first, names the newest; `POST /api/diagnostics/backup/delete`, audited).
+- **Not done (the owner decides):** removing older automatic backups by itself.
+
+**Checks:**
+- `tests/unit/backup-space.test.ts` (7 tests, new):
+  - whole vs half-written database files;
+  - which folders are cleaned and which never are;
+  - a backup that hits a full drive removes its partial copy and says what to free;
+  - additive vs other migrations, including every table rebuild shipped;
+  - before updating: a backup when it fits, additive updates without one, others stop, nothing at all below 64 MB;
+  - the banner (once a minute; warning vs danger);
+  - deleting a backup, and refusing other names.
+- **Reproduction on a real full disk** (tmpfs, 400 MB): a 99 MB database in the v3.3.143 state, one finished backup and a filler file, 82 MB free.
+  - The v3.3.146 code failed with the owner's error and left an 85 MB partial backup (0 MB free).
+  - The fixed code removed the partial backup (free space back to 82 MB) and logged why there was no backup. It applied the list index; all 1,200 articles were there; `PRAGMA quick_check` was ok; the finished backup was kept.
+- **In Chromium, on that disk:**
+  - the banner showed “The drive with your data is almost full: 81 MB free”, with the backups' size;
+  - Recovery listed the backup (date, “before an update”, 99 MB), the red line and Delete;
+  - Delete asked (naming the newest backup), deleted it and said “99 MB freed”;
+  - no console errors.
+
+**Not verified here:** the owner's own drive (its size and what fills it).
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 93 files, 642 tests passed
+npx next build                     # passes
+```

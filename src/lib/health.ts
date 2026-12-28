@@ -1,3 +1,4 @@
+import { backupSpace, formatBytes } from './backup';
 import { inDesktopApp, startWorkerHint } from './runtime';
 import { db } from './db';
 import { parseJson } from './json';
@@ -64,6 +65,29 @@ export interface HealthWarning {
   action?: string;
 }
 
+let diskCache: { at: number; warning: HealthWarning | null } | null = null;
+
+/**
+ * Owner report 2026-12-28: the drive filled up (mostly backups) and after an update the app could not make its backup
+ * and did not start. Warned in time: when the next update's backup would not fit, or less than 1 GB is free.
+ */
+export function diskSpaceWarning(now = Date.now()): HealthWarning | null {
+  if (diskCache && now - diskCache.at < 60_000) return diskCache.warning;
+  const space = backupSpace();
+  let warning: HealthWarning | null = null;
+  if (space.free !== null && (space.free < space.needed || space.free < 1024 ** 3)) {
+    warning = {
+      tone: space.free < space.needed ? 'danger' : 'warning',
+      title: `The drive with your data is almost full: ${formatBytes(space.free)} free`,
+      detail: `${space.free < space.needed ? 'The next app update cannot make its backup of your data' : 'Soon the next app update cannot make its backup of your data'} (about ${formatBytes(space.needed)}). ${space.hint}`,
+      href: '/recovery#backups',
+      action: 'Backups',
+    };
+  }
+  diskCache = { at: now, warning };
+  return warning;
+}
+
 /** Actionable warnings shown on every page. Never invents state. */
 export async function getHealthWarnings(): Promise<HealthWarning[]> {
   const [worker, extension, loginSites, loginTasks, siteCount, autoCheck] = await Promise.all([
@@ -125,6 +149,8 @@ export async function getHealthWarnings(): Promise<HealthWarning[]> {
   if (loginTasks > 0 && loginSites.length === 0) {
     warnings.push({ tone: 'warning', title: `${loginTasks} task(s) waiting for a login`, detail: 'ChatGPT or WordPress asked for sign-in or a human check.', href: '/queue?group=paused', action: 'Open queue' });
   }
+  const disk = diskSpaceWarning();
+  if (disk) warnings.push(disk);
   // A new app version on GitHub (owner request: tell me when the tool has an update). Last, after what blocks work.
   // The git copy's “App update available” (its hourly look): not in the desktop app, which updates itself.
   const update = inDesktopApp() ? null : updateNotice(autoCheck, readStatus());

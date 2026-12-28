@@ -75,3 +75,28 @@ export function StalledTaskActions({ taskId, stage }: { taskId: string; stage: s
     </Button>
   );
 }
+
+/** Delete one backup (asks first; the newest is pointed out). */
+export function DeleteBackupButton({ name, newest, size }: { name: string; newest: boolean; size: string }) {
+  const toast = useToast();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (!window.confirm(`Delete the backup ${name} (${size})?${newest ? '\n\nThis is your newest backup.' : ''}\n\nYour data itself is not touched.`)) return;
+    setBusy(true);
+    try {
+      await api('/api/diagnostics/backup/delete', { body: { name } });
+      toast('success', `Backup deleted: ${size} freed.`);
+      router.refresh();
+    } catch (e) {
+      toast('error', (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button size="sm" variant="ghost" onClick={() => void run()} loading={busy} aria-label={`Delete backup ${name}`}>
+      Delete
+    </Button>
+  );
+}

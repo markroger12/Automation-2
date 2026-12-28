@@ -15,6 +15,18 @@ import { RegenerateStepsDialog } from './regenerate-steps';
 import { allCustomWriters } from '@/lib/writers/catalog';
 
 type Group = 'all' | 'queued' | 'running' | 'review' | 'paused' | 'draft' | 'failed' | 'cancelled';
+type ListData = { rows: TaskListRow[]; total: number; counts: Record<string, number> };
+
+/**
+ * Owner report 2026-12-28 (“every filter takes time to update”): the lists of the last filters used, so going back
+ * to one shows it at once (then it is refreshed).
+ */
+const listCache = new Map<string, ListData>();
+function rememberList(key: string, value: ListData) {
+  listCache.delete(key);
+  listCache.set(key, value);
+  if (listCache.size > 40) listCache.delete(listCache.keys().next().value as string);
+}
 const GROUPS: { id: Group; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'queued', label: 'Queued' },
@@ -60,7 +72,7 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
     from: '',
     to: '',
   });
-  const [data, setData] = useState<{ rows: TaskListRow[]; total: number; counts: Record<string, number> } | null>(null);
+  const [data, setData] = useState<ListData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
@@ -86,30 +98,86 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
   // A new filter, search or sort starts on the first page (set where the owner changes them: the filters and page
   // brought back on returning to the list are kept).
 
+  // The search is asked for once typing pauses (not for every letter); a search restored or set from outside at once.
+  const [searchQ, setSearchQ] = useState(filters.q);
+  const typing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!typing.current) setSearchQ(filters.q);
+  }, [filters.q]);
+  useEffect(() => () => {
+    if (typing.current) clearTimeout(typing.current);
+  }, []);
+  function typeSearch(value: string) {
+    if (typing.current) clearTimeout(typing.current);
+    typing.current = setTimeout(
+      () => {
+        typing.current = null;
+        setSearchQ(value);
+      },
+      value.trim() ? 250 : 0,
+    );
+    set('q', value);
+  }
+
   const query = useMemo(() => {
     const p = new URLSearchParams({ group: filters.group, sort: filters.sort, dir: filters.dir, limit: String(pageSize), offset: String((page - 1) * pageSize) });
     if (filters.websiteId) p.set('websiteId', filters.websiteId);
     if (filters.moduleKey) p.set('moduleKey', filters.moduleKey);
-    if (filters.q.trim()) p.set('q', filters.q.trim());
+    if (searchQ.trim()) p.set('q', searchQ.trim());
     if (filters.from) p.set('from', new Date(filters.from).toISOString());
     if (filters.to) p.set('to', new Date(filters.to + 'T23:59:59').toISOString());
     if (campaignId) p.set('campaignId', campaignId);
     return p.toString();
-  }, [filters, page, pageSize, campaignId]);
+  }, [filters.group, filters.sort, filters.dir, filters.websiteId, filters.moduleKey, filters.from, filters.to, searchQ, page, pageSize, campaignId]);
 
   // The query the rows on screen belong to (the list's place is given back once its own rows are shown).
   const [shownQuery, setShownQuery] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    try {
-      const res = await api<{ rows: TaskListRow[]; total: number; counts: Record<string, number> }>(`/api/tasks?${query}`);
-      setData(res);
+  // The one list request on its way. A new filter cancels the request for the old one (whose answer could otherwise
+  // arrive last and show the wrong list); a timed refresh never starts while one is still on its way.
+  const inflight = useRef<{ query: string; controller: AbortController } | null>(null);
+  const [loadingQuery, setLoadingQuery] = useState<string | null>(null);
+  const load = useCallback(
+    async (reason: 'change' | 'poll' = 'change') => {
+      const current = inflight.current;
+      if (current) {
+        if (reason === 'poll') return;
+        current.controller.abort();
+      }
+      const controller = new AbortController();
+      inflight.current = { query, controller };
+      if (reason === 'change') setLoadingQuery(query);
+      try {
+        const res = await api<ListData>(`/api/tasks?${query}`, { signal: controller.signal });
+        if (inflight.current?.controller !== controller) return;
+        rememberList(`${storageKey}|${query}`, res);
+        setData(res);
+        setShownQuery(query);
+        setError(null);
+        lastLoad.current = new Date();
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        setError((e as Error).message);
+      } finally {
+        if (inflight.current?.controller === controller) {
+          inflight.current = null;
+          setLoadingQuery(null);
+        }
+      }
+    },
+    [query, storageKey],
+  );
+  useEffect(() => () => inflight.current?.controller.abort(), []);
+
+  // A list seen a moment ago is shown at once while it is refreshed.
+  useEffect(() => {
+    const seen = listCache.get(`${storageKey}|${query}`);
+    if (seen) {
+      setData(seen);
       setShownQuery(query);
-      setError(null);
-      lastLoad.current = new Date();
-    } catch (e) {
-      setError((e as Error).message);
     }
-  }, [query]);
+  }, [query, storageKey]);
+  // The rows on screen are for other filters (or are being refreshed after a change): shown as updating.
+  const updating = Boolean(data) && (shownQuery !== query || loadingQuery === query);
 
   // Where the list was scrolled to, for the same filters and page (owner report 2026-12-06).
   useScrollPlace(`tasks:${storageKey}${campaignId ? `:${campaignId}` : ''}|${query}`, Boolean(data) && shownQuery === query);
@@ -118,7 +186,7 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
     void load();
     if (!pollMs) return;
     const id = setInterval(() => {
-      if (document.visibilityState === 'visible') void load();
+      if (document.visibilityState === 'visible') void load('poll');
     }, pollMs);
     return () => clearInterval(id);
   }, [load, pollMs]);
@@ -188,7 +256,7 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
           <Search className="text-muted absolute top-2.5 left-2.5 h-4 w-4" aria-hidden />
           <input
             value={filters.q}
-            onChange={(e) => set('q', e.target.value)}
+            onChange={(e) => typeSearch(e.target.value)}
             placeholder="Search keyword or title…"
             className="surface w-full rounded-lg border py-2 pr-3 pl-8 text-sm"
           />
@@ -303,8 +371,15 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
           }
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="table-app">
+        <div className="relative overflow-x-auto" aria-busy={updating}>
+          {/* Only after a short wait: a quick answer shows no flicker. */}
+          <div
+            aria-hidden
+            className={cx('pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden transition-opacity', updating ? 'opacity-100 delay-200' : 'opacity-0')}
+          >
+            <div className="h-full w-1/3 animate-[bas-updating_1s_ease-in-out_infinite] bg-[var(--primary)]" />
+          </div>
+          <table className={cx('table-app transition-opacity', updating && shownQuery !== query ? 'opacity-60 delay-200' : 'opacity-100')}>
             <thead>
               <tr>
                 <th className="w-8">

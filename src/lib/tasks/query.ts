@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { db } from '../db';
 import { DRAFT_STATUSES, PAUSED_STATUSES, REVIEW_STATUSES, RUNNING_STATUSES, isRunnableModuleKey, statusGroup, type StatusGroup } from '../domain';
@@ -89,55 +89,99 @@ export interface TaskListRow {
   reviewReasons: string[];
 }
 
+/** The statuses a tab shows: `in` (only these), `notIn` (all but these) or every status. */
+function groupStatuses(group: TaskListQuery['group']): { in?: string[]; notIn?: string[] } {
+  const where = groupWhere(group).status;
+  if (!where) return {};
+  if (typeof where === 'string') return { in: [where] };
+  const w = where as { in?: string[]; notIn?: string[] };
+  return w.in ? { in: w.in } : { notIn: w.notIn };
+}
+
+function inGroup(group: TaskListQuery['group'], status: string): boolean {
+  const g = groupStatuses(group);
+  return g.in ? g.in.includes(status) : g.notIn ? !g.notIn.includes(status) : true;
+}
+
+/** The list's filters as SQL over the list index's columns only (the same filters as `taskWhere`). */
+function filterSql(query: TaskListQuery, withGroup: boolean): Prisma.Sql {
+  const parts: Prisma.Sql[] = [];
+  const g = withGroup ? groupStatuses(query.group) : {};
+  if (g.in) parts.push(Prisma.sql`"status" IN (${Prisma.join(g.in)})`);
+  if (g.notIn) parts.push(Prisma.sql`"status" NOT IN (${Prisma.join(g.notIn)})`);
+  if (query.websiteId) parts.push(Prisma.sql`"websiteId" = ${query.websiteId}`);
+  if (query.moduleKey) parts.push(Prisma.sql`"moduleKey" = ${query.moduleKey}`);
+  if (query.campaignId) parts.push(Prisma.sql`"campaignId" = ${query.campaignId}`);
+  if (query.source) parts.push(Prisma.sql`"source" = ${query.source}`);
+  if (query.q) {
+    // A literal search: % and _ in the text are not wildcards.
+    const like = `%${query.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    parts.push(Prisma.sql`("keyword" LIKE ${like} ESCAPE '\\' OR "selectedTitle" LIKE ${like} ESCAPE '\\' OR "seoTitle" LIKE ${like} ESCAPE '\\')`);
+  }
+  const from = query.from ? new Date(query.from) : null;
+  const to = query.to ? new Date(query.to) : null;
+  if (from && !Number.isNaN(from.getTime())) parts.push(Prisma.sql`"createdAt" >= ${from.getTime()}`);
+  if (to && !Number.isNaN(to.getTime())) parts.push(Prisma.sql`"createdAt" <= ${to.getTime()}`);
+  return parts.length ? Prisma.sql`WHERE ${Prisma.join(parts, ' AND ')}` : Prisma.empty;
+}
+
+const SORT_COLUMN: Record<TaskListQuery['sort'], string> = { updated: '"updatedAt"', created: '"createdAt"', keyword: '"keyword"', status: '"status"', seo: '"seoScore"' };
+
+/** The ids of the list's page, in order (equal values in id order, so pages never overlap). */
+export function pageIdsSql(query: TaskListQuery): Prisma.Sql {
+  const dir = query.dir === 'asc' ? 'ASC' : 'DESC';
+  const order = Prisma.raw(`${SORT_COLUMN[query.sort]} ${dir}, "id" ${dir}`);
+  return Prisma.sql`SELECT "id" FROM "ArticleTask" INDEXED BY "ArticleTask_list_idx" ${filterSql(query, true)} ORDER BY ${order} LIMIT ${query.limit} OFFSET ${query.offset}`;
+}
+
+/** How many articles of each status match the filters (for the tab counts and the total). */
+export function statusCountsSql(query: TaskListQuery): Prisma.Sql {
+  return Prisma.sql`SELECT "status", COUNT(*) AS "n" FROM "ArticleTask" INDEXED BY "ArticleTask_list_idx" ${filterSql(query, false)} GROUP BY "status"`;
+}
+
+/**
+ * Owner report 2026-12-28 (“every filter takes time to update”): the article text sits in the same rows, before
+ * columns such as `updatedAt`, so sorting or filtering through the rows read every article in full. The page's ids
+ * and the tab counts are found in `ArticleTask_list_idx` alone (it holds every column the list filters and sorts on),
+ * then only the rows on the page are read.
+ */
 export async function listTasks(query: TaskListQuery): Promise<{ rows: TaskListRow[]; total: number; counts: Record<string, number> }> {
-  const where = taskWhere(query);
-  const orderBy: Prisma.ArticleTaskOrderByWithRelationInput =
-    query.sort === 'created'
-      ? { createdAt: query.dir }
-      : query.sort === 'keyword'
-        ? { keyword: query.dir }
-        : query.sort === 'status'
-          ? { status: query.dir }
-          : query.sort === 'seo'
-            ? { seoScore: query.dir }
-            : { updatedAt: query.dir };
-  const [tasks, total, grouped] = await Promise.all([
-    db.articleTask.findMany({
-      where,
-      orderBy,
-      take: query.limit,
-      skip: query.offset,
-      select: {
-        id: true,
-        keyword: true,
-        moduleKey: true,
-        websiteId: true,
-        language: true,
-        status: true,
-        stage: true,
-        percent: true,
-        message: true,
-        nextAction: true,
-        pausedFor: true,
-        seoScore: true,
-        rankMathScore: true,
-        wpEditUrl: true,
-        wpPostId: true,
-        categoryName: true,
-        secondaryKeywords: true,
-        exampleTitle: true,
-        selectedTitle: true,
-        legacy: true,
-        source: true,
-        createdAt: true,
-        updatedAt: true,
-        reviewReasons: true,
-        website: { select: { name: true } },
-      },
-    }),
-    db.articleTask.count({ where }),
-    db.articleTask.groupBy({ by: ['status'], _count: { _all: true }, where: { ...taskWhere({ ...query, group: 'all' }) } }),
-  ]);
+  const [pageIds, grouped] = await Promise.all([db.$queryRaw<{ id: string }[]>(pageIdsSql(query)), db.$queryRaw<{ status: string; n: bigint | number }[]>(statusCountsSql(query))]);
+  const found = pageIds.length
+    ? await db.articleTask.findMany({
+        where: { id: { in: pageIds.map((r) => r.id) } },
+        select: {
+          id: true,
+          keyword: true,
+          moduleKey: true,
+          websiteId: true,
+          language: true,
+          status: true,
+          stage: true,
+          percent: true,
+          message: true,
+          nextAction: true,
+          pausedFor: true,
+          seoScore: true,
+          rankMathScore: true,
+          wpEditUrl: true,
+          wpPostId: true,
+          categoryName: true,
+          secondaryKeywords: true,
+          exampleTitle: true,
+          selectedTitle: true,
+          legacy: true,
+          source: true,
+          createdAt: true,
+          updatedAt: true,
+          reviewReasons: true,
+          website: { select: { name: true } },
+        },
+      })
+    : [];
+  // In the page's order (a row deleted between the two reads is left out).
+  const byId = new Map(found.map((t) => [t.id, t]));
+  const tasks = pageIds.flatMap((r) => byId.get(r.id) ?? []);
   const ids = tasks.map((t) => t.id);
   const jobs = ids.length
     ? await db.queueJob.findMany({
@@ -146,9 +190,12 @@ export async function listTasks(query: TaskListQuery): Promise<{ rows: TaskListR
       })
     : [];
   const counts: Record<string, number> = { all: 0, queued: 0, running: 0, review: 0, paused: 0, draft: 0, failed: 0, cancelled: 0 };
+  let total = 0;
   for (const g of grouped) {
-    counts[statusGroup(g.status)] += g._count._all;
-    counts.all += g._count._all;
+    const n = Number(g.n);
+    counts[statusGroup(g.status)] += n;
+    counts.all += n;
+    if (inGroup(query.group, g.status)) total += n;
   }
   const rows: TaskListRow[] = tasks.map((t) => {
     const article = jobs.find((j) => j.taskId === t.id && j.queue === 'article');

@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { PrismaClient } from '@prisma/client';
 import { dataDir, dataPaths, ensureDataDirs, projectRoot, resolveDatabaseUrl } from '../src/lib/paths';
 import { loadEnv } from '../src/lib/env';
-import { createBackup } from '../src/lib/backup';
+import { BackupSpaceError, backupSpace, createBackup, formatBytes, freeBytes, removeIncompleteBackups } from '../src/lib/backup';
 
 async function pendingMigrations(client: PrismaClient): Promise<string[]> {
   const dir = path.join(projectRoot(), 'prisma', 'migrations');
@@ -26,6 +26,55 @@ async function pendingMigrations(client: PrismaClient): Promise<string[]> {
   return shipped.filter((name) => !applied.includes(name));
 }
 
+/**
+ * A migration that only adds (new tables, columns or indexes) and changes no existing data: it cannot lose anything,
+ * so it may run without a backup when the drive has no room for one.
+ */
+export function isAdditiveMigration(sql: string): boolean {
+  const statements = sql
+    .replace(/--.*$/gm, '')
+    .split(';')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return statements.length > 0 && statements.every((x) => /^CREATE\s+(UNIQUE\s+)?INDEX\s/i.test(x) || /^CREATE\s+TABLE\s/i.test(x) || /^ALTER\s+TABLE\s+\S+\s+ADD\s+COLUMN\s/i.test(x));
+}
+
+function migrationSql(name: string): string {
+  return fs.readFileSync(path.join(projectRoot(), 'prisma', 'migrations', name, 'migration.sql'), 'utf8');
+}
+
+/** Room the update itself needs in the database (new indexes and columns), besides any backup. */
+const MIGRATE_MIN_FREE = 64 * 1024 ** 2;
+
+/**
+ * The backup before pending migrations (owner report 2026-12-28: the backup filled the drive and the app did not
+ * start). Unfinished backups of an earlier start are removed first; when the drive has no room for a backup, updates
+ * that only add run without one, and any other update stops with what to free (nothing is changed).
+ */
+export async function backupBeforeMigrating(client: PrismaClient, dbFile: string, pending: string[]): Promise<void> {
+  const cleaned = removeIncompleteBackups();
+  if (cleaned.removed.length) console.log(`  Removed ${cleaned.removed.length} unfinished backup(s) left by an earlier start (${formatBytes(cleaned.freedBytes)} freed): ${cleaned.removed.join(', ')}.`);
+  let space = backupSpace(dbFile);
+  let shortOfSpace = space.free !== null && space.free < space.needed;
+  if (!shortOfSpace) {
+    try {
+      const dir = await createBackup(client, 'pre-migrate');
+      console.log(`  ${pending.length} pending migration(s). Backup saved: ${path.relative(projectRoot(), dir)}`);
+      return;
+    } catch (error) {
+      if (!(error instanceof BackupSpaceError)) throw error;
+      space = backupSpace(dbFile);
+      shortOfSpace = true;
+    }
+  }
+  const freeText = space.free === null ? 'the drive is full' : `${formatBytes(space.free)} free on the drive`;
+  if (shortOfSpace && pending.every((name) => isAdditiveMigration(migrationSql(name))) && (freeBytes(path.dirname(dbFile)) ?? 0) >= MIGRATE_MIN_FREE) {
+    console.log(`  Not enough free space for a backup (${freeText}, about ${formatBytes(space.needed)} needed). The ${pending.length} pending update(s) only add new tables, columns or indexes and change no existing data, so they run without one. ${space.hint}`);
+    return;
+  }
+  throw new Error(`Not enough free space for the backup that is made before updating your data: ${freeText}, about ${formatBytes(space.needed)} needed (the size of your database). ${space.hint} Then start the app again. Nothing was changed.`);
+}
+
 export async function runMigrations(): Promise<void> {
   loadEnv();
   ensureDataDirs();
@@ -38,8 +87,7 @@ export async function runMigrations(): Promise<void> {
     try {
       const pending = await pendingMigrations(client);
       if (pending.length > 0) {
-        const dir = await createBackup(client, 'pre-migrate');
-        console.log(`  ${pending.length} pending migration(s). Backup saved: ${path.relative(projectRoot(), dir)}`);
+        await backupBeforeMigrating(client, dbFile, pending);
       } else {
         console.log('  No pending migrations — no backup needed.');
         upToDate = true;

@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import { db } from '@/lib/db';
 import { RUNNING_STATUSES } from '@/lib/domain';
-import { listBackups } from '@/lib/backup';
+import { backupSpace, formatBytes, listBackups } from '@/lib/backup';
 import { inDesktopApp } from '@/lib/runtime';
 import { Card, Chip, EmptyState, PageHeader, StatusChip, formatDateTime, formatRelative } from '@/components/ui';
-import { IncidentActions, StalledTaskActions } from './actions';
+import { DeleteBackupButton, IncidentActions, StalledTaskActions } from './actions';
 
 export const metadata = { title: 'Recovery Center' };
 
@@ -15,8 +15,9 @@ export default async function RecoveryPage() {
     db.recoveryIncident.findMany({ where: { status: { not: 'OPEN' } }, orderBy: { createdAt: 'desc' }, take: 50 }),
     db.queueJob.findMany({ where: { status: 'ACTIVE', leaseUntil: { lt: now } }, take: 100 }),
     db.articleTask.findMany({ where: { status: { in: RUNNING_STATUSES }, updatedAt: { lt: new Date(now.getTime() - 30 * 60_000) } }, take: 100, select: { id: true, keyword: true, status: true, stage: true, updatedAt: true, message: true } }),
-    Promise.resolve(listBackups().slice(0, 5)),
+    Promise.resolve(listBackups()),
   ]);
+  const space = backupSpace();
   const taskIds = [...new Set(open.map((i) => i.taskId).filter((x): x is string => Boolean(x)))];
   const shots = taskIds.length
     ? await db.log.findMany({ where: { taskId: { in: taskIds }, screenshotPath: { not: null } }, orderBy: { createdAt: 'desc' }, select: { taskId: true, screenshotPath: true, createdAt: true } })
@@ -148,8 +149,49 @@ export default async function RecoveryPage() {
           </table>
         )}
       </Card>
-      <Card title="Local backups" className="mt-6" description={`Create backups from Logs / Diagnostics${inDesktopApp() ? '' : ' or `npm run db:backup -- --media`'}. Profile folders are never deleted automatically.`}>
-        {backups.length === 0 ? <p className="text-muted text-sm">No backups yet.</p> : <ul className="text-sm">{backups.map((b) => <li key={b.name}>{b.name} · {(b.sizeBytes / 1024).toFixed(0)} KB</li>)}</ul>}
+      <div id="backups" />
+      <Card
+        title={`Local backups (${backups.length}${backups.length ? `, ${formatBytes(space.backupsBytes)}` : ''})`}
+        className="mt-6"
+        description={`Each backup is a full copy of your data; one is made before every app update that changes the data. Create one yourself from Logs / Diagnostics${inDesktopApp() ? '' : ' or `npm run db:backup -- --media`'}. ${space.free === null ? '' : `The drive has ${formatBytes(space.free)} free; the next backup needs about ${formatBytes(space.needed)}.`}`}
+        padded={false}
+      >
+        {space.free !== null && space.free < space.needed ? (
+          <p className="border-app border-b px-4 py-2 text-sm text-rose-700" role="alert">
+            The next backup does not fit. Delete older backups below (keep the newest one or two), or free space on the drive.
+          </p>
+        ) : null}
+        {backups.length === 0 ? (
+          <p className="text-muted px-4 py-3 text-sm">No backups yet.</p>
+        ) : (
+          <table className="table-app">
+            <thead>
+              <tr>
+                <th>Backup</th>
+                <th>Made</th>
+                <th className="text-right">Size</th>
+                <th className="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {backups.map((b, i) => (
+                <tr key={b.name}>
+                  <td className="text-xs">
+                    <code className="break-all">{b.name}</code>
+                    {b.manifest ? null : <Chip tone="danger">unfinished</Chip>}
+                  </td>
+                  <td className="text-xs whitespace-nowrap">
+                    {b.manifest ? `${formatDateTime(new Date(b.manifest.createdAt))} · ${b.manifest.reason === 'pre-migrate' ? 'before an update' : b.manifest.reason === 'dashboard' || b.manifest.reason === 'manual' ? 'made by you' : b.manifest.reason}` : '—'}
+                  </td>
+                  <td className="text-right text-xs whitespace-nowrap tabular-nums">{formatBytes(b.sizeBytes)}</td>
+                  <td className="text-right">
+                    <DeleteBackupButton name={b.name} newest={i === 0} size={formatBytes(b.sizeBytes)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </Card>
     </>
   );

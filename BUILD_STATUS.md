@@ -6823,7 +6823,7 @@ npx next build                     # passes
   - Before removing, it disconnects the Prisma clients (the app's `db` and the test client) and closes WordPress and extension browsers (Windows cannot delete open files).
   - The extension helper's `close()` removes its profile at once.
   - `configureTestBrowser()` also uses `/opt/pw-browsers/chromium`.
-  - Set `BAS_KEEP_TEST_DATA=1` to keep the folders; the output lists them.
+  - Set `BAS_KEEP_TEST_DATA=1` to keep the folders; the output lists them. `run-tmp.ts` then keeps the run's `bas-vitest-run-*` folder too (2026-12-28: it removed it, kept folders included).
 - **Verified:** before/after listings of the temp folder, with the repo's configs and with `run-tmp.ts` switched off (to see each file's own cleanup). Also checked: a failing test, a failing `beforeAll`, and `BAS_KEEP_TEST_DATA=1`.
 - **Left to `run-tmp.ts`:** a file whose tests are all skipped runs no hooks, so its empty `bas-isolated-*` folder stays until the run ends (here: `desktop-chatgpt.test.ts` without Electron).
 

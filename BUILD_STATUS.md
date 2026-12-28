@@ -6753,6 +6753,64 @@ npx vitest run                     # 91 files, 632 tests passed
 npx next build                     # passes
 ```
 
+## Owner report (2026-12-28): Article Queue filters take time to update
+
+**What the owner saw:** on the Article Queue (about 1,400 articles), every filter took a while before its articles showed.
+
+**Cause:**
+- **Server:** each article's row holds its text (research notes, outputs, article HTML) before columns such as `updatedAt`, `seoScore`, `seoTitle`, `campaignId` and `source`. SQLite stores long text in overflow pages, so reading a later column means reading the article's whole text. Sorting by "Recently updated", the search, the History date filter and the campaign filter therefore read every article in full on every request. The page asks again every 3 seconds, too.
+- **Page:**
+  - a new filter's request could wait behind the previous one;
+  - an older answer could arrive last and show the wrong list (also when saved filters were restored on opening the page);
+  - the search asked once per letter typed;
+  - nothing showed that new rows were coming.
+
+**What was built:**
+- **Server:**
+  - Migration `20261228140000_task_list_index`: one index `ArticleTask_list_idx` holding every small column the list filters and sorts on (status, updatedAt, createdAt, seoScore, websiteId, moduleKey, campaignId, source, keyword, selectedTitle, seoTitle, id).
+  - `listTasks` finds the page's ids and the tab counts in that index alone (`pageIdsSql` / `statusCountsSql`, `INDEXED BY`, parameterized SQL), then reads only the page's rows.
+  - The total comes from the tab counts; equal values are ordered by id, so pages never overlap.
+  - The search is literal: % and _ are no longer wildcards.
+- **Page** (`src/components/task-table.tsx`):
+  - a new filter cancels the old request; an answer for filters no longer shown is ignored;
+  - a timed refresh never starts while one is on its way;
+  - the last 40 lists are kept, so going back to one shows it at once (then it is refreshed);
+  - the search is asked for 250 ms after typing pauses (a restored or cleared search at once);
+  - after 200 ms of waiting, the old rows are dimmed under a thin moving bar.
+
+**Checks:**
+- `tests/unit/task-list.test.ts` (3 tests, new):
+  - for 11 filter sets × 9 tabs × 5 sorts × 2 directions × 2 pages (1,980 lists), the rows, totals and tab counts equal the plain Prisma query's;
+  - the search is literal;
+  - `EXPLAIN QUERY PLAN` shows that the page and count queries use the covering list index only, for every filter and sort.
+- **Test copy with 1,508 articles of about 150 KB text each** (production build, a second request each):
+
+  | Filter | Before | After |
+  |---|---|---|
+  | All | 54 ms | 9 ms |
+  | Drafts | 42 ms | 8 ms |
+  | Queued | 18 ms | 7 ms |
+  | Page 30 | 55 ms | 7 ms |
+  | SEO sort | 50 ms | 6 ms |
+  | Search | 221 ms | 6 ms |
+
+- **In Chromium:**
+  - a tab click showed its rows in 11–28 ms, and 9–17 ms when going back to a tab already seen;
+  - typing "keyword 77" sent one request instead of ten;
+  - no overlapping timed refreshes;
+  - with a 1.5 s delay, the rows dimmed under the bar and came back when the answer arrived;
+  - no console errors.
+- The database upgrade test (all migrations on an older database) passes.
+
+**Not verified here:** the owner's own database on Windows. The old time grows with the size of the article text; the new one does not.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 92 files, 635 tests passed
+npx next build                     # passes
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

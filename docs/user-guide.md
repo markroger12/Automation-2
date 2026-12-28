@@ -304,6 +304,10 @@ The editorial humanizer is **off by default**. To turn it on for a website, go t
   - a draft with a serious problem (for example research notes left in the text, or much of its wording repeating another article) is still saved, but a workflow never publishes it automatically, and its keyword says why. To publish it anyway, select the keyword in the workflow's keyword queue and use **Force continue**: the dialog lists the problems you accept, and the draft is published at the next free slot (only where publishing is allowed). This is recorded in the audit log; Retry would only stop again.
   - Turn the switch on for the old *Needs review* behaviour.
 - **Same-site duplicate keyword:** this still pauses before any ChatGPT work. **Approve selected**, **Allow duplicate and continue** and **Approve despite review reasons** all let it continue.
+- **Fast filters** (owner report 2026-12-28): in the Article Queue and Article History, a status tab, website, writer, sort or page shows its articles at once, however many articles you have:
+  - a list you looked at a moment ago appears immediately and is then refreshed;
+  - the search waits until you pause typing;
+  - while new rows load, the old ones are dimmed under a thin moving bar (only when it takes longer than a moment).
 - **Regenerate a step for many articles:** select the articles in the Article Queue and press **Regenerate step…**:
   - choose the step; each choice shows how many of the selected articles have reached it (and how many failed there, which is chosen first);
   - the window lists the steps that run again and how many articles are skipped, and why (their writer cannot regenerate that step, or they have not reached it yet: **Retry** continues those);

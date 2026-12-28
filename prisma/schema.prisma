@@ -193,6 +193,9 @@ model ArticleTask {
   @@index([normalizedKeyword])
   @@index([moduleKey])
   @@index([verifiedCompleteAt])
+  /// The Article Queue / History list (owner report 2026-12-28: filters were slow). Holds every small column the list
+  /// filters and sorts on, so a filter reads this index only, never the large article text stored in the rows.
+  @@index([status, updatedAt, createdAt, seoScore, websiteId, moduleKey, campaignId, source, keyword, selectedTitle, seoTitle, id], map: "ArticleTask_list_idx")
 }
 
 model ArticleStage {

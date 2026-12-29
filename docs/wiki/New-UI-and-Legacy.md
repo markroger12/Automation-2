@@ -24,6 +24,10 @@ In the New UI the Article Queue is laid out like a Mac app (from the owner's des
 
 ![An article in the New UI, dark mode](images/article-overview-new-dark.webp)
 
+### Small animations
+
+The New UI moves a little, like a Mac app: pages ease in, menus and windows fade in, buttons give when pressed, cards lift under the mouse, the Article Queue's highlight slides between All, Running, Needs You and Drafts, changing numbers slide in, the article panel eases in, and light and dark mode cross-fade. Every animation is short and only moves or fades things. Turning off **Animation effects** in Windows (Settings → Accessibility → Visual effects) turns them all off. Legacy has none of them.
+
 ## Legacy
 
 The look the app always had — unchanged.
@@ -41,3 +45,4 @@ The desktop app's tab bar in the Legacy look:
 - Every page, button and setting is in the same place in both looks; only the drawing changes. The one exception is the Article Queue, which the New UI shows as the board above.
 - The app starts in **Legacy** until you choose **New UI**.
 - The window keeps Windows' own minimise, maximise and close buttons in both.
+- In both looks a click answers at once: the side menu marks the page being opened, and a thin blue line at the top shows a page that takes longer than a moment.

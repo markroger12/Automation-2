@@ -48,7 +48,8 @@ export function QueueBadge({ status }: { status: ShellStatus | null }) {
   return (
     <span className="new-only">
       <span
-        className={cx('ml-auto rounded-full px-1.5 text-[11px] leading-[18px] font-semibold tabular-nums lg:collapsed:hidden', needs ? 'bg-[#ff9f0a] text-white' : 'bg-[var(--nav-active)] text-[var(--text-muted)]')}
+        key={needs || unfinished}
+        className={cx('badge-pop ml-auto rounded-full px-1.5 text-[11px] leading-[18px] font-semibold tabular-nums lg:collapsed:hidden', needs ? 'bg-[#ff9f0a] text-white' : 'bg-[var(--nav-active)] text-[var(--text-muted)]')}
         title={needs ? `${plural(needs, 'article')} need${needs === 1 ? 's' : ''} you (approve, review, sign in or retry)` : `${plural(unfinished, 'article')} not finished yet`}
       >
         {needs || unfinished}
@@ -96,7 +97,7 @@ const DOT = { green: 'bg-[#30c552]', orange: 'bg-[#ff9f0a]', red: 'bg-[#ff3b30]'
 export function SidebarStatus({ status, onNavigate }: { status: ShellStatus | null; onNavigate: () => void }) {
   if (!status) return null;
   const { chatgpt, worker } = status;
-  const lines: { tone: keyof typeof DOT; text: string; href: string; tip: string }[] = [
+  const lines: { tone: keyof typeof DOT; text: string; href: string; tip: string; live?: boolean }[] = [
     chatgpt.state === 'connected'
       ? chatgpt.tabs > 0
         ? { tone: 'green', text: `ChatGPT · ${plural(chatgpt.tabs, 'tab')} connected`, href: '/automation-chrome', tip: 'ChatGPT is connected and its tabs can take work.' }
@@ -108,7 +109,7 @@ export function SidebarStatus({ status, onNavigate }: { status: ShellStatus | nu
       ? { tone: 'green', text: 'Search Console · connected', href: '/search-performance', tip: 'A Search Console key is saved.' }
       : { tone: 'gray', text: 'Search Console · not set up', href: '/search-performance', tip: 'Add a Search Console key on Search Performance.' },
     worker === 'online'
-      ? { tone: 'green', text: 'Worker · running', href: '/diagnostics', tip: 'The worker that writes the articles is running.' }
+      ? { tone: 'green', text: 'Worker · running', href: '/diagnostics', tip: 'The worker that writes the articles is running.', live: true }
       : worker === 'stale'
         ? { tone: 'orange', text: 'Worker · not responding', href: '/diagnostics', tip: 'The worker has not answered for 45 seconds.' }
         : { tone: 'red', text: 'Worker · stopped', href: '/diagnostics', tip: 'The worker is not running: articles wait until it starts.' },
@@ -118,7 +119,7 @@ export function SidebarStatus({ status, onNavigate }: { status: ShellStatus | nu
       <div className="shell-status mx-3 mb-2 space-y-0.5 rounded-xl px-2 py-1.5 text-xs lg:collapsed:hidden" role="group" aria-label="Status">
         {lines.map((l) => (
           <Link key={l.text} href={l.href} onClick={onNavigate} title={l.tip} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-[color-mix(in_oklab,var(--text)_72%,transparent)] hover:bg-[var(--nav-active)] hover:text-[var(--text)]">
-            <span className={cx('h-2 w-2 shrink-0 rounded-full', DOT[l.tone])} aria-hidden />
+            <span className={cx('h-2 w-2 shrink-0 rounded-full', DOT[l.tone], l.live && 'dot-live')} aria-hidden />
             <span className="truncate">{l.text}</span>
           </Link>
         ))}

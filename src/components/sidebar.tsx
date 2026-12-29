@@ -53,6 +53,7 @@ import { QueueBadge, SidebarSites, SidebarStatus, useShellStatus } from './shell
 import { AssistantButton, forgetAssistantChat, openAssistant } from './assistant';
 import { ErrorBoundary } from './error-boundary';
 import { NavTrail } from './nav-trail';
+import { NavProgress, startNavigation, usePendingPath } from './nav-progress';
 import { reportClientError } from '@/lib/client/report-error';
 
 const ICONS: Record<string, LucideIcon> = {
@@ -135,7 +136,10 @@ const CLOSED_KEY = 'bas-nav-closed';
 
 /** The menu on the left: groups that fold (their state is remembered), and a narrow icon rail when collapsed. */
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const pathname = usePathname() ?? '/';
+  // The page a click is opening is marked at once (owner request 2026-12-29: “app ko thora fast bana”).
+  const opening = usePendingPath();
+  const current = usePathname();
+  const pathname = opening ?? current ?? '/';
   // New UI only (owner request 2026-12-29, the mockup): live counts, the websites and the status of ChatGPT and the worker.
   const look = useLook();
   const shell = useShellStatus(look === 'new');
@@ -258,7 +262,10 @@ function SearchBox() {
   ];
   const go = (href: string) => {
     if (href === ASSISTANT_ACTION) openAssistant();
-    else router.push(href);
+    else {
+      startNavigation(href);
+      router.push(href);
+    }
     setQuery('');
     setOpenList(false);
     ref.current?.blur();
@@ -478,6 +485,7 @@ export function Shell({ notices, children }: { notices: Notice[]; children: Reac
     <div className="min-h-screen bg-[var(--bg)] lg:flex" data-shell="frame">
       <Suspense fallback={null}>
         <NavTrail />
+        <NavProgress />
       </Suspense>
       <Sidebar open={open} onClose={() => setOpen(false)} />
       <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pr-2 lg:pb-2" data-shell="main">

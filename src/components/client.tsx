@@ -57,7 +57,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             className={cx(
-              'pointer-events-auto flex items-start gap-2 rounded-lg border px-4 py-3 text-sm shadow-lg',
+              'toast pointer-events-auto flex items-start gap-2 rounded-lg border px-4 py-3 text-sm shadow-lg',
               t.tone === 'success' && 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100',
               t.tone === 'error' && 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-100',
               t.tone === 'info' && 'surface',
@@ -268,7 +268,7 @@ export function Tabs({ tabs, value, onChange, more, moreLabel = 'More' }: { tabs
             <ChevronDown className={cx('h-3.5 w-3.5 transition', open && 'rotate-180')} aria-hidden />
           </button>
           {open ? (
-            <div role="menu" aria-label={moreLabel} className="surface border-app absolute top-full right-0 z-40 mt-1 min-w-52 rounded-lg border p-1 shadow-xl">
+            <div role="menu" aria-label={moreLabel} className="menu-pop surface border-app absolute top-full right-0 z-40 mt-1 min-w-52 rounded-lg border p-1 shadow-xl">
               {more.map((tab) => (
                 <button
                   key={tab.id}
@@ -333,7 +333,13 @@ export function ThemeToggle() {
       onClick={() => {
         const next = !dark;
         setDark(next);
-        document.documentElement.classList.toggle('dark', next);
+        const apply = () => document.documentElement.classList.toggle('dark', next);
+        // New UI: light and dark cross-fade (owner request 2026-12-29: small animations); Legacy switches at once.
+        const html = document.documentElement;
+        const fade = html.classList.contains('ui-new') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const doc = document as Document & { startViewTransition?: (update: () => void) => unknown };
+        if (fade && typeof doc.startViewTransition === 'function') doc.startViewTransition(apply);
+        else apply();
         try {
           localStorage.setItem('bas-theme', next ? 'dark' : 'light');
         } catch {

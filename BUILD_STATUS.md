@@ -7027,3 +7027,31 @@ npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 94 files, 668 tests passed
 npx next build                     # passes
 ```
+
+## Owner request (2026-12-29): “app ko thora fast bana or little bits animations bhi add krde”
+
+**Measured first** (production build, a demo database grown to 2,000 articles, 22,750 steps, 10,250 queue jobs, 9,000 audit lines, 4,000 site posts; 240 MB):
+- Server time of every page: 4–72 ms (the Overview the slowest; the article page 39–53 ms). Every data request a page makes: under 60 ms, except the image-template preview (an image is drawn, 356 ms) and the keyword library (123 ms).
+- A click through every page in Chromium: the page changes in 6–60 ms and its data is loaded in under 0.4 s; with the browser's CPU 6 times slower, under 0.2 s and 1 s. Main-thread blocking: 0–210 ms.
+- Scrolling with and without the New UI's blurred bars: 60 frames per second either way (CPU 4× slower).
+- Background pre-loads of article links: 4 ms each and 0.2 kB (no page is rendered), so they are not a cost.
+- The dashboard server's memory setting (`--max-semi-space-size=2`, owner request 2026-11-12 for less RAM): about 7% slower than Node's default on 300 mixed requests; kept for the RAM it saves.
+- Startup: preparing the data 0.7 s (no migration to run), the dashboard server answers after 1.5 s, the first Overview in 85 ms.
+- Timers on 12 parts of the app keep asking while the window is hidden: about 1 s of server work per minute; left as they are.
+
+**So the app is fast; what felt slow was the wait after a click.** A click showed nothing until the next page was ready, which on a busy PC (ChatGPT tabs, the worker) took long enough to feel stuck.
+
+**What was built:**
+- **A click answers at once, in both looks** (`src/components/nav-progress.tsx`): a click on a link of the app (or a page opened from code: the top search, an article opened from the queue board) marks that page in the side menu straight away; the page shown stays until the new one is ready (nothing goes blank). A thin line at the top appears only when it takes longer than 120 ms (indigo in Legacy, blue in the New UI) and completes when the page is shown. Another site, a download, an API address and the same page are not marked; a click that opens nothing is forgotten after 10 s.
+- **Small animations, New UI only** (all under `.ui-new`; the keyframes alone sit in the shared part and draw nothing):
+  - the new page eases in (before its first paint, so it never flashes; not for a filter on the same page);
+  - menus (`menu-pop`), windows (`dialog[open]` and its backdrop), messages (`toast`) and tooltips fade in;
+  - buttons give when pressed, cards lift under the mouse, side-menu items press;
+  - the Article Queue board: the white highlight slides between All, Running, Needs You and Drafts (measured, follows resizing); changed numbers slide in; new rows fade in; step bars grow; the bulk bar, the panel and the narrow-window sheet ease in;
+  - the Article Queue number in the side menu pops when it changes; the green “Worker · running” dot breathes;
+  - light and dark mode cross-fade (a view transition; Legacy switches at once).
+  - Every animation is at most 260 ms and only moves or fades things (opacity and transform). The existing reduced-motion rule turns them off (Windows: Animation effects off); the repeating dot runs only when motion is on.
+
+**Checks:**
+- `tests/unit/nav-progress.test.ts` (5 tests): which links mark a page being opened; the line waits 120 ms fully hidden; a repeating animation only when motion is on; every animation at most 260 ms.
+- In Chromium (production build): with the server held back 900 ms the side menu marks the page at once, the old page stays, the line shows after 400 ms and is gone when the page shows; on a quick page change the line never shows (0 of 34 frames); the page eases in only in the New UI and not with reduced motion; the board's highlight slides from All to Needs You and sits exactly under the chosen tab; the filter menu pops in; light/dark cross-fades only in the New UI; Legacy, New UI and reduced motion: no page or console error.

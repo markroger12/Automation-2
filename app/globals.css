@@ -337,6 +337,113 @@ kbd {
   display: contents;
 }
 
+/*
+ * Owner request (2026-12-29: “app ko thora fast bana or little bits animations bhi add krde”).
+ * The line at the top while a page opens, in both looks (src/components/nav-progress.tsx): it appears only when a page
+ * takes longer than 120 ms, so a quick page change shows nothing, and it completes when the page is shown.
+ */
+.nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  height: 2px;
+  pointer-events: none;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  opacity: 0;
+  background: #6366f1;
+}
+.nav-progress[data-state='loading'] {
+  opacity: 1;
+  /* forwards, not both: during the 120 ms wait the line stays at scaleX(0), so a quick page change shows nothing. */
+  animation: bas-nav-grow 10s cubic-bezier(0.08, 0.7, 0.2, 1) 120ms forwards;
+}
+.nav-progress[data-state='done'] {
+  transform: scaleX(1);
+  opacity: 0;
+  transition:
+    transform 160ms ease-out,
+    opacity 240ms ease 140ms;
+}
+@keyframes bas-nav-grow {
+  from {
+    transform: scaleX(0.04);
+  }
+  30% {
+    transform: scaleX(0.5);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+
+/* The New UI's small animations (below, under .ui-new). A keyframe alone draws nothing, so Legacy is unchanged. */
+@keyframes bas-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes bas-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes bas-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes bas-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes bas-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+@keyframes bas-sheet-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(28px);
+  }
+}
+@keyframes bas-tick {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+@keyframes bas-badge {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes bas-live {
+  0% {
+    box-shadow: 0 0 0 0 rgba(52, 199, 89, 0.5);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 5px rgba(52, 199, 89, 0);
+  }
+}
+
 /* ==================================================================================================================
  * New UI (owner request 2026-12-13: “the whole app like the MacBook apps, on Windows, with a button: New UI and
  * Legacy”). Everything below applies only under html.ui-new (src/components/look-switch.tsx): the Legacy look above is
@@ -712,4 +819,136 @@ kbd {
 .ui-new .shell-status {
   border: 1px solid var(--hairline);
   background: color-mix(in oklab, var(--surface) 55%, transparent);
+}
+
+/*
+ * Small animations (owner request 2026-12-29: “little bits animations bhi add krde”): short (90–260 ms), only opacity
+ * and transform (smooth on any PC), and none when Windows' animation effects are off (the reduced-motion rule above).
+ */
+.ui-new .nav-progress {
+  background: var(--accent);
+  box-shadow: 0 0 6px color-mix(in oklab, var(--accent) 60%, transparent);
+}
+.ui-new .btn {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 90ms ease;
+}
+.ui-new .btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.ui-new .field {
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.ui-new .card,
+.ui-new .stat,
+.ui-new .board-card {
+  transition:
+    box-shadow 160ms ease,
+    transform 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+.ui-new a:hover > .stat,
+.ui-new a.card:hover,
+.ui-new .board-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08), 0 0 1px rgba(0, 0, 0, 0.06);
+}
+.ui-new .board-card:active {
+  transform: scale(0.985);
+}
+.ui-new [data-shell='sidebar'] nav a {
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    transform 90ms ease;
+}
+.ui-new [data-shell='sidebar'] nav a:active {
+  transform: scale(0.98);
+}
+.ui-new .menu-pop {
+  transform-origin: top;
+  animation: bas-pop 140ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ui-new dialog[open] {
+  animation: bas-dialog-in 190ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ui-new dialog[open]::backdrop {
+  animation: bas-fade-in 190ms ease-out both;
+}
+.ui-new .toast {
+  animation: bas-toast-in 240ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+.ui-new [data-tip]:hover::after,
+.ui-new [data-tip]:focus-visible::after {
+  animation: bas-fade-in 120ms ease-out both;
+}
+.ui-new .badge-pop {
+  animation: bas-badge 260ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+/* A repeating animation only when motion is on (the reduced-motion rule above shortens it but would keep it looping). */
+@media (prefers-reduced-motion: no-preference) {
+  .ui-new .dot-live {
+    animation: bas-live 2.4s ease-out infinite;
+  }
+}
+.ui-new .board-list td {
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+.ui-new .board-list tbody tr {
+  animation: bas-fade-in 180ms ease-out both;
+}
+.ui-new .board-list .bar-fill {
+  transition:
+    width 500ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 160ms ease;
+}
+.ui-new .board-bulk {
+  animation: bas-pop 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ui-new .panel-in {
+  animation: bas-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ui-new .board-sheet {
+  animation: bas-sheet-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ui-new .board-sheet-backdrop {
+  animation: bas-fade-in 200ms ease-out both;
+}
+.ui-new .count-tick {
+  display: inline-block;
+  animation: bas-tick 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* All | Running | Needs You | Drafts: the white highlight slides to the chosen one. */
+.ui-new .segment-pill {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  transition:
+    transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ui-new.dark .segment-pill {
+  background: #5b5b60;
+  box-shadow: none;
+}
+.ui-new .segmented-live [role='tab'] {
+  position: relative;
+  z-index: 1;
+}
+.ui-new .segmented-live .segment-on,
+.ui-new.dark .segmented-live .segment-on {
+  background: transparent;
+  box-shadow: none;
 }

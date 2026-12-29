@@ -51,6 +51,7 @@ import { EmptyState, cx, plural } from './ui';
 import { SiteIcon } from './site-icon';
 import { RegenerateStepsDialog } from './regenerate-steps';
 import { useLook } from './look-switch';
+import { startNavigation } from './nav-progress';
 
 /**
  * The Article Queue in the New UI (owner request 2026-12-29, with a macOS-style mockup): a toolbar with the title,
@@ -301,7 +302,10 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
     setSelectedId(id);
     if (!wide) setDrawer(true);
   }
-  const open = (id: string) => router.push(`/articles/${id}`);
+  const open = (id: string) => {
+    startNavigation(`/articles/${id}`);
+    router.push(`/articles/${id}`);
+  };
 
   function onListKey(e: React.KeyboardEvent) {
     if (!rows.length || (e.target as HTMLElement).closest('input,button,a,select')) return;
@@ -383,7 +387,7 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
             )}
           </p>
         </div>
-        <div role="tablist" aria-label="Show" className="segmented flex rounded-lg p-0.5 text-[13px]">
+        <Segmented active={filters.group}>
           {SEGMENTS.map((s) => {
             const n = s.id === 'all' ? c?.all : s.id === 'running' ? c?.running : s.id === 'needs' ? c?.needs : c?.draft;
             return (
@@ -400,7 +404,7 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
               </button>
             );
           })}
-        </div>
+        </Segmented>
         <label className="board-search flex h-[30px] w-52 items-center gap-1.5 rounded-lg px-2">
           <Search className="text-muted h-3.5 w-3.5 shrink-0" aria-hidden />
           <span className="sr-only">Search articles</span>
@@ -627,8 +631,8 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
           </aside>
         ) : drawer && selectedId ? (
           <>
-            <div className="fixed inset-0 z-40 bg-black/25" onClick={() => setDrawer(false)} aria-hidden />
-            <aside className="board-panel fixed inset-y-0 right-0 z-50 flex w-[min(360px,100vw)] flex-col shadow-2xl" aria-label="Selected article" role="dialog" aria-modal="true">
+            <div className="board-sheet-backdrop fixed inset-0 z-40 bg-black/25" onClick={() => setDrawer(false)} aria-hidden />
+            <aside className="board-panel board-sheet fixed inset-y-0 right-0 z-50 flex w-[min(360px,100vw)] flex-col shadow-2xl" aria-label="Selected article" role="dialog" aria-modal="true">
               <Panel id={selectedId} onAct={(a, id) => (a === 'cancel' ? setConfirm({ action: 'cancel', ids: [id] }) : void act(a, [id]))} busy={busy} reloadRef={glanceReload} onClose={() => setDrawer(false)} />
             </aside>
           </>
@@ -686,6 +690,33 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
   );
 }
 
+/**
+ * All | Running | Needs You | Drafts, with the white highlight sliding to the chosen one (owner request 2026-12-29:
+ * small animations). Without the measure (the first paint) the chosen button draws its own highlight.
+ */
+function Segmented({ active, children }: { active: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const on = el.querySelector<HTMLElement>('[aria-selected="true"]');
+      setPill(on ? { left: on.offsetLeft, width: on.offsetWidth } : null);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [active]);
+  return (
+    <div ref={box} role="tablist" aria-label="Show" className={cx('segmented relative flex rounded-lg p-0.5 text-[13px]', pill && 'segmented-live')}>
+      {pill ? <span className="segment-pill" style={{ width: pill.width, transform: `translateX(${pill.left}px)` }} aria-hidden /> : null}
+      {children}
+    </div>
+  );
+}
+
 function SummaryCard({ icon, label, value, hint, onClick, href, active, tip, compact }: { icon: ReactNode; label: string; value: number | undefined; hint: string | null; onClick?: () => void; href?: string; active?: boolean; tip?: string; compact?: boolean }) {
   const body = (
     <>
@@ -693,7 +724,7 @@ function SummaryCard({ icon, label, value, hint, onClick, href, active, tip, com
         {icon}
         <span className="truncate">{label}</span>
       </span>
-      <span className={cx('mt-1.5 block leading-none font-semibold tracking-[-0.02em] tabular-nums', compact ? 'text-[24px]' : 'text-[28px]')}>{value ?? <span className="text-muted">–</span>}</span>
+      <span className={cx('mt-1.5 block leading-none font-semibold tracking-[-0.02em] tabular-nums', compact ? 'text-[24px]' : 'text-[28px]')}>{value === undefined ? <span className="text-muted">–</span> : <span key={value} className="count-tick">{value}</span>}</span>
       <span className={cx('text-muted mt-1.5 block truncate', compact ? 'text-[11px]' : 'text-xs')} title={hint ?? undefined}>
         {hint ?? '\u00a0'}
       </span>
@@ -854,7 +885,7 @@ function Panel({ id, onAct, busy, reloadRef, onClose }: { id: string | null; onA
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="panel-in min-h-0 flex-1 overflow-y-auto p-4">
         {onClose ? <CloseButton onClose={onClose} /> : null}
         <Photo glance={g} />
         <h2 className="mt-3 text-[17px] leading-snug font-semibold tracking-[-0.01em]">{g.title || g.keyword}</h2>

@@ -117,6 +117,20 @@ Owner request (2026-12-29, from the owner's mockup): in the New UI the Article Q
   - **ChatGPT · Search Console · Worker** with a green, orange, red or grey dot; click a line to go where it is fixed.
 - Everything refreshes by itself (the list every 3 seconds, the cards every 10, the side menu every 15) while the window is in front.
 
+### Speed and small animations
+
+Owner request (2026-12-29): “app ko thora fast bana or little bits animations bhi add krde”.
+
+- **A click answers at once (both looks):** the side menu marks the page you clicked straight away, and the page you were on stays until the new one is ready (nothing goes blank). When a page takes longer than a moment (for example while ChatGPT and the worker keep the PC busy), a thin blue line at the very top shows it is on its way; a quick page shows no line at all.
+- **Measured:** with 2,000 articles, 22,750 steps and 10,000 queue jobs, every page and every list answers in under 0.1 s on the test computer, and in under 0.5 s on a computer 6 times slower. The app starts its dashboard in about 1.5 s after preparing the data (0.7 s).
+- **Small animations (New UI only; Legacy stays as it was):**
+  - a new page eases in; menus, windows and messages appear with a short fade;
+  - buttons give a little when pressed; cards lift slightly under the mouse;
+  - in the Article Queue the white highlight slides between All, Running, Needs You and Drafts, numbers that change slide in, new rows fade in, the step bars grow, and the article panel eases in (on a narrow window it slides in from the right);
+  - the side menu's Article Queue number pops when it changes, and the green **Worker · running** dot breathes gently;
+  - light and dark mode cross-fade.
+- Every animation is short (at most a quarter of a second) and only moves or fades things, so it stays smooth on any PC. **Windows Settings → Accessibility → Visual effects → Animation effects** off turns them all off.
+
 ## Website icons
 
 Every website shows its own icon (favicon) next to its name: on the Websites cards, the website's page, Website Control, the Overview, the Article Queue and History, Bulk Campaigns, the article page, Update to Latest, Content Refresh and Productivity.

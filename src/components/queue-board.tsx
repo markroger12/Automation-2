@@ -35,6 +35,7 @@ import {
   boardStatus,
   elapsed,
   estimate,
+  groupTotal,
   initials,
   needsLine,
   photoLine,
@@ -42,6 +43,8 @@ import {
   stepBar,
   stepDuration,
   stepText,
+  type BoardGroup,
+  type Buckets,
   type Tone,
 } from '@/lib/tasks/board-view';
 import { allCustomWriters } from '@/lib/writers/catalog';
@@ -60,7 +63,7 @@ import { startNavigation } from './nav-progress';
  * (task-table.tsx), untouched.
  */
 
-type Group = 'all' | 'running' | 'needs' | 'draft' | 'queued' | 'review' | 'paused' | 'failed' | 'cancelled';
+type Group = BoardGroup;
 const SEGMENTS: { id: Group; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'running', label: 'Running' },
@@ -98,7 +101,7 @@ interface Filters {
   dir: 'asc' | 'desc';
 }
 const DEFAULT_FILTERS: Filters = { group: 'all', websiteId: '', moduleKey: '', q: '', sort: 'updated', dir: 'desc' };
-type ListData = { rows: TaskListRow[]; total: number; counts: Record<string, number> };
+type ListData = { rows: TaskListRow[]; total: number; counts: Record<string, number>; buckets?: Buckets };
 type Action = 'cancel' | 'retry' | 'resume' | 'approve' | 'delete';
 
 const listCache = new Map<string, ListData>();
@@ -137,7 +140,8 @@ function usePolled<T>(url: string | null, ms: number): { data: T | null; error: 
     }
   }, [url]);
   useEffect(() => {
-    setData(null);
+    // A new address (another website chosen) keeps the numbers shown until its answer comes (no flash of “–”); an
+    // older answer that comes later is dropped (seq).
     setError(null);
     if (!url) return;
     void reload();
@@ -295,8 +299,20 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
   }, [wide, rows, selectedId]);
 
   const [since] = useState(startOfToday);
-  const summary = usePolled<BoardSummary>(`/api/tasks/summary?since=${encodeURIComponent(since)}`, 10_000);
-  const c = summary.data?.counts;
+  const summaryQuery = useMemo(() => {
+    const p = new URLSearchParams({ since });
+    if (filters.websiteId) p.set('websiteId', filters.websiteId);
+    if (filters.moduleKey) p.set('moduleKey', filters.moduleKey);
+    if (searchQ.trim()) p.set('q', searchQ.trim());
+    return p.toString();
+  }, [since, filters.websiteId, filters.moduleKey, searchQ]);
+  const summary = usePolled<BoardSummary>(`/api/tasks/summary?${summaryQuery}`, 10_000);
+  // The cards, the tab counts and the line under the title count what the list shows (its website, writer and
+  // search), from the list's own answer (owner report 2026-12-30: the card said 4 need you, the tab showed none).
+  const c = data?.buckets;
+  // Outside those filters (every website): to say where the others are.
+  const everywhere = summary.data?.counts;
+  const narrowed = Boolean(filters.websiteId || filters.moduleKey || searchQ.trim());
 
   function select(id: string) {
     setSelectedId(id);
@@ -363,6 +379,16 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
   const allChecked = rows.length > 0 && rows.every((r) => checked.has(r.id));
   const extraFilters = (filters.websiteId ? 1 : 0) + (filters.moduleKey ? 1 : 0) + (SEGMENTS.some((s) => s.id === filters.group) ? 0 : 1) + (filters.sort !== 'updated' || filters.dir !== 'desc' ? 1 : 0);
   const siteName = websites.find((w) => w.id === filters.websiteId)?.name;
+  // An empty tab while other websites (or other filters) have articles in it: say so, with one click to show them.
+  const elsewhere = narrowed && everywhere && c ? groupTotal(everywhere, filters.group) - groupTotal(c, filters.group) : 0;
+  const siteOnly = Boolean(filters.websiteId) && !filters.moduleKey && !searchQ.trim();
+  const groupLabel = (SEGMENTS.find((s) => s.id === filters.group) ?? ALL_GROUPS.find((g) => g.id === filters.group))?.label ?? filters.group;
+  function showEverywhere() {
+    setFilters((f) => ({ ...f, websiteId: '', moduleKey: '', q: '' }));
+    setSearchQ('');
+    setPage(1);
+    setChecked(new Set());
+  }
 
   return (
     <div ref={root} className="board -mx-4 -my-6 flex min-h-[calc(100vh-52px)] flex-col sm:-mx-6 lg:-mx-8">
@@ -515,7 +541,8 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
               icon={<TriangleAlert className="h-4 w-4 text-[#ff9f0a]" aria-hidden />}
               label="Needs you"
               value={c?.needs}
-              hint={c ? needsLine(c) : null}
+              hint={c ? (c.needs === 0 && narrowed && everywhere?.needs ? `${everywhere.needs} ${siteOnly ? 'on other websites' : 'outside the filters'}` : needsLine(c)) : null}
+              tip={c && narrowed && everywhere && everywhere.needs !== c.needs ? `${plural(everywhere.needs, 'article')} need${everywhere.needs === 1 ? 's' : ''} you on all websites together (the number in the side menu)` : undefined}
               onClick={() => set('group', 'needs')}
               active={filters.group === 'needs'}
               compact={compact}
@@ -586,12 +613,24 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
               </div>
             ) : data && rows.length === 0 ? (
               <EmptyState
-                title={filters.group === 'all' && !filters.q && !filters.websiteId && !filters.moduleKey ? 'No articles yet' : 'Nothing matches'}
-                description={filters.group === 'all' && !filters.q && !filters.websiteId && !filters.moduleKey ? 'Start with Single Article or import keywords in Bulk Campaigns.' : 'Try another tab, website or search.'}
+                title={filters.group === 'all' && !narrowed ? 'No articles yet' : elsewhere > 0 ? `Nothing in “${groupLabel}” ${siteOnly ? `on ${siteName ?? 'this website'}` : 'with these filters'}` : 'Nothing matches'}
+                description={
+                  filters.group === 'all' && !narrowed
+                    ? 'Start with Single Article or import keywords in Bulk Campaigns.'
+                    : elsewhere > 0
+                      ? `${plural(elsewhere, 'article')} ${elsewhere === 1 ? 'is' : 'are'} there ${siteOnly ? 'on other websites' : 'without the filters'}.`
+                      : 'Try another tab, website or search.'
+                }
                 action={
-                  <Link href="/single-article" className="font-semibold text-[var(--accent)]">
-                    Write a single article →
-                  </Link>
+                  elsewhere > 0 ? (
+                    <button type="button" className="font-semibold text-[var(--accent)]" onClick={showEverywhere}>
+                      {siteOnly ? 'Show all websites' : 'Clear the filters'} →
+                    </button>
+                  ) : (
+                    <Link href="/single-article" className="font-semibold text-[var(--accent)]">
+                      Write a single article →
+                    </Link>
+                  )
                 }
               />
             ) : (

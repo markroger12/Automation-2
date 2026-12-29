@@ -17,7 +17,7 @@ In dark mode:
 In the New UI the Article Queue is laid out like a Mac app (from the owner's design):
 
 - **Toolbar:** live counts, **All | Running | Needs You | Drafts**, a search, the filter button (other states, website, writer, sort) and **+** for a new article.
-- **Four cards:** Running (and ChatGPT tabs busy), Needs you (and what kind), Drafts today (and their average time), Indexed this week (with Search Console). Click a card to show those articles.
+- **Four cards:** Running (and ChatGPT tabs busy), Needs you (and what kind), Drafts today (and their average time), Indexed this week (with Search Console). Click a card to show those articles. They count what the list shows: with a website chosen, that website only (the side menu's number is for all websites, and an empty tab says how many are on other websites, with **Show all websites**).
 - **The list:** each article's website, writer, step (“Images 8 / 17”) with a bar, and status with a coloured dot. Click to see it on the right, double-click or Enter to open it, arrow keys to move. Tick articles for Approve, Retry, Regenerate step, Cancel or Delete.
 - **The panel:** photo, title, words, SEO / Rank Math, photos, time so far, **What to do** when it waits for you, and every step with its time (a step still to come shows its usual time on this computer). **Retry / Resume / Cancel** and **Open Article** at the bottom. On a narrow window it opens over the list.
 - **The side menu** shows how many articles need you on **Article Queue**, your websites with their article counts (click one to see only its articles), and ChatGPT · Search Console · Worker with a coloured dot.

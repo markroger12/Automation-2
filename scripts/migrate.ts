@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { PrismaClient } from '@prisma/client';
 import { dataDir, dataPaths, ensureDataDirs, projectRoot, resolveDatabaseUrl } from '../src/lib/paths';
 import { loadEnv } from '../src/lib/env';
-import { BackupSpaceError, backupSpace, createBackup, formatBytes, freeBytes, removeIncompleteBackups } from '../src/lib/backup';
+import { BackupSpaceError, KEEP_AUTOMATIC_BACKUPS, automaticBackupsBeyond, backupSpace, createBackup, formatBytes, freeBytes, pruneAutomaticBackups, removeIncompleteBackups } from '../src/lib/backup';
 
 async function pendingMigrations(client: PrismaClient): Promise<string[]> {
   const dir = path.join(projectRoot(), 'prisma', 'migrations');
@@ -46,20 +46,40 @@ function migrationSql(name: string): string {
 /** Room the update itself needs in the database (new indexes and columns), besides any backup. */
 const MIGRATE_MIN_FREE = 64 * 1024 ** 2;
 
+function logPruned(pruned: { removed: string[]; freedBytes: number }, why: string): void {
+  if (pruned.removed.length) console.log(`  Removed ${pruned.removed.length} older automatic backup(s) ${why} (${formatBytes(pruned.freedBytes)} freed): ${pruned.removed.join(', ')}.`);
+}
+
+/**
+ * At every start: unfinished backups of an earlier start are removed (owner report 2026-12-28), and of the automatic
+ * backups made before updates only the newest 3 stay (owner decision 2026-12-29). The owner's own backups stay.
+ */
+export function tidyBackups(): void {
+  const cleaned = removeIncompleteBackups();
+  if (cleaned.removed.length) console.log(`  Removed ${cleaned.removed.length} unfinished backup(s) left by an earlier start (${formatBytes(cleaned.freedBytes)} freed): ${cleaned.removed.join(', ')}.`);
+  logPruned(pruneAutomaticBackups(), `(the newest ${KEEP_AUTOMATIC_BACKUPS} are kept)`);
+}
+
 /**
  * The backup before pending migrations (owner report 2026-12-28: the backup filled the drive and the app did not
- * start). Unfinished backups of an earlier start are removed first; when the drive has no room for a backup, updates
+ * start). The newest 3 automatic backups stay, the new one included. When the drive has no room for a backup, updates
  * that only add run without one, and any other update stops with what to free (nothing is changed).
  */
 export async function backupBeforeMigrating(client: PrismaClient, dbFile: string, pending: string[]): Promise<void> {
-  const cleaned = removeIncompleteBackups();
-  if (cleaned.removed.length) console.log(`  Removed ${cleaned.removed.length} unfinished backup(s) left by an earlier start (${formatBytes(cleaned.freedBytes)} freed): ${cleaned.removed.join(', ')}.`);
   let space = backupSpace(dbFile);
   let shortOfSpace = space.free !== null && space.free < space.needed;
+  // No room for the new backup: the oldest of the 3 kept automatic backups makes room first, when that is enough
+  // (the new one then is the third). Otherwise nothing is removed for it.
+  if (shortOfSpace && space.free !== null && space.free + automaticBackupsBeyond(KEEP_AUTOMATIC_BACKUPS - 1) >= space.needed) {
+    logPruned(pruneAutomaticBackups(KEEP_AUTOMATIC_BACKUPS - 1), 'to make room for the new one');
+    space = backupSpace(dbFile);
+    shortOfSpace = space.free !== null && space.free < space.needed;
+  }
   if (!shortOfSpace) {
     try {
       const dir = await createBackup(client, 'pre-migrate');
       console.log(`  ${pending.length} pending migration(s). Backup saved: ${path.relative(projectRoot(), dir)}`);
+      logPruned(pruneAutomaticBackups(), `(the newest ${KEEP_AUTOMATIC_BACKUPS} are kept)`);
       return;
     } catch (error) {
       if (!(error instanceof BackupSpaceError)) throw error;
@@ -82,6 +102,7 @@ export async function runMigrations(): Promise<void> {
   const dbFile = url.slice('file:'.length).split('?')[0];
   // Every shipped migration is applied already: the Prisma CLI is not started at all (a faster start).
   let upToDate = false;
+  tidyBackups();
   if (fs.existsSync(dbFile) && fs.statSync(dbFile).size > 0) {
     const client = new PrismaClient({ datasources: { db: { url } } });
     try {

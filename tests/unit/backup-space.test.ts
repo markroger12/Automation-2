@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { setupTestDb } from '../helpers/test-db';
 import { dataPaths } from '@/lib/paths';
@@ -155,5 +155,105 @@ describe('backups and free space', () => {
     expect(() => backup.deleteBackup('../app.db')).toThrow('No backup named');
     expect(() => backup.deleteBackup('nope')).toThrow('No backup named');
     expect(fs.existsSync(file)).toBe(true);
+  });
+});
+
+/** Owner decision (2026-12-29, “Yes keep newest 3”): of the automatic backups only the newest 3 stay. */
+describe('the newest 3 automatic backups are kept', () => {
+  const MB = 1024 ** 2;
+  /** A finished backup: a placeholder database of that size (it takes no room on the disk) and its manifest. */
+  function finishedBackup(day: number, reason: string, sizeMb = 1): string {
+    const name = `2026-11-${String(day).padStart(2, '0')}T10-00-00-000Z-${reason}`;
+    const dir = makeFolder(name, { 'manifest.json': JSON.stringify({ createdAt: `2026-11-${String(day).padStart(2, '0')}T10:00:00.000Z`, reason, database: 'app.db', media: false, appVersion: '3.0.0' }) });
+    fs.writeFileSync(path.join(dir, 'app.db'), '');
+    fs.truncateSync(path.join(dir, 'app.db'), sizeMb * MB);
+    return name;
+  }
+  const backupsDir = () => dataPaths.backups();
+  const bytesIn = (dir: string): number => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? bytesIn(path.join(dir, e.name)) : fs.statSync(path.join(dir, e.name)).size), 0);
+  /** A drive of that size: its free space is what the backups folder leaves (it shrinks and grows with them). */
+  const driveOf = (capacity: number) => vi.spyOn(fs, 'statfsSync').mockImplementation(() => ({ bavail: Math.max(0, capacity - bytesIn(backupsDir())) / 4096, bsize: 4096 }) as unknown as fs.StatsFs);
+  const automatic = () => backup.listBackups().filter((b) => b.manifest?.reason === 'pre-migrate').map((b) => b.name);
+
+  beforeEach(() => {
+    for (const b of backup.listBackups()) fs.rmSync(path.join(backupsDir(), b.name), { recursive: true });
+  });
+
+  it('never lists, cleans or deletes the other folders in the backups folder (deleted articles, update undo data)', () => {
+    const reports = makeFolder('deleted-articles', { 'abc-who-is-ava.json': '{"keyword":"Ava"}' });
+    const undo = makeFolder('migrations', { 'retire-celebrity-2-1766000000000.json': '{}' });
+    const empty = makeFolder('my-notes', {});
+    expect(backup.listBackups().map((b) => b.name)).toEqual([]);
+    expect(backup.removeIncompleteBackups()).toEqual({ removed: [], freedBytes: 0 });
+    expect(backup.pruneAutomaticBackups(0)).toEqual({ removed: [], freedBytes: 0 });
+    expect(() => backup.deleteBackup('deleted-articles')).toThrow('No backup named');
+    expect(() => backup.deleteBackup('migrations')).toThrow('No backup named');
+    expect(fs.readdirSync(reports)).toEqual(['abc-who-is-ava.json']);
+    expect(fs.readdirSync(undo)).toEqual(['retire-celebrity-2-1766000000000.json']);
+    expect(fs.existsSync(empty)).toBe(true);
+    // A copy of a backup under another name (it has its manifest) is still listed, but never removed by the app.
+    fs.cpSync(path.join(backupsDir(), finishedBackup(1, 'pre-migrate')), path.join(backupsDir(), 'copy-of-backup'), { recursive: true });
+    finishedBackup(2, 'pre-migrate');
+    expect(backup.listBackups().map((b) => b.name)).toContain('copy-of-backup');
+    // The newest automatic backup always stays, whatever is asked.
+    expect(backup.pruneAutomaticBackups(0).removed).toEqual(['2026-11-01T10-00-00-000Z-pre-migrate']);
+    expect(backup.listBackups().map((b) => b.name)).toEqual(['copy-of-backup', '2026-11-02T10-00-00-000Z-pre-migrate']);
+    fs.rmSync(path.join(backupsDir(), '2026-11-02T10-00-00-000Z-pre-migrate'), { recursive: true });
+    for (const d of [reports, undo, empty, path.join(backupsDir(), 'copy-of-backup')]) fs.rmSync(d, { recursive: true });
+  });
+
+  it('removes the older automatic backups at every start, never the owner’s own or an unfinished one', () => {
+    for (const day of [3, 5, 7, 9, 11]) finishedBackup(day, 'pre-migrate', 2);
+    const own = [finishedBackup(1, 'dashboard'), finishedBackup(2, 'manual')];
+    const unfinished = makeFolder('2026-11-01T09-00-00-000Z-pre-migrate', { 'app.db': 'x' }, 10_000); // being made now
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    migrate.tidyBackups();
+    expect(automatic()).toEqual(['2026-11-11T10-00-00-000Z-pre-migrate', '2026-11-09T10-00-00-000Z-pre-migrate', '2026-11-07T10-00-00-000Z-pre-migrate']);
+    for (const name of own) expect(fs.existsSync(path.join(backupsDir(), name, 'app.db'))).toBe(true);
+    expect(fs.existsSync(path.join(unfinished, 'app.db'))).toBe(true);
+    expect(log.mock.calls.flat().join('\n')).toMatch(/Removed 2 older automatic backup\(s\) \(the newest 3 are kept\) \(4 MB freed\): 2026-11-05T10-00-00-000Z-pre-migrate, 2026-11-03T10-00-00-000Z-pre-migrate\./);
+    // Nothing more at the next start.
+    log.mockClear();
+    migrate.tidyBackups();
+    expect(log).not.toHaveBeenCalled();
+    fs.rmSync(unfinished, { recursive: true });
+  });
+
+  it('before an update: the new backup is one of the 3; the oldest makes room first only when that is enough', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    // Room enough: the backup is made, then the oldest of the earlier 3 goes.
+    for (const day of [3, 5, 7]) finishedBackup(day, 'pre-migrate');
+    await migrate.backupBeforeMigrating(client, file, ['20261228140000_task_list_index']);
+    const after = automatic();
+    expect(after).toHaveLength(3);
+    expect(after.slice(1)).toEqual(['2026-11-07T10-00-00-000Z-pre-migrate', '2026-11-05T10-00-00-000Z-pre-migrate']);
+    expect(after[0] > '2026-12').toBe(true); // the new one
+
+    // No room, but without the oldest automatic backup the new one fits: that one goes first.
+    for (const b of backup.listBackups()) fs.rmSync(path.join(backupsDir(), b.name), { recursive: true });
+    const big = path.join(path.dirname(file), 'big3', 'app.db');
+    fs.mkdirSync(path.dirname(big), { recursive: true });
+    fs.writeFileSync(big, '');
+    fs.truncateSync(big, GB);
+    const needed = backup.backupBytesNeeded(big);
+    for (const day of [3, 5, 7]) finishedBackup(day, 'pre-migrate', 400);
+    driveOf(3 * 400 * MB + needed - 100 * MB);
+    log.mockClear();
+    await migrate.backupBeforeMigrating(client, big, ['20261228120000_keyword_language_kind', (await import('node:fs')).readdirSync(path.join(process.cwd(), 'prisma', 'migrations')).find((n) => /INSERT INTO "new_/.test(fs.readFileSync(path.join(process.cwd(), 'prisma', 'migrations', n, 'migration.sql'), 'utf8')))!]);
+    const made = automatic();
+    expect(made).toHaveLength(3);
+    expect(made.slice(1)).toEqual(['2026-11-07T10-00-00-000Z-pre-migrate', '2026-11-05T10-00-00-000Z-pre-migrate']);
+    expect(log.mock.calls.flat().join('\n')).toMatch(/Removed 1 older automatic backup\(s\) to make room for the new one \(400 MB freed\): 2026-11-03T10-00-00-000Z-pre-migrate\.\n.*Backup saved/);
+
+    // Not enough even without it: nothing is removed for it (an update that only adds runs without a backup).
+    for (const b of backup.listBackups()) fs.rmSync(path.join(backupsDir(), b.name), { recursive: true });
+    for (const day of [3, 5, 7]) finishedBackup(day, 'pre-migrate', 50);
+    vi.mocked(fs.statfsSync).mockRestore();
+    driveOf(3 * 50 * MB + needed - 200 * MB);
+    log.mockClear();
+    await migrate.backupBeforeMigrating(client, big, ['20261228140000_task_list_index']);
+    expect(automatic()).toEqual(['2026-11-07T10-00-00-000Z-pre-migrate', '2026-11-05T10-00-00-000Z-pre-migrate', '2026-11-03T10-00-00-000Z-pre-migrate']);
+    expect(log.mock.calls.flat().join('\n')).toMatch(/^ {2}Not enough free space for a backup .+ so they run without one\./);
+    fs.rmSync(path.dirname(big), { recursive: true });
   });
 });

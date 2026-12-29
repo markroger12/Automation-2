@@ -6905,6 +6905,45 @@ npx vitest run                     # 93 files, 642 tests passed
 npx next build                     # passes
 ```
 
+## Owner decision (2026-12-29): keep the newest 3 automatic backups
+
+**Asked:** “Should the app delete older automatic backups by itself, keeping the newest 3?” **Answer:** “Yes keep newest 3”.
+
+**Found while building it (a bug from the v3.3.149 change):** `listBackups` listed every folder in `data\backups`. That included `deleted-articles` (reports of deleted articles) and `migrations` (what undoes an older update).
+- Recovery → Local backups showed both as “unfinished” backups, each with a Delete button. That button would have deleted their files.
+- `removeIncompleteBackups` touched no file in them: it removes only `app.db` and its journal files, which they never have. But it would have named them as “removed” in the start log at every start.
+
+**What was built:**
+- `src/lib/backup.ts`:
+  - a backup is a folder named `<time>-<reason>`, as since backups exist, or one with a manifest.json; other folders are never listed, cleaned or deleted;
+  - `removeIncompleteBackups` names a folder only when it removed something;
+  - `pruneAutomaticBackups(keep = 3)`: of the finished `pre-migrate` backups (newest first by manifest time), those after the newest `keep` are removed. The newest always stays. Backups the owner made (`dashboard`, `manual`), unfinished ones and copies under another name are never removed;
+  - `automaticBackupsBeyond(keep)`: what that would free.
+- `scripts/migrate.ts`:
+  - `tidyBackups()` at every start: unfinished backups, then the automatic ones beyond the newest 3, each named in the log;
+  - before an update: with no room, the oldest of the 3 is removed first only when that makes the new backup fit; after the new backup, the automatic ones beyond the newest 3 go.
+- **Recovery page:** the backups text says the newest 3 automatic backups are kept and the owner's own stay.
+
+**Checks:**
+- `tests/unit/backup-space.test.ts`, 3 new tests:
+  - the other folders: never listed, cleaned or deleted; a renamed copy of a backup is never removed; the newest automatic backup always stays;
+  - every start: of 5 automatic backups the newest 3 stay; the owner's `dashboard` and `manual` backups and a backup being made stay; the log line; nothing at the next start;
+  - before an update, on a simulated drive whose free space follows the backups folder:
+    - with room, the new backup is one of the 3;
+    - without room, the oldest goes first when that is enough;
+    - when that is not enough, nothing is removed and an additive update runs without a backup.
+- **A real disk** (tmpfs, 700 MB): the v3.3.143-state database (99 MB), 5 automatic backups (99 MB each), one owner backup, `deleted-articles` and `migrations` with a file each, 103 MB free.
+  - One start removed the 2 oldest automatic backups (199 MB), made the new backup, then removed the next oldest (99 MB), and applied the update.
+  - Left: 3 automatic backups (2 old ones and the new one) and the owner's backup; both other folders with their files; 302 MB free.
+- **Chromium, Recovery on that disk:** “Local backups (4, 299 MB)”, the 4 backups only (no “unfinished” rows), the new text; no console errors.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 93 files, 645 tests passed
+npx next build                     # passes
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

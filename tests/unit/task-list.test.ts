@@ -14,7 +14,7 @@ let q: typeof import('@/lib/tasks/query');
 const sites: string[] = [];
 let campaignId = '';
 
-const GROUPS = ['all', 'queued', 'running', 'review', 'paused', 'draft', 'failed', 'cancelled', 'active'] as const;
+const GROUPS = ['all', 'queued', 'running', 'review', 'paused', 'draft', 'failed', 'cancelled', 'active', 'needs'] as const;
 const SORTS = ['updated', 'created', 'keyword', 'status', 'seo'] as const;
 const SORT_KEY = { updated: 'updatedAt', created: 'createdAt', keyword: 'keyword', status: 'status', seo: 'seoScore' } as const;
 
@@ -30,6 +30,8 @@ async function reference(input: Record<string, unknown>) {
     counts[statusGroup(g.status)] += g._count._all;
     counts.all += g._count._all;
   }
+  // Owner request 2026-12-29 (the New UI board): “Needs you” is review, paused and failed together.
+  counts.needs = counts.review + counts.paused + counts.failed;
   return { ids, total, counts };
 }
 

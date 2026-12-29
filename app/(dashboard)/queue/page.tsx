@@ -4,6 +4,7 @@ import { TaskTable } from '@/components/task-table';
 import { allowedSlots, getRateState } from '@/lib/chatgpt/rate';
 import { getWorkerHealth } from '@/lib/health';
 import { PenLine } from 'lucide-react';
+import { QueueViews } from '@/components/queue-board';
 
 export const metadata = { title: 'Article Queue' };
 
@@ -19,7 +20,8 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
     getWorkerHealth(),
   ]);
   const backoff = rate.backoffUntil && new Date(rate.backoffUntil) > new Date() ? new Date(rate.backoffUntil) : null;
-  return (
+  // Owner request 2026-12-29: the New UI shows the board from the owner's mockup; Legacy keeps this list as it was.
+  const legacy = (
     <>
       <PageHeader
         title="Article Queue"
@@ -38,4 +40,5 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
       <TaskTable storageKey="queue" mode="queue" websites={websites} initialGroup={group} />
     </>
   );
+  return <QueueViews legacy={legacy} board={{ websites, initialGroup: sp.group, initialWebsite: sp.website }} />;
 }

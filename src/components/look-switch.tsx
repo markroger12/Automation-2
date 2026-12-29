@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { cx } from './ui';
 
 /**
@@ -29,6 +29,26 @@ export function setLook(look: Look): void {
     /* storage unavailable: this page keeps the look until it reloads */
   }
   window.dispatchEvent(new CustomEvent<Look>('bas-look', { detail: look }));
+}
+
+function subscribeLook(onChange: () => void): () => void {
+  // The look is the class on <html> (set before the first paint, by the switch and by ThemeKeeper).
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  return () => observer.disconnect();
+}
+
+/**
+ * The look on screen now, for parts that only the New UI shows (the Article Queue board, the side menu's status).
+ * `null` while the page is drawn on the server and hydrated: CSS (`new-only` / `legacy-only`) shows the right part
+ * at the first paint, and this decides which one is mounted (and loads its data) right after.
+ */
+export function useLook(): Look | null {
+  return useSyncExternalStore(
+    subscribeLook,
+    () => (document.documentElement.classList.contains('ui-new') ? 'new' : 'legacy'),
+    () => null,
+  );
 }
 
 const CHOICES: { value: Look; label: string; tip: string }[] = [

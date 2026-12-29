@@ -326,6 +326,17 @@ kbd {
   }
 }
 
+/*
+ * Parts only one look draws (owner request 2026-12-29: the New UI Article Queue, from the owner's mockup). The class on
+ * <html> shows the right one at the first paint; useLook (src/components/look-switch.tsx) mounts only that one.
+ */
+.new-only {
+  display: none;
+}
+.legacy-only {
+  display: contents;
+}
+
 /* ==================================================================================================================
  * New UI (owner request 2026-12-13: “the whole app like the MacBook apps, on Windows, with a button: New UI and
  * Legacy”). Everything below applies only under html.ui-new (src/components/look-switch.tsx): the Legacy look above is
@@ -577,4 +588,128 @@ kbd {
   border-color: var(--hairline);
   border-radius: 6px;
   font-size: 11.5px;
+}
+
+/* Parts only the New UI draws (the Article Queue board, the side menu's status), and the Legacy parts it hides. */
+.ui-new .new-only {
+  display: contents;
+}
+.ui-new .legacy-only {
+  display: none;
+}
+
+/* The Article Queue board (owner request 2026-12-29, from the owner's mockup): a toolbar, cards, the list, a panel. */
+.ui-new .board-toolbar {
+  border-bottom: 1px solid var(--hairline);
+  background: color-mix(in oklab, var(--surface) 86%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+.ui-new .segmented {
+  background: var(--nav-active);
+}
+.ui-new .segmented .segment-on {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+}
+.ui-new.dark .segmented .segment-on {
+  background: #5b5b60;
+  box-shadow: none;
+}
+.ui-new .board-search {
+  background: var(--surface-2);
+}
+.ui-new .board-search:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 30%, transparent);
+}
+.ui-new .board-card {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.045), 0 0 1px rgba(0, 0, 0, 0.03);
+}
+.ui-new .board-card:hover {
+  border-color: color-mix(in oklab, var(--accent) 40%, var(--border));
+}
+.ui-new .board-card-on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ui-new.dark .board-card {
+  box-shadow: none;
+}
+.ui-new .board-bulk {
+  border: 1px solid color-mix(in oklab, var(--accent) 28%, transparent);
+  background: color-mix(in oklab, var(--accent) 8%, var(--surface));
+}
+.ui-new .board-table {
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.ui-new .board-list th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.ui-new .board-list td {
+  padding: 6px 10px;
+  vertical-align: middle;
+}
+.ui-new .board-list .sub {
+  color: var(--text-muted);
+}
+.ui-new .board-list .bar-track {
+  background: var(--nav-active);
+}
+.ui-new .board-list tbody tr:nth-child(even) td {
+  background: var(--zebra);
+}
+.ui-new .board-list tbody tr:hover td {
+  background: color-mix(in oklab, var(--accent) 7%, var(--surface));
+}
+.ui-new .board-list tbody tr.row-on td {
+  background: var(--accent);
+  color: #fff;
+}
+.ui-new .board-list tbody tr.row-on .sub {
+  color: rgba(255, 255, 255, 0.82);
+}
+.ui-new .board-list tbody tr.row-on .bar-track {
+  background: rgba(255, 255, 255, 0.35);
+}
+.ui-new .board-list tbody tr.row-on .bar-fill {
+  background: #fff;
+}
+.ui-new .board-list tbody tr.row-on input {
+  accent-color: #fff;
+}
+.ui-new .board-panel {
+  border-left: 1px solid var(--hairline);
+  background: var(--surface);
+}
+.ui-new .panel-grid {
+  border: 1px solid var(--border);
+}
+.ui-new .panel-grid > div:nth-child(odd) {
+  border-right: 1px solid var(--border);
+}
+.ui-new .panel-grid > div:nth-child(-n + 2) {
+  border-bottom: 1px solid var(--border);
+}
+.ui-new .panel-steps {
+  border: 1px solid var(--border);
+}
+.ui-new .panel-steps li + li {
+  border-top: 1px solid var(--hairline);
+}
+.ui-new .panel-foot {
+  border-top: 1px solid var(--hairline);
+  background: color-mix(in oklab, var(--surface-2) 60%, var(--surface));
+}
+.ui-new .shell-status {
+  border: 1px solid var(--hairline);
+  background: color-mix(in oklab, var(--surface) 55%, transparent);
 }

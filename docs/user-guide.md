@@ -91,7 +91,31 @@ The switch under the side menu — **New UI | Legacy** — changes the whole app
 
 - **New UI** draws the app like a macOS app: a light grey side menu with blue icons, a white page under a translucent title bar, rounded cards with a soft shadow, blue main buttons, striped tables, rounder fields with a blue focus ring, and thin scroll bars. The desktop app's tab bar (Dashboard, ChatGPT, Search Console) follows it. The window keeps Windows' own minimise, maximise and close buttons.
 - **Legacy** is the look the app had until now, unchanged.
-- Every page, button and setting stays in the same place in both; light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
+- Every page, button and setting stays in the same place in both, except the **Article Queue**, which the New UI draws as a board (below); light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
+
+### The Article Queue in the New UI
+
+Owner request (2026-12-29, from the owner's mockup): in the New UI the Article Queue is laid out like a Mac app. Legacy keeps its list exactly as before.
+
+- **Toolbar:** the title with live counts (“8 articles · 1 running · 3 need you”, and a red note if the worker is not running or an amber one while ChatGPT is slowed down), then **All | Running | Needs You | Drafts**, a search, the filter button and **+** (new single article).
+  - **Needs You** lists everything waiting for you: titles or articles to approve, articles to review, a WordPress sign-in or a pause, and failed articles.
+  - The filter button (the lines icon) holds the other states (Queued, Review / approval, Paused / sign-in, Failed, Cancelled), the website, the writer and the sort; a small blue number shows how many are set, and **Clear filters** removes them.
+- **Four cards** (click one to show those articles):
+  - **Running**: how many articles are being written, how many ChatGPT tabs are busy and how many are queued.
+  - **Needs you**: how many wait for you, and the largest kinds (for example “1 approval · 1 review”).
+  - **Drafts today**: WordPress drafts made since midnight, and their average time from start to draft.
+  - **Indexed this week**: Workflow posts Google confirmed as indexed in the last 7 days, and the indexing requests still waiting (needs Search Console; without it the card says **Set up Search Console**).
+- **The list:** the article (title, and under it the keyword or where it came from, e.g. “Bulk campaign · line 9”), website, writer, the step it is on with how many of its steps are done (“Images 8 / 17”, “Draft #5616”, “Waiting for a slot”) and a bar, the status with a coloured dot (blue running, orange waiting for you, green done, red failed, grey queued or cancelled), and when it last changed.
+  - Click an article to see it on the right; double-click (or press Enter) to open it. The arrow keys move up and down the list.
+  - Tick articles for **Approve**, **Retry**, **Regenerate step…**, **Cancel** and **Delete**, as in Legacy.
+- **The panel on the right** (for the chosen article): its photo, title, website · writer · language · country, words, SEO score / Rank Math score, photos (how many and where from), the time so far (or the time it took), **What to do** when it waits for you, and every step with its time — a tick and the time it took, a spinner and what it is doing now, or the usual time of a step still to come (from this computer's own finished articles; none until a step has run 3 times).
+  - At the bottom: **Retry** (failed, cancelled or needs review), **Resume** (paused or sign-in), **Cancel** (still running) or **WordPress** (a draft), and **Open Article**.
+  - On a narrow window the panel opens over the list when you click an article (close it with ✕).
+- **The side menu (New UI)** also shows:
+  - an orange number on **Article Queue** with the articles that need you (or a grey number with those not finished yet);
+  - your websites with how many articles each has in the app — click one to see only its articles in the Article Queue (the first 6; the rest are on the Websites page);
+  - **ChatGPT · Search Console · Worker** with a green, orange, red or grey dot; click a line to go where it is fixed.
+- Everything refreshes by itself (the list every 3 seconds, the cards every 10, the side menu every 15) while the window is in front.
 
 ## Website icons
 

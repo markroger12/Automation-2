@@ -48,6 +48,8 @@ import { cx } from './ui';
 import { ThemeToggle } from './client';
 import { LookSwitch } from './look-switch';
 import { WorkPauseButton } from './work-pause';
+import { useLook } from './look-switch';
+import { QueueBadge, SidebarSites, SidebarStatus, useShellStatus } from './shell-status';
 import { AssistantButton, forgetAssistantChat, openAssistant } from './assistant';
 import { ErrorBoundary } from './error-boundary';
 import { NavTrail } from './nav-trail';
@@ -101,7 +103,7 @@ function isActive(pathname: string, item: NavItem): boolean {
   return (item.match ?? []).some((m) => pathname === m || pathname.startsWith(m + '/'));
 }
 
-function NavLink({ item, pathname, depth, onNavigate }: { item: NavItem; pathname: string; depth: number; onNavigate: () => void }) {
+function NavLink({ item, pathname, depth, onNavigate, badge }: { item: NavItem; pathname: string; depth: number; onNavigate: () => void; badge?: ReactNode }) {
   const Icon = ICONS[item.icon] ?? LayoutDashboard;
   const active = isActive(pathname, item);
   const soon = SOON_ROUTES.has(item.href);
@@ -119,6 +121,7 @@ function NavLink({ item, pathname, depth, onNavigate }: { item: NavItem; pathnam
     >
       <Icon className={cx('shrink-0', depth > 0 ? 'h-3.5 w-3.5 lg:collapsed:h-4 lg:collapsed:w-4' : 'h-4 w-4')} aria-hidden />
       <span className="truncate lg:collapsed:sr-only">{item.label}</span>
+      {badge}
       {soon ? (
         <span className="ml-auto rounded bg-slate-100 px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-slate-600 lg:collapsed:hidden dark:bg-slate-800 dark:text-slate-300" title="Not built yet in this milestone">
           soon
@@ -133,6 +136,9 @@ const CLOSED_KEY = 'bas-nav-closed';
 /** The menu on the left: groups that fold (their state is remembered), and a narrow icon rail when collapsed. */
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname() ?? '/';
+  // New UI only (owner request 2026-12-29, the mockup): live counts, the websites and the status of ChatGPT and the worker.
+  const look = useLook();
+  const shell = useShellStatus(look === 'new');
   const [closed, setClosed] = useState<string[]>([]);
   useEffect(() => {
     try {
@@ -195,7 +201,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                 <div className={cx('mt-0.5 space-y-0.5', folded && 'hidden lg:collapsed:block')}>
                   {group.items.map((item) => (
                     <div key={item.href}>
-                      <NavLink item={item} pathname={pathname} depth={0} onNavigate={onClose} />
+                      <NavLink item={item} pathname={pathname} depth={0} onNavigate={onClose} badge={item.href === '/queue' ? <QueueBadge status={shell} /> : undefined} />
                       {item.children?.length ? (
                         <div className="border-app mb-1 ml-[18px] mt-0.5 space-y-0.5 border-l pl-2 lg:collapsed:ml-0 lg:collapsed:border-l-0 lg:collapsed:pl-0">
                           {item.children.map((child) => (
@@ -205,11 +211,13 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                       ) : null}
                     </div>
                   ))}
+                  {group.section === 'Websites' ? <SidebarSites status={shell} onNavigate={onClose} /> : null}
                 </div>
               </div>
             );
           })}
         </nav>
+        <SidebarStatus status={shell} onNavigate={onClose} />
         {/* Owner request (2026-12-13): the New UI (macOS style) or the Legacy look, one click away. */}
         <div className="shrink-0 px-3 pt-2 lg:collapsed:hidden">
           <LookSwitch />

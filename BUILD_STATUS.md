@@ -7055,3 +7055,15 @@ npx next build                     # passes
 **Checks:**
 - `tests/unit/nav-progress.test.ts` (5 tests): which links mark a page being opened; the line waits 120 ms fully hidden; a repeating animation only when motion is on; every animation at most 260 ms.
 - In Chromium (production build): with the server held back 900 ms the side menu marks the page at once, the old page stays, the line shows after 400 ms and is gone when the page shows; on a quick page change the line never shows (0 of 34 frames); the page eases in only in the New UI and not with reduced motion; the board's highlight slides from All to Needs You and sits exactly under the chosen tab; the filter menu pops in; light/dark cross-fades only in the New UI; Legacy, New UI and reduced motion: no page or console error.
+
+## Owner report (2026-12-30): “upper 4 show krva rha ha lakin ek bhi show nahi ho rha”
+
+The New UI Article Queue with a website chosen (Article Queue · Pairmagazine), tab Needs You: the card said 4 need you, the list was empty.
+
+- **Cause:** the cards, the tab counts and the line under the title came from `/api/tasks/summary`, which counted every website; the list followed the chosen website (and the writer and search filters). The 4 articles were on other websites (one waiting for a WordPress sign-in on Promizeiten, per the banner).
+- **Fix:**
+  - The list (`listTasks` with `view: 'board'`) now also returns the counts of each kind with its own filters (`buckets`); the cards Running and Needs you, the tab counts and the line under the title use them, so a card never counts an article its tab does not show.
+  - `boardSummary` takes the board's filters: “Drafts today” follows the website, writer and search; “Indexed this week” the website (through its workflows). Its `counts` stay for every website (the side menu's number) and say how many are outside the filters. The ChatGPT tabs are shared by all websites, so “ChatGPT tabs busy” stays for all.
+  - An empty tab with articles on other websites says so: the card “3 on other websites”, the list **Nothing in “Needs You” on Pairmagazine** · “3 articles are there on other websites.” · **Show all websites** (with a writer or search: **Clear the filters**).
+  - Changing the website keeps the last numbers until the new ones come (no flash of “–”).
+- **Checks:** `tests/unit/queue-board.test.ts` (+4): for every website (none, one, the other) × writer (any, Tigram) × all 9 tabs, the tab's count is the number of rows the list returns; the owner's case (the chosen site 0, the other 3); the summary follows the website, writer and search; the summary address refuses an over-long website id (400). In Chromium on a copy of the demo data with a second website like the owner's (3 drafts, nothing waiting): Pairmagazine · Needs You shows 0, “3 on other websites” and the button; after **Show all websites**, 3 and the same 3 rows; no console errors.

@@ -105,6 +105,8 @@ Owner request (2026-12-29, from the owner's mockup): in the New UI the Article Q
   - **Needs you**: how many wait for you, and the largest kinds (for example “1 approval · 1 review”).
   - **Drafts today**: WordPress drafts made since midnight, and their average time from start to draft.
   - **Indexed this week**: Workflow posts Google confirmed as indexed in the last 7 days, and the indexing requests still waiting (needs Search Console; without it the card says **Set up Search Console**).
+  - The cards, the tab counts and the line under the title count exactly what the list shows: with a website chosen (from the side menu or the filter), that website only; with a writer or a search, only those. The ChatGPT tabs are shared by every website, so “ChatGPT tabs busy” is always for all of them.
+  - The number next to **Article Queue** in the side menu is for all websites. When the chosen website has nothing in a tab but other websites do, the card says so (“3 on other websites”) and the empty list says **Nothing in “Needs You” on Pairmagazine** with a **Show all websites** button.
 - **The list:** the article (title, and under it the keyword or where it came from, e.g. “Bulk campaign · line 9”), website, writer, the step it is on with how many of its steps are done (“Images 8 / 17”, “Draft #5616”, “Waiting for a slot”) and a bar, the status with a coloured dot (blue running, orange waiting for you, green done, red failed, grey queued or cancelled), and when it last changed.
   - Click an article to see it on the right; double-click (or press Enter) to open it. The arrow keys move up and down the list.
   - Tick articles for **Approve**, **Retry**, **Regenerate step…**, **Cancel** and **Delete**, as in Legacy.

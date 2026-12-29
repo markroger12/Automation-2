@@ -39,7 +39,7 @@ export function KeywordLibrary() {
   const [status, setStatus] = useState<'all' | 'sure' | 'checking' | 'unsure'>('all');
   const [addLanguage, setAddLanguage] = useState<'' | KeywordLanguage>('');
   const [addKind, setAddKind] = useState<'' | KeywordKind>('');
-  const [suggestKind, setSuggestKind] = useState<KeywordKind>('PERSON');
+  const [suggestKind, setSuggestKind] = useState<KeywordKind | 'ANY'>('PERSON');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize('keywords', 50);
   const [data, setData] = useState<Listing | null>(null);
@@ -191,9 +191,10 @@ export function KeywordLibrary() {
               </Select>
             </Field>
             <Field label="Type" htmlFor="kw-kind">
-              <Select id="kw-kind" value={suggestKind} onChange={(e) => setSuggestKind(e.target.value as KeywordKind)}>
+              <Select id="kw-kind" value={suggestKind} onChange={(e) => setSuggestKind(e.target.value as KeywordKind | 'ANY')}>
                 <option value="PERSON">Celebrity keywords</option>
                 <option value="GENERAL">Tigram keywords</option>
+                <option value="ANY">Both (how many of each)</option>
               </Select>
             </Field>
             <SuggestKeywordsButton

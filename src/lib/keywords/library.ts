@@ -417,13 +417,35 @@ export const suggestKeywordsSchema = z.object({
   exclude: z.array(z.string().max(200)).max(5000).default([]),
   /** Celebrity (PERSON) or Tigram (GENERAL) keywords; ANY: both. Always in the website's language. */
   kind: z.enum(['PERSON', 'GENERAL', 'ANY']).default('ANY'),
+  /**
+   * With `kind: 'ANY'`: how many Celebrity and how many Tigram keywords (owner request 2026-12-29); `count` is then
+   * not used. Without it, `count` keywords of both types together.
+   */
+  mix: z
+    .object({ PERSON: z.coerce.number().int().min(0).max(500), GENERAL: z.coerce.number().int().min(0).max(500) })
+    .refine((m) => m.PERSON + m.GENERAL >= 1 && m.PERSON + m.GENERAL <= 500, 'Choose between 1 and 500 keywords in total.')
+    .optional(),
 });
+
+export type SuggestResult = {
+  suggestions: LibraryEntry[];
+  /** Unused keywords of the chosen type(s) for this website. */
+  available: number;
+  /** Unused keywords of each type for this website (whatever type is chosen). */
+  byKind: Record<KeywordKind, number>;
+  websiteName: string;
+  language: KeywordLanguage;
+  kind: KeywordKind | 'ANY';
+  /** The Celebrity / Tigram split asked for, when there was one. */
+  mix: Record<KeywordKind, number> | null;
+  unconfirmed: number;
+};
 
 /**
  * Random keywords from the library that are not used on this website (not an article there, not in its workflow,
  * not waiting in a campaign for it, not a published post of it). `available`: how many unused ones there are.
  */
-export async function suggestKeywords(raw: unknown, random: () => number = Math.random): Promise<{ suggestions: LibraryEntry[]; available: number; websiteName: string; language: KeywordLanguage; kind: KeywordKind | 'ANY'; unconfirmed: number }> {
+export async function suggestKeywords(raw: unknown, random: () => number = Math.random): Promise<SuggestResult> {
   const input = suggestKeywordsSchema.parse(raw);
   const site = await db.website.findUnique({ where: { id: input.websiteId }, select: { name: true, language: true } });
   if (!site) throw new Error('Website not found.');
@@ -434,13 +456,19 @@ export async function suggestKeywords(raw: unknown, random: () => number = Math.
   const language = langOf(site.language);
   // Owner request 2026-12-28 (“no mistakes in the filtering”): only keywords whose language and type are sure.
   const unconfirmed = await db.keywordEntry.count({ where: { removedAt: null, OR: [{ languageSource: { notIn: SURE } }, { kindSource: { notIn: SURE } }, { languageSource: null }, { kindSource: null }] } });
-  const candidates = (await db.keywordEntry.findMany({ where: { removedAt: null, language, languageSource: { in: SURE }, kindSource: { in: SURE }, ...(input.kind !== 'ANY' ? { kind: input.kind } : {}) } })).filter((k) => !usage.get(k.normalizedKeyword)?.has(input.websiteId) && !exclude.has(k.normalizedKeyword));
+  const unused = (await db.keywordEntry.findMany({ where: { removedAt: null, language, languageSource: { in: SURE }, kindSource: { in: SURE }, kind: { in: ['PERSON', 'GENERAL'] } } })).filter((k) => !usage.get(k.normalizedKeyword)?.has(input.websiteId) && !exclude.has(k.normalizedKeyword));
+  const byKind: Record<KeywordKind, number> = { PERSON: 0, GENERAL: 0 };
+  for (const k of unused) byKind[k.kind as KeywordKind] += 1;
+  const candidates = input.kind === 'ANY' ? unused : unused.filter((k) => k.kind === input.kind);
   // A fair random pick (Fisher–Yates on the candidates).
   for (let i = candidates.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
   }
-  return { suggestions: candidates.slice(0, input.count).map((k) => toEntry(k, usage)), available: candidates.length, websiteName: site.name, language, kind: input.kind, unconfirmed };
+  const mix = input.kind === 'ANY' && input.mix ? input.mix : null;
+  // A split: that many of each type (Celebrity first, then Tigram), each a fair random pick; fewer when fewer are unused.
+  const picked = mix ? (['PERSON', 'GENERAL'] as const).flatMap((kind) => candidates.filter((k) => k.kind === kind).slice(0, mix[kind])) : candidates.slice(0, input.count);
+  return { suggestions: picked.map((k) => toEntry(k, usage)), available: candidates.length, byKind, websiteName: site.name, language, kind: input.kind, mix, unconfirmed };
 }
 
 /** The owner's sheet format, to put suggestions into a keyword box (Bulk Campaigns, Workflow) or copy them. */

@@ -109,7 +109,7 @@ export function Menu({ label, icon, children, align = 'start', badge, variant = 
         {badge}
       </button>
       {open ? (
-        <div className={cx('surface border-app absolute top-full z-40 mt-1 min-w-52 rounded-lg border p-1 shadow-xl', align === 'end' ? 'right-0' : 'left-0')}>{children(() => setOpen(false))}</div>
+        <div className={cx('menu-pop surface border-app absolute top-full z-40 mt-1 min-w-52 rounded-lg border p-1 shadow-xl', align === 'end' ? 'right-0' : 'left-0')}>{children(() => setOpen(false))}</div>
       ) : null}
     </div>
   );

@@ -7000,6 +7000,62 @@ npx next build                     # passes
 npx vitest run --config vitest.integration.config.ts tests/integration/extension.test.ts   # 71 passed, 2 failing on main too
 ```
 
+## Owner request (2026-12-29): the Article Queue like the owner's mockup (New UI)
+
+**Asked:** a macOS-style mockup of the Article Queue (toolbar with All | Running | Needs You | Drafts, four cards, a list with each article's step, a panel with the chosen article), then “Build mockup layout”.
+
+**What was built (New UI only; Legacy keeps its list exactly as before):**
+- **The board** (`src/components/queue-board.tsx`), shown by `QueueViews` when the look is New UI (`useLook()` in `look-switch.tsx`; only the active look's view is mounted):
+  - **Toolbar:** title with live counts (and a note when the worker is not running or ChatGPT is slowed down), All | Running | Needs You | Drafts, search, a filter menu (other states with counts, website, writer incl. custom and retired, sort, Clear filters) and + (new single article).
+  - **Four cards:** Running (ChatGPT tabs busy, queued), Needs you (the largest kinds), Drafts today (WordPress drafts since local midnight and their average time from start to draft), Indexed this week (Workflow keywords INDEXED in 7 days, requests waiting; “Set up Search Console” without a key). A card shows its articles.
+  - **The list:** article (title, keyword or where it came from: “Bulk campaign · line 9”), website, writer, step (“Images 8 / 17”, “Draft #5616”, “Waiting for a slot” / “Starts 21:30”) with a bar, status with a coloured dot, updated. Arrow keys, Enter, Space; double-click opens the article. Bulk Approve / Retry / Regenerate step / Cancel / Delete as in Legacy.
+  - **The panel:** photo (an uploaded one first, then the found photos, then the rendered featured image), title, website · writer · language · country, words, SEO / Rank Math, photos (count and source), time so far / time taken, “What to do”, every step with its time, the current step's message, and the usual time of steps still to come (median of this computer's last 40 finished runs; none below 3). Retry / Resume / Cancel / WordPress and Open Article. On a narrow window it is a sheet over the list.
+  - Columns hide by the list's own width (container queries), so it fits 1280 px with the panel and a phone without it.
+- **Side menu (New UI):** the number of articles that need you on Article Queue (orange; grey with the unfinished ones otherwise), the websites with their article counts (a click filters the queue; the first 6), and ChatGPT · Search Console · Worker with a coloured dot, each linking where it is fixed (`shell-status.tsx`, `/api/shell`, every 15 s while visible).
+- **Data (`src/lib/tasks/board.ts`, `board-view.ts`):** `GET /api/tasks/summary`, `GET /api/tasks/:id/glance` (no article text), `GET /api/shell`; `/api/tasks?view=board` adds each row's step and source line, and the list has a Needs You group (approvals, reviews, sign-in/pause, failed). Nothing is made up: every number is counted from the app's own records.
+
+**Speed (2,000-article database, 22,750 steps):** the list in board view 7.6 ms for 20 rows (24 ms for 100), the cards 3 ms, the side menu 1.3 ms, the panel 1.7 ms.
+
+**Checks:**
+- `tests/unit/queue-board.test.ts` (13 tests): status labels and dots; the step (skipped steps count as done); the Step column texts; the time texts; the Needs-you counts and line; photos (the rendered image is not counted; an upload is shown first); the source line; the board rows' step and source line; the Needs You tab and its count; the cards (only drafts made in the period count); the side menu; the panel (steps, message, estimates only for steps to come, from 3 runs elsewhere); the endpoints (404 for an unknown article, 403 for a request not addressed to this computer).
+- `tests/unit/task-list.test.ts`: the Needs You tab is checked against the plain query for every filter, sort and page, like the other tabs.
+- In Chromium (production build, demo data): every tab, card, search, filter, website link, keyboard selection, double-click, the sheet at 1100 px, a phone at 390 px, dark mode, and the New UI ↔ Legacy switch both ways (Legacy shows its unchanged list and no side-menu additions); no page or console error.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 94 files, 668 tests passed
+npx next build                     # passes
+```
+
+## Owner request (2026-12-29): “app ko thora fast bana or little bits animations bhi add krde”
+
+**Measured first** (production build, a demo database grown to 2,000 articles, 22,750 steps, 10,250 queue jobs, 9,000 audit lines, 4,000 site posts; 240 MB):
+- Server time of every page: 4–72 ms (the Overview the slowest; the article page 39–53 ms). Every data request a page makes: under 60 ms, except the image-template preview (an image is drawn, 356 ms) and the keyword library (123 ms).
+- A click through every page in Chromium: the page changes in 6–60 ms and its data is loaded in under 0.4 s; with the browser's CPU 6 times slower, under 0.2 s and 1 s. Main-thread blocking: 0–210 ms.
+- Scrolling with and without the New UI's blurred bars: 60 frames per second either way (CPU 4× slower).
+- Background pre-loads of article links: 4 ms each and 0.2 kB (no page is rendered), so they are not a cost.
+- The dashboard server's memory setting (`--max-semi-space-size=2`, owner request 2026-11-12 for less RAM): about 7% slower than Node's default on 300 mixed requests; kept for the RAM it saves.
+- Startup: preparing the data 0.7 s (no migration to run), the dashboard server answers after 1.5 s, the first Overview in 85 ms.
+- Timers on 12 parts of the app keep asking while the window is hidden: about 1 s of server work per minute; left as they are.
+
+**So the app is fast; what felt slow was the wait after a click.** A click showed nothing until the next page was ready, which on a busy PC (ChatGPT tabs, the worker) took long enough to feel stuck.
+
+**What was built:**
+- **A click answers at once, in both looks** (`src/components/nav-progress.tsx`): a click on a link of the app (or a page opened from code: the top search, an article opened from the queue board) marks that page in the side menu straight away; the page shown stays until the new one is ready (nothing goes blank). A thin line at the top appears only when it takes longer than 120 ms (indigo in Legacy, blue in the New UI) and completes when the page is shown. Another site, a download, an API address and the same page are not marked; a click that opens nothing is forgotten after 10 s.
+- **Small animations, New UI only** (all under `.ui-new`; the keyframes alone sit in the shared part and draw nothing):
+  - the new page eases in (before its first paint, so it never flashes; not for a filter on the same page);
+  - menus (`menu-pop`), windows (`dialog[open]` and its backdrop), messages (`toast`) and tooltips fade in;
+  - buttons give when pressed, cards lift under the mouse, side-menu items press;
+  - the Article Queue board: the white highlight slides between All, Running, Needs You and Drafts (measured, follows resizing); changed numbers slide in; new rows fade in; step bars grow; the bulk bar, the panel and the narrow-window sheet ease in;
+  - the Article Queue number in the side menu pops when it changes; the green “Worker · running” dot breathes;
+  - light and dark mode cross-fade (a view transition; Legacy switches at once).
+  - Every animation is at most 260 ms and only moves or fades things (opacity and transform). The existing reduced-motion rule turns them off (Windows: Animation effects off); the repeating dot runs only when motion is on.
+
+**Checks:**
+- `tests/unit/nav-progress.test.ts` (5 tests): which links mark a page being opened; the line waits 120 ms fully hidden; a repeating animation only when motion is on; every animation at most 260 ms.
+- In Chromium (production build): with the server held back 900 ms the side menu marks the page at once, the old page stays, the line shows after 400 ms and is gone when the page shows; on a quick page change the line never shows (0 of 34 frames); the page eases in only in the New UI and not with reduced motion; the board's highlight slides from All to Needs You and sits exactly under the chosen tab; the filter menu pops in; light/dark cross-fades only in the New UI; Legacy, New UI and reduced motion: no page or console error.
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

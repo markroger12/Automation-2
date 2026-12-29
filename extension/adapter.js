@@ -1024,6 +1024,23 @@
     return qsAll(SELECTORS.attachmentChip).filter((el) => isVisible(el));
   }
 
+  /**
+   * The “Web search” tool ChatGPT shows under the message box (a new chat opened with ?hints=search): its label, or
+   * its “Remove Web search” button. Only reported in the task log; ChatGPT decides on its own how it shows the tool.
+   */
+  function webSearchChip() {
+    const composer = findComposer();
+    const root = (composer && composer.closest('form')) || document;
+    const label = /^(?:web search|websuche|search|suche)$/i;
+    const remove = /\b(?:remove web search|web search|websuche)\b/i;
+    return Array.from(root.querySelectorAll('[aria-label], span, div, button')).some((el) => {
+      if (!isVisible(el)) return false;
+      const aria = el.getAttribute('aria-label') || '';
+      if (aria && remove.test(aria)) return true;
+      return el.children.length === 0 && label.test((el.textContent || '').trim()) && !el.closest('[role="menu"], [role="listbox"]');
+    });
+  }
+
   function pastedTextChips() {
     return attachmentChips().filter((el) => matchAny(TEXT.pastedText, el.innerText || ''));
   }
@@ -1171,6 +1188,7 @@
     imageInProgress,
     toMarkdown,
     composerText,
+    webSearchChip,
     composerMismatch,
     clearComposer,
     insertPrompt,

@@ -23,11 +23,11 @@ let fake: FakeChatGptConfig = {};
 let browser: Awaited<ReturnType<typeof launchWithExtension>> | null = null;
 let siteId: string;
 
-async function request(prompt: string, opts: { conversationUrl?: string | null; newChat?: boolean; expectImages?: boolean; expectGallery?: boolean; attachments?: { mediaAssetId: string; name: string; mime: string }[] } = {}) {
+async function request(prompt: string, opts: { conversationUrl?: string | null; newChat?: boolean; expectImages?: boolean; expectGallery?: boolean; webSearch?: boolean; attachments?: { mediaAssetId: string; name: string; mime: string }[] } = {}) {
   const task = await createTask(client, siteId, { keyword: prompt.slice(0, 30) });
   if (opts.conversationUrl) await client.articleTask.update({ where: { id: task.id }, data: { conversationUrl: opts.conversationUrl } });
   const fresh = await client.articleTask.findUniqueOrThrow({ where: { id: task.id } });
-  const res = await jobs.createChatGPTRequest({ task: fresh, stageKey: 'TITLES', attempt: 1, operationId: `${task.id}:TITLES:a1`, prompt, newChat: opts.newChat ?? !opts.conversationUrl, timeoutSec: 120, attachments: opts.attachments, expectImages: opts.expectImages, expectGallery: opts.expectGallery });
+  const res = await jobs.createChatGPTRequest({ task: fresh, stageKey: 'TITLES', attempt: 1, operationId: `${task.id}:TITLES:a1`, prompt, newChat: opts.newChat ?? !opts.conversationUrl, timeoutSec: 120, attachments: opts.attachments, expectImages: opts.expectImages, expectGallery: opts.expectGallery, webSearch: opts.webSearch });
   return { taskId: task.id, ...res };
 }
 
@@ -112,7 +112,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(stats.sends).toBe(1);
     expect(stats.lastPrompt?.replace(/\s+/g, ' ').trim()).toBe('Generate several credible titles for "Tom Kaulitz Heidi Klum". Recommended Title: <best>');
     const ext = await client.workerStatus.findFirst({ where: { kind: 'EXTENSION' } });
-    expect(ext?.version).toBe('3.5.12');
+    expect(ext?.version).toBe('3.5.13');
     const actions = new Set(server.requests.map((r) => r.action));
     for (const a of ['hello', 'claim', 'progress', 'complete']) expect(actions.has(a)).toBe(true);
   });
@@ -529,7 +529,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
   it("owner request: while the desktop app's own ChatGPT tab is connected, Automation Chrome opens no ChatGPT tab and takes no prompt; Search Console still runs", async () => {
     fake = { variant: 'standard', mode: 'normal' };
     // The desktop app's agent said hello (kept fresh for the test).
-    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.12', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
+    await client.workerStatus.upsert({ where: { id: 'extension:desktop-app' }, create: { id: 'extension:desktop-app', kind: 'EXTENSION', version: '3.5.13', status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) }, update: { status: 'CONNECTED', lastSeenAt: new Date(Date.now() + 10 * 60_000) } });
     try {
       const req = await request('A prompt for the desktop app');
       const seen = server.requests.length;
@@ -872,7 +872,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
       expect(copies.length).toBe(before + 1);
       const text = readPageCopy(copies[0].name)!.toString('utf8');
       const copy = JSON.parse(text) as { kind: string; stage: string; extension: string; report: string; answer: { tag: string }[] };
-      expect(copy).toMatchObject({ kind: 'chatgpt-gallery', stage: 'waiting for the answer', extension: '3.5.12' });
+      expect(copy).toMatchObject({ kind: 'chatgpt-gallery', stage: 'waiting for the answer', extension: '3.5.13' });
       expect(copy.report).toBe(snap.answerArea);
       expect(copy.answer.length).toBeGreaterThan(0);
       // Neither the prompt nor any chat text is in it.
@@ -901,7 +901,7 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(copies[0].kind).toBe('chatgpt-gallery');
     const text = readPageCopy(copies[0].name)!.toString('utf8');
     const copy = JSON.parse(text) as { kind: string; said: number; large: number; extension: string; stop: string; gallery: { tag: string }[]; opened: { dialogFound: boolean; dialog: { tag: string; name?: string }[] } };
-    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.12' });
+    expect(copy).toMatchObject({ kind: 'chatgpt-gallery', said: 5, large: 3, extension: '3.5.13' });
     expect(copy.stop).toMatch(/step \d+: /);
     expect(copy.gallery.some((e) => e.tag === 'img')).toBe(true);
     expect(copy.opened.dialogFound).toBe(true);
@@ -970,6 +970,20 @@ describe('Chrome extension against a fake ChatGPT page', () => {
     expect(done.status).toBe('COMPLETED');
     expect(done.recovered).toBe(true);
     expect((await fakeStats()).sends).toBe(1);
+  });
+
+  // Owner report 2026-12-29: Safe Bio research answered “the six web searches were not completed”.
+  it('research opens its new chat with Web search switched on (?hints=search); the chip stays while typing and sending; a plain prompt after it has none', async () => {
+    fake = { variant: 'standard', mode: 'normal' };
+    browser = await launchWithExtension({ serverOrigin: server.origin, key, config: () => fake });
+    const research = await request('Research prompt that must search the web', { webSearch: true });
+    expect((await responseDone(research.responseId, 120_000)).status).toBe('COMPLETED');
+    const seen = () => chatPage()!.evaluate(() => ({ opened: localStorage.getItem('fake:openedWith'), tool: localStorage.getItem('fake:sentWithTool'), prompt: localStorage.getItem('fake:lastPrompt') }));
+    expect(await seen()).toEqual({ opened: '?hints=search', tool: 'search', prompt: 'Research prompt that must search the web' });
+    // The next prompt of an article starts its own plain new chat: no tool left over from the research chat.
+    const plain = await request('Plain prompt in a new chat', { newChat: true });
+    expect((await responseDone(plain.responseId, 120_000)).status).toBe('COMPLETED');
+    expect(await seen()).toEqual({ opened: '', tool: 'none', prompt: 'Plain prompt in a new chat' });
   });
 
   it('a sent prompt that is really gone stops for review and says why', async () => {

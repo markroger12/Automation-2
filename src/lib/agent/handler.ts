@@ -260,6 +260,7 @@ async function describeJob(job: QueueJob, payload: ChatGPTJobPayload, reconcile:
     newChat: payload.newChat,
     expectImages: payload.expectImages,
     expectGallery: Boolean(payload.expectGallery),
+    webSearch: Boolean(payload.webSearch),
     fresh: Boolean(payload.fresh),
     timeoutSec: payload.timeoutSec,
     language: payload.language,

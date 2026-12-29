@@ -183,6 +183,19 @@ describe('the keyword library', () => {
     expect(enPeople.unconfirmed).toBe(0);
     const enTopics = await lib.suggestKeywords({ websiteId: siteB, count: 500, kind: 'GENERAL' });
     expect(enTopics.suggestions.map((k) => k.keyword).sort()).toEqual(['best balcony plants for shade', 'how to repot a cactus']);
+    // Owner request 2026-12-29: “Both” with how many Celebrity and how many Tigram. Celebrity first, then Tigram; as
+    // many as there are when fewer are unused; the unused ones of each type are counted for the buttons.
+    const mixed = await lib.suggestKeywords({ websiteId: siteB, kind: 'ANY', mix: { PERSON: 1, GENERAL: 5 } });
+    expect(mixed.byKind).toEqual({ PERSON: enPeople.available, GENERAL: 2 });
+    expect(mixed.available).toBe(enPeople.available + 2);
+    expect(mixed.mix).toEqual({ PERSON: 1, GENERAL: 5 });
+    expect(mixed.suggestions.map((k) => k.kind)).toEqual(['PERSON', 'GENERAL', 'GENERAL']);
+    expect(mixed.suggestions.every((k) => k.language === 'en')).toBe(true);
+    const twoPeople = await lib.suggestKeywords({ websiteId: siteB, kind: 'ANY', mix: { PERSON: 2, GENERAL: 0 } });
+    expect(twoPeople.suggestions.map((k) => k.kind)).toEqual(['PERSON', 'PERSON']);
+    // The split is only for “Both”; at least one keyword in total.
+    expect((await lib.suggestKeywords({ websiteId: siteB, count: 1, kind: 'GENERAL', mix: { PERSON: 3, GENERAL: 0 } })).suggestions.map((k) => k.kind)).toEqual(['GENERAL']);
+    await expect(lib.suggestKeywords({ websiteId: siteB, kind: 'ANY', mix: { PERSON: 0, GENERAL: 0 } })).rejects.toThrow(/between 1 and 500/);
     // The German website: only German ones (Christa Müller is already written there).
     const dePeople = await lib.suggestKeywords({ websiteId: promi, count: 500, kind: 'PERSON' });
     expect(dePeople.suggestions.map((k) => k.keyword).sort()).toEqual(['Heidi Klum Kinder', 'Verona Pooth']);

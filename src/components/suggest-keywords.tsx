@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Library, Shuffle } from 'lucide-react';
 import { api } from '@/lib/client/api';
-import type { KeywordKind, KeywordLanguage, LibraryEntry } from '@/lib/keywords/library';
+import type { KeywordKind, LibraryEntry, SuggestResult } from '@/lib/keywords/library';
 import { isCelebrityModule } from '@/lib/domain';
 import { Button, Modal, useToast } from './client';
 import { Field, Input } from './form';
@@ -67,9 +67,23 @@ export function kindForWriter(moduleKey: string | null | undefined): KeywordKind
 }
 
 const KIND_LABEL: Record<KeywordKind | 'ANY', string> = { PERSON: 'Celebrity', GENERAL: 'Tigram', ANY: 'Both' };
-const LANGUAGE_NAME: Record<KeywordLanguage, string> = { en: 'English', de: 'German' };
+const LANGUAGE_NAME: Record<SuggestResult['language'], string> = { en: 'English', de: 'German' };
+/** The last Celebrity / Tigram split, so the window opens with it next time. */
+const MIX_KEY = 'bas:keyword-mix';
+type Mix = Record<KeywordKind, number>;
+const clampCount = (v: string, min: number) => Math.max(min, Math.min(500, Math.floor(Number(v)) || 0));
 
-export function SuggestKeywordsButton({ websiteId, single, exclude = [], onUse, disabled, kind }: { websiteId: string; single?: boolean; exclude?: string[]; onUse: (entries: LibraryEntry[]) => void; disabled?: boolean; /** The type the writer needs (the window starts on it). */ kind?: KeywordKind }) {
+function savedMix(count: number): Mix {
+  try {
+    const m = JSON.parse(localStorage.getItem(MIX_KEY) ?? 'null') as Mix | null;
+    if (m && Number.isInteger(m.PERSON) && Number.isInteger(m.GENERAL) && m.PERSON + m.GENERAL >= 1) return { PERSON: m.PERSON, GENERAL: m.GENERAL };
+  } catch {
+    /* none saved */
+  }
+  return { PERSON: Math.ceil(count / 2), GENERAL: Math.floor(count / 2) };
+}
+
+export function SuggestKeywordsButton({ websiteId, single, exclude = [], onUse, disabled, kind }: { websiteId: string; single?: boolean; exclude?: string[]; onUse: (entries: LibraryEntry[]) => void; disabled?: boolean; /** The type the writer needs (the window starts on it); `ANY`: both, how many of each. */ kind?: KeywordKind | 'ANY' }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -81,40 +95,68 @@ export function SuggestKeywordsButton({ websiteId, single, exclude = [], onUse, 
   );
 }
 
-type Suggestions = { suggestions: LibraryEntry[]; available: number; websiteName: string; language: KeywordLanguage; kind: KeywordKind | 'ANY'; unconfirmed: number };
-
-function SuggestKeywordsDialog({ websiteId, single, exclude, initialKind, onClose, onUse }: { websiteId: string; single?: boolean; exclude: string[]; initialKind: KeywordKind; onClose: () => void; onUse: (entries: LibraryEntry[]) => void }) {
+function SuggestKeywordsDialog({ websiteId, single, exclude, initialKind, onClose, onUse }: { websiteId: string; single?: boolean; exclude: string[]; initialKind: KeywordKind | 'ANY'; onClose: () => void; onUse: (entries: LibraryEntry[]) => void }) {
   const toast = useToast();
   const [count, setCount] = useState(single ? 5 : 10);
   // Owner request 2026-12-28: Celebrity and Tigram keywords apart; always in the website's language.
   const [kind, setKind] = useState<KeywordKind | 'ANY'>(initialKind);
-  const [data, setData] = useState<Suggestions | null>(null);
+  // Owner request 2026-12-29: with “Both”, how many Celebrity and how many Tigram keywords (not in Single Article).
+  const [mix, setMix] = useState<Mix>(() => savedMix(single ? 5 : 10));
+  const split = kind === 'ANY' && !single;
+  const [data, setData] = useState<SuggestResult | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const seq = useRef(0);
 
   const load = useCallback(
-    async (n: number, k: KeywordKind | 'ANY' = kind) => {
+    async (n: number, k: KeywordKind | 'ANY', m: Mix) => {
+      const mine = ++seq.current;
       setBusy(true);
       try {
-        const res = await api<Suggestions>('/api/keywords/suggest', { body: { websiteId, count: n, exclude, kind: k } });
+        const useMix = k === 'ANY' && !single;
+        const res = await api<SuggestResult>('/api/keywords/suggest', { body: { websiteId, count: n, exclude, kind: k, ...(useMix ? { mix: m } : {}) } });
+        if (mine !== seq.current) return; // a newer choice is loading
         setData(res);
         setChosen(new Set(single ? [] : res.suggestions.map((s) => s.id)));
       } catch (e) {
-        toast('error', (e as Error).message);
+        if (mine === seq.current) toast('error', (e as Error).message);
       } finally {
-        setBusy(false);
+        if (mine === seq.current) setBusy(false);
       }
     },
-    [websiteId, exclude, single, toast, kind],
+    [websiteId, exclude, single, toast],
   );
 
+  // On opening and on a type button at once; shortly after a number is typed (typing “25” loads once).
+  const shownFor = useRef<KeywordKind | 'ANY' | null>(null);
   useEffect(() => {
-    void load(count);
-    // Only when the window opens; “Suggest” and “Shuffle again” load again.
+    if (split && mix.PERSON + mix.GENERAL < 1) return;
+    const t = window.setTimeout(
+      () => {
+        shownFor.current = kind;
+        void load(count, kind, mix);
+      },
+      shownFor.current === kind ? 350 : 0,
+    );
+    return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [count, kind, mix.PERSON, mix.GENERAL]);
+
+  const changeMix = (k: KeywordKind, v: string) => {
+    const next = { ...mix, [k]: clampCount(v, 0) };
+    setMix(next);
+    if (next.PERSON + next.GENERAL >= 1) {
+      try {
+        localStorage.setItem(MIX_KEY, JSON.stringify(next));
+      } catch {
+        /* not saved */
+      }
+    }
+  };
 
   const picked = (data?.suggestions ?? []).filter((s) => chosen.has(s.id));
+  const shown = data?.mix ? { PERSON: data.suggestions.filter((s) => s.kind === 'PERSON').length, GENERAL: data.suggestions.filter((s) => s.kind === 'GENERAL').length } : null;
+  const short = data?.mix && shown ? (['PERSON', 'GENERAL'] as const).filter((k) => shown[k] < data.mix![k]) : [];
   return (
     <Modal
       open
@@ -140,28 +182,48 @@ function SuggestKeywordsDialog({ websiteId, single, exclude, initialKind, onClos
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-end gap-2">
-          <Field label="How many" htmlFor="kw-count" className="w-32">
-            <Input id="kw-count" type="number" min={1} max={500} value={count} onChange={(e) => setCount(Math.max(1, Math.min(500, Number(e.target.value) || 1)))} />
-          </Field>
+          {split ? (
+            <>
+              <Field label="Celebrity" htmlFor="kw-count-person" className="w-20">
+                <Input id="kw-count-person" type="number" min={0} max={500} value={mix.PERSON} onChange={(e) => changeMix('PERSON', e.target.value)} />
+              </Field>
+              <Field label="Tigram" htmlFor="kw-count-general" className="w-20">
+                <Input id="kw-count-general" type="number" min={0} max={500} value={mix.GENERAL} onChange={(e) => changeMix('GENERAL', e.target.value)} />
+              </Field>
+            </>
+          ) : (
+            <Field label="How many" htmlFor="kw-count" className="w-32">
+              <Input id="kw-count" type="number" min={1} max={500} value={count} onChange={(e) => setCount(clampCount(e.target.value, 1))} />
+            </Field>
+          )}
           <div className="flex gap-1" role="group" aria-label="Keyword type">
             {(['PERSON', 'GENERAL', 'ANY'] as const).map((k) => (
-              <Button
-                key={k}
-                variant={kind === k ? 'primary' : 'secondary'}
-                aria-pressed={kind === k}
-                onClick={() => {
-                  setKind(k);
-                  void load(count, k);
-                }}
-              >
+              <Button key={k} variant={kind === k ? 'primary' : 'secondary'} aria-pressed={kind === k} onClick={() => setKind(k)} title={data ? `${data.byKind.PERSON + data.byKind.GENERAL} unused here: ${data.byKind.PERSON} celebrity, ${data.byKind.GENERAL} tigram` : undefined}>
                 {KIND_LABEL[k]}
+                {data ? <span className="text-xs opacity-70 tabular-nums">{k === 'ANY' ? data.byKind.PERSON + data.byKind.GENERAL : data.byKind[k]}</span> : null}
               </Button>
             ))}
           </div>
-          <Button onClick={() => void load(count)} loading={busy}>
+          <Button onClick={() => void load(count, kind, mix)} loading={busy} disabled={split && mix.PERSON + mix.GENERAL < 1}>
             <Shuffle className="h-4 w-4" /> {data ? 'Shuffle again' : 'Suggest'}
           </Button>
         </div>
+        {split ? (
+          <p className="text-muted text-xs" aria-live="polite">
+            {mix.PERSON + mix.GENERAL < 1 ? (
+              'Choose at least one keyword.'
+            ) : (
+              <>
+                {plural(mix.PERSON + mix.GENERAL, 'keyword')} in total: {mix.PERSON} celebrity, then {mix.GENERAL} tigram. The numbers on the buttons are the unused keywords of each type.
+              </>
+            )}
+          </p>
+        ) : null}
+        {data && short.length ? (
+          <Alert tone="warning">
+            {short.map((k) => `Only ${plural(shown![k], `unused ${KIND_LABEL[k].toLowerCase()} keyword`)} for this website, not ${data.mix![k]}`).join('; ')}. {short.length === 1 ? 'All of them are' : 'All are'} suggested; add more on the <Link className="link" href="/keywords">Keywords</Link> page.
+          </Alert>
+        ) : null}
         {data && data.unconfirmed > 0 ? (
           <p className="text-muted text-xs">
             {plural(data.unconfirmed, 'keyword')} {data.unconfirmed === 1 ? 'is' : 'are'} not suggested yet: ChatGPT is still checking {data.unconfirmed === 1 ? 'its' : 'their'} language and type, or could not tell. Only confirmed keywords are suggested; you can set them on the <Link className="link" href="/keywords">Keywords</Link> page.
@@ -195,6 +257,7 @@ function SuggestKeywordsDialog({ websiteId, single, exclude, initialKind, onClos
                 <div className="font-medium">{s.keyword}</div>
                 {s.title ? <div className="text-muted text-xs">{s.title}</div> : null}
                 <div className="mt-1 flex flex-wrap gap-1 text-xs">
+                  {data?.kind === 'ANY' && s.kind ? <Chip tone={s.kind === 'PERSON' ? 'brand' : 'info'}>{KIND_LABEL[s.kind]}</Chip> : null}
                   {s.relatedDetails ? <Chip tone="brand">{s.relatedDetails}</Chip> : null}
                   <Chip>{plural(s.secondaryKeywords.length, 'secondary keyword')}</Chip>
                   {s.usedOn.length ? <Chip title="Used on these other websites">used on {s.usedOn.map((u) => u.websiteName).join(', ')}</Chip> : null}

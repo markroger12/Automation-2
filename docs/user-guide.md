@@ -345,6 +345,11 @@ The editorial humanizer is **off by default**. To turn it on for a website, go t
   - **Suggest from Keywords** (Bulk Campaigns, Single Article, Workflow → Add keywords, and the Keywords page): choose how many, and the app picks that many at random from the keywords **not used on that website**. Used means: an article there (a cancelled one does not count), in its workflow, waiting in a campaign for it, or a published post of it. **Shuffle again** picks others; untick what you do not want, then **Add**. The keywords go into the keyword box in your sheet format. Single Article fills in the keyword, its secondary keywords and the title.
   - Bulk Campaigns and the workflow read the **Related Details** column too (kept as the line's notes).
   - **Language and type** (owner request 2026-12-28): each keyword is **English or German** and **Celebrity or Tigram**. Suggestions are only in the **website's language** (an English website never gets a German keyword) and of the type you choose: **Celebrity**, **Tigram** or **Both**. The window starts on the type the writer needs.
+  - **How many of each** (owner request 2026-12-29): with **Both**, the window has two numbers instead of **How many**: **Celebrity** and **Tigram** (for example 7 and 3). You get that many of each, celebrity keywords first, then Tigram ones, each with its type shown.
+    - The number on each type button is how many unused keywords of that type the website has.
+    - When fewer are unused than you asked for, all of them are suggested and the window says so.
+    - The list updates a moment after you type, and the window remembers your split for next time.
+    - On the Keywords page, choose **Both (how many of each)** under Type. Single Article, which picks one keyword, keeps one number.
   - **No guessing in suggestions:** a keyword is suggested only when its language and type are **confirmed**:
     - by you: choose them when you paste, use a Language or Writer column, or select keywords and press **Set as: English / German / Celebrity / Tigram**;
     - by its own articles: the website's language and the writer used;

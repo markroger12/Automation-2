@@ -170,7 +170,7 @@ export function createContext(deps: ContextDeps): PipelineContext {
         if (primer) finalPrompt = `${primer}\n\n---\n\n${prompt}`;
         await ctx.log('Previous ChatGPT conversation could not be recovered; opening a new chat with a context primer built from saved research and outputs.', 'warn');
       }
-      const newChat = Boolean(options.newChat || lost);
+      const newChat = Boolean(options.newChat || options.webSearch || lost);
       await createChatGPTRequest({
         task,
         stageKey: row.key,
@@ -181,10 +181,11 @@ export function createContext(deps: ContextDeps): PipelineContext {
         attachments: options.attachments,
         expectImages: options.expectImages,
         expectGallery: options.expectGallery,
+        webSearch: options.webSearch,
         // Regenerations, conversation switches and retries after a rejected/superseded answer must never "recover" an
         // older identical answer from the page (it would be the rejected one again).
         // A stage's own new chat (images) must not move the article off its conversation; a lost conversation does.
-        sideChat: Boolean(options.newChat) && !lost,
+        sideChat: Boolean(options.newChat || options.webSearch) && !lost,
         fresh:
           Boolean(options.fresh) ||
           ops.length > 0 ||

@@ -38,6 +38,8 @@ export interface ChatGPTJobPayload {
    * article's conversation, so later prompts stay in the chat the article was written in.
    */
   sideChat?: boolean;
+  /** Open the new chat with ChatGPT's Web search tool switched on (chatgpt.com/?hints=search). */
+  webSearch?: boolean;
   timeoutSec: number;
   language: string;
 }
@@ -77,6 +79,7 @@ export async function createChatGPTRequest(
     expectGallery?: boolean;
     fresh?: boolean;
     sideChat?: boolean;
+    webSearch?: boolean;
     timeoutSec: number;
     conversationSwitch?: boolean;
   },
@@ -110,6 +113,7 @@ export async function createChatGPTRequest(
     expectGallery: Boolean(input.expectGallery),
     fresh: Boolean(input.fresh),
     sideChat: Boolean(input.sideChat),
+    webSearch: Boolean(input.webSearch),
     timeoutSec: input.timeoutSec,
     language: input.task.language,
   };

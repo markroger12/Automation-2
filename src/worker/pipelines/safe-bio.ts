@@ -1,12 +1,12 @@
 import { safeBioManifest } from '@/modules/safe-bio-writer/manifest';
 import { regenerationPlan } from '@/modules/types';
 import { parseTitles } from '@/modules/celebrity-writer/parsers';
-import { applySafeGates, dossierForPrompt, parseDossier, sourceHost, titleOverpromises, type Dossier, type DossierFact, type RejectedFact } from '@/modules/safe-bio-writer/dossier';
+import { applySafeGates, dossierForPrompt, noWebSearch, parseDossier, sourceHost, titleOverpromises, type Dossier, type DossierFact, type RejectedFact } from '@/modules/safe-bio-writer/dossier';
 import { factCheckRewrote, parseSafeArticle, safeHeadings, splitFactCheck } from '@/modules/safe-bio-writer/parsers';
 import { sameTitle } from '@/lib/content/markdown';
 import { db } from '@/lib/db';
 import { parseJson } from '@/lib/json';
-import { NeedsReviewError, TransientError } from '@/lib/pipeline-errors';
+import { FatalError, NeedsReviewError, TransientError } from '@/lib/pipeline-errors';
 import type { PipelineContext, PipelineDefinition, PipelineStage } from '../pipeline/types';
 import { articleApproval, assembly, bind, contentWords, duplicatePrecheck, finalizeTask, precheck, qualityGate, seoCheck, stageFrom, syncTaskVariables, waiting } from './common';
 import { categoryStage } from './category';
@@ -32,6 +32,10 @@ function ownerOverride(ctx: PipelineContext, gate: SafeGate): string | null {
 
 export const SAFE_STOP_PREFIX = 'Safe Bio Writer: ';
 const NEXT_ACTION = 'Read why on the Research tab. Cancel this article, or press “Approve despite review reasons…” and give your reason to write it anyway.';
+const NO_FACTS_ACTION = 'Press Retry to research again (a new ChatGPT chat with Web search switched on), or cancel this article. “Approve despite review reasons” cannot write an article without one sourced fact.';
+export const NO_SEARCH_PREFIX = 'No web search: ';
+const NO_SEARCH_ACTION =
+  'Open ChatGPT in the app, start a new chat, click + and check that “Web search” is there. If it is missing, switch Web search on in ChatGPT Settings → Personalization (or check your ChatGPT plan), then press Retry: the research is sent again.';
 
 interface ResearchData {
   dossier: Dossier;
@@ -112,19 +116,31 @@ const stages: PipelineStage[] = [
   }),
   bind(S('RESEARCH_DOSSIER'), {
     run: async (ctx) => {
-      const res = await ctx.askChatGPT('RESEARCH_DOSSIER');
-      if (res.status === 'waiting') return waiting('Waiting for ChatGPT: research with sources');
+      // Owner report 2026-12-29: ChatGPT often answered without searching (“the six web searches were not completed”).
+      // Each research prompt now opens a new chat with ChatGPT's Web search tool switched on.
+      const res = await ctx.askChatGPT('RESEARCH_DOSSIER', {}, { webSearch: true });
+      if (res.status === 'waiting') return waiting('Waiting for ChatGPT: research with sources (Web search on)');
       const dossier = parseDossier(res.text);
       if (!dossier) return rejectAndRetry(ctx, res.responseId, 'The research answer had no readable fact sheet (the JSON block).');
+      const noSearch = noWebSearch(dossier, res.text);
+      if (noSearch) {
+        // Never a reason to stop for the owner while ChatGPT may still search: the answer is put aside (Retry and the
+        // next try send the research again) and asked again in a new Web search chat, up to the retry setting.
+        await ctx.rejectResponse(res.responseId, `${NO_SEARCH_PREFIX}${noSearch}`);
+        if (ctx.stage.attempts <= ctx.config.retryAttempts) throw new TransientError(`${noSearch} The research is sent again in a new ChatGPT chat with Web search switched on.`);
+        throw new FatalError(`ChatGPT did not search the web for this person (${ctx.stage.attempts} tries, each in a new chat with Web search switched on). ${noSearch}`, NO_SEARCH_ACTION);
+      }
       const gate = applySafeGates(dossier);
       const summary = researchSummary(dossier, gate.usable, gate.rejected, gate.stops);
-      await ctx.updateTask({ researchNotes: summary });
-      const override = gate.minor ? null : ownerOverride(ctx, 'research');
+      // The research is a side chat; a chat saved by an earlier research (before 2026-12-29 it became the article's
+      // chat) holds that older answer, so the titles and the article start a new chat.
+      await ctx.updateTask({ researchNotes: summary, ...(ctx.task.conversationUrl ? { conversationUrl: null } : {}) });
+      const override = gate.minor || gate.empty ? null : ownerOverride(ctx, 'research');
       if (gate.stops.length && !override) {
         throw new NeedsReviewError(
           `Not written: ${gate.stops.join(' ')}`,
           gate.stops.map((s) => `${SAFE_STOP_PREFIX}${s}`),
-          gate.minor ? 'The Safe Bio Writer never writes about children. Cancel this article.' : NEXT_ACTION,
+          gate.minor ? 'The Safe Bio Writer never writes about children. Cancel this article.' : gate.empty ? NO_FACTS_ACTION : NEXT_ACTION,
         );
       }
       const data: ResearchData = {

@@ -6944,6 +6944,62 @@ npx vitest run                     # 93 files, 645 tests passed
 npx next build                     # passes
 ```
 
+## Owner report (2026-12-29): Safe Bio research answers “the six web searches were not completed”, and the articles stop
+
+**Reported (two screenshots, only in the Safe Bio Writer):**
+- Many articles stop in **Needs review** at RESEARCH_DOSSIER (Tashera Simmons on Shellmagazine): “ChatGPT's research verdict: SKIP — Temporary editorial hold because the required six web searches and original source-page verification were not completed”, “Only 0 reliable source website(s)”, “Nothing new”.
+- An article written anyway (Fred Levy) got ChatGPT's “Editorial notice: The supplied fact sheet contains no verified facts or source URLs”, not an article.
+
+**Causes found:**
+1. The app only asked in the prompt text to “search the web now”. ChatGPT answered without searching, from no sources at all.
+2. Retry read the same saved research answer again (the prompt was unchanged, so the saved answer was reused), so the article stopped again with the same reasons.
+3. “Approve despite review reasons” let an article be written from a fact sheet with no fact at all.
+
+**Checked in ChatGPT's current public code (its JavaScript, read with curl; no live ChatGPT here):**
+- On its home page ChatGPT reads `?hints=search` (or `system_hints`) when it is the only parameter, and opens the new chat with the **Web search** tool selected (the composer label “Web search”).
+- The selected tool is shown as a chip under the message box with a “Remove Web search” button, not as text in the box.
+
+**What was built:**
+- **Research opens its own new chat with Web search switched on.** A new `webSearch` option of `askChatGPT` → the job (`webSearch`) → the desktop app's ChatGPT tabs and the Chrome extension open `https://chatgpt.com/?hints=search` for that new chat.
+  - The owner's own start page (a custom GPT) is kept as it is: ChatGPT reads the hint only on its home page.
+  - A new chat's address may now carry parameters (`NEW_CHAT_URL`), for the navigation and the page-ready check.
+  - The research chat is a side chat: the titles and the article start a new plain chat (they get the whole checked fact sheet in their prompts). ChatGPT keeps a chosen tool for the next message of a chat, so writing there would also have run with Web search.
+  - A finished research also forgets a chat saved by an earlier research (articles that stopped before this change had their research chat saved as the article's chat, with the old empty answer in it).
+- **ChatGPT scripts 3.5.13:** an empty message box is no longer “cleared” before typing (a delete in an empty box can remove the tool chip under it). For research, the article's status line says whether the Web search chip was seen.
+- **Research prompt v2** (uncustomized v1 prompts are upgraded; an edited prompt is kept): “Use your web search tool now…”; when ChatGPT cannot search, it answers with `"searches_run": 0` and no facts instead of a verdict; the fact sheet says how many searches were run.
+- **An answer without a search is asked again by itself** (`noWebSearch` in `dossier.ts`):
+  - `"searches_run": 0`;
+  - or the answer says it did not or could not search (with fewer than 3 sourced facts), the owner's “searches … were not completed” included;
+  - or an answer without `searches_run` (an edited prompt) without any source address.
+  - A real search that found little is not this: it still stops for the owner as before.
+  - The answer is put aside (REJECTED, “No web search: …”) and the research is sent again in a new Web search chat, up to Settings → Workflow & throughput → Automatic retries per stage (2: 3 tries). Then the article fails with what to check in ChatGPT (+ → Web search; ChatGPT Settings → Personalization; the plan) and Retry.
+- **Retry on a research stop researches again:** the saved research answer is kept as history (SUPERSEDED) and a new one is asked. “Approve despite review reasons…” still writes from the research shown.
+- **No article from nothing:** a research without one sourced fact is the first stop (“The research has no fact with a source, so there is nothing to write the article from.”). “Approve despite review reasons” refuses it, also for stops written before this change (“Only 0 reliable source website(s)”), and says to press Retry.
+
+**Checks:**
+- `tests/unit/safe-bio-writer.test.ts`, 7 new tests:
+  - the no-search check: the owner's answer, `searches_run` 0, “I cannot browse”, no source at all; never a normal answer, a search that found nothing reliable, or a sourced answer that could not open two pages;
+  - no sourced fact: the first stop, marked as nothing to write from;
+  - end to end: a no-search answer is asked again in a new Web search chat, and the article goes on; the titles start a plain new chat;
+  - ChatGPT never searches: 3 tries, then Failed with what to check; Retry researches again and the article goes on;
+  - no sourced fact (Fred Levy): Needs review, “Approve despite” refused, no article prompt; Retry researches again (the old answer SUPERSEDED), and the titles start a new chat although an old research chat was saved;
+  - an old “Only 0 reliable source website(s)” stop cannot be written anyway either;
+  - the v1 research prompt is upgraded; an edited one is kept.
+- `tests/unit/desktop-agent.test.ts`, 3 new tests: research opens `chatgpt.com/?hints=search`, the page that dropped the parameter is accepted, the next prompt opens the plain new chat; a custom GPT start page is kept; the extension has the same code.
+- `tests/integration/extension.test.ts`, 1 new test with the Chrome extension and the fake ChatGPT page. The fake now reads `?hints=search` like ChatGPT: it shows a Web search chip and drops the parameter. The research prompt is typed and sent with the chip still selected; the plain prompt after it opens a new chat without it.
+- **Chromium with the Chrome extension** (`tests/integration/extension.test.ts`, 73 tests: the whole file in 23 minutes, then the failures and the new test again):
+  - the new test and every ChatGPT typing, sending and answer test pass;
+  - two tests fail the same way on `main` without this change (checked by running them on bd8b725): the Search Console request with no window open (times out) and the filmstrip photo viewer (2 of 5 photos). They are not touched by this change and are left for a separate fix.
+- No live ChatGPT here: chatgpt.com shows Cloudflare's check to the headless browser, and getting around it is not allowed. The `?hints=search` behaviour was read in ChatGPT's current JavaScript.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 93 files, 655 tests passed
+npx next build                     # passes
+npx vitest run --config vitest.integration.config.ts tests/integration/extension.test.ts   # 71 passed, 2 failing on main too
+```
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

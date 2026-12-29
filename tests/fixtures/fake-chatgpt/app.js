@@ -228,6 +228,8 @@
     const cont = window.__canContinue && !generating ? `<button class="continue">Continue generating</button>` : '';
     const files = `<input type="file" multiple style="display:block">`;
     const chips = (window.__chips || []).map((n) => `<div data-testid="attachment-tile">${esc(n)}</div>`).join('');
+    // The tool chosen for the message (?hints=search on the home page): a chip under the box, with its Remove button.
+    const tool = window.__tool === 'search' ? `<div class="tool-chip"><span>Web search</span><button type="button" class="tool-remove" aria-label="Remove Web search">×</button></div>` : '';
     const keepDraft = document.querySelector('#prompt-textarea, textarea');
     const draft = keepDraft ? (keepDraft.tagName === 'TEXTAREA' ? keepDraft.value : keepDraft.innerHTML) : '';
     const dlg = window.__dlg;
@@ -261,7 +263,7 @@
     const ld = window.__loadDialog;
     // galleryUnverified: “Load image from news.example?” with the picture's address (owner's screenshots, 2026-12-06).
     const loadDialog = ld ? `<div role="dialog" aria-modal="true" class="load-dialog" style="position:fixed;left:120px;top:200px;width:480px;padding:20px;background:#222;color:#fff;z-index:60;border-radius:16px"><h2>Load image from news.example?</h2><p>Loading contacts this website. It may receive your IP address and information included in the image URL.</p><div class="ld-url" style="background:#111;padding:8px;word-break:break-all">${esc(ld.url)}</div><button type="button" class="ld-cancel">Cancel</button> <button type="button" class="ld-load">Load image</button></div>` : '';
-    const page = `${header}${hiddenDialog}<main><div class="thread">${turnHtml}</div>${cont}<form class="composer"${stuck === 'composer' ? ' style="display:none"' : ''}>${chips}${files}${composer}${button}</form>${stale}</main>${dialog}${loadDialog}`;
+    const page = `${header}${hiddenDialog}<main><div class="thread">${turnHtml}</div>${cont}<form class="composer"${stuck === 'composer' ? ' style="display:none"' : ''}>${chips}${files}${composer}${tool}${button}</form>${stale}</main>${dialog}${loadDialog}`;
     root.innerHTML = C.workLayout ? `<div class="work-canvas-layout bg-token-canvas">${page}</div>` : page;
     if (C.galleryViewer === 'codex') sizeCodexPicture();
     const ed = document.querySelector('#prompt-textarea, textarea');
@@ -505,6 +507,11 @@
     if (send) send.addEventListener('click', onSend);
     const cont = document.querySelector('button.continue');
     if (cont) cont.addEventListener('click', onContinue);
+    const removeTool = document.querySelector('button.tool-remove');
+    if (removeTool) removeTool.addEventListener('click', () => {
+      window.__tool = null;
+      render();
+    });
     const input = document.querySelector('input[type=file]');
     if (input) input.addEventListener('change', () => {
       window.__chips = Array.from(input.files).map((f) => f.name);
@@ -601,6 +608,8 @@
     }
     S.sends = S.sends + 1;
     localStorage.setItem('fake:lastPrompt', text);
+    // Like ChatGPT, the chosen tool stays for the next message of this chat.
+    localStorage.setItem('fake:sentWithTool', window.__tool || 'none');
     let id = convId();
     if (!id) {
       id = crypto.randomUUID();
@@ -667,6 +676,17 @@
     window.__generating = true;
     render();
     setTimeout(() => stream(id), 200);
+  }
+
+  // Like the real app: on its home page ChatGPT reads ?hints=search (the only parameter), selects the Web search tool
+  // for the new chat and drops the parameter from the address.
+  if (location.pathname === '/') {
+    const params = new URLSearchParams(location.search);
+    localStorage.setItem('fake:openedWith', location.search);
+    if (params.get('hints') === 'search' && [...params.keys()].length === 1) {
+      window.__tool = 'search';
+      history.replaceState({}, '', '/');
+    }
   }
 
   // Like the real app: the composer is ready before a loaded conversation's turns are rendered.

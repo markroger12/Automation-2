@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db } from '../db';
 import { DRAFT_STATUSES, PAUSED_STATUSES, REVIEW_STATUSES, RUNNING_STATUSES, isRunnableModuleKey, statusGroup, type StatusGroup } from '../domain';
 import { parseJson, stringArray } from '../json';
-import { sourceLine, stepInfo, type StepInfo } from './board-view';
+import { buckets, sourceLine, stepInfo, type Buckets, type StepInfo } from './board-view';
 
 export const taskListQuerySchema = z.object({
   group: z.enum(['all', 'queued', 'running', 'review', 'paused', 'draft', 'failed', 'cancelled', 'active', 'needs']).default('all'),
@@ -112,9 +112,12 @@ function inGroup(group: TaskListQuery['group'], status: string): boolean {
   return g.in ? g.in.includes(status) : g.notIn ? !g.notIn.includes(status) : true;
 }
 
-/** The list's filters as SQL over the list index's columns only (the same filters as `taskWhere`). */
-function filterSql(query: TaskListQuery, withGroup: boolean): Prisma.Sql {
-  const parts: Prisma.Sql[] = [];
+/**
+ * The list's filters as SQL over the list index's columns only (the same filters as `taskWhere`), plus any `extra`
+ * conditions on those columns (the board's “Drafts today”).
+ */
+export function filterSql(query: TaskListQuery, withGroup: boolean, extra: Prisma.Sql[] = []): Prisma.Sql {
+  const parts: Prisma.Sql[] = [...extra];
   const g = withGroup ? groupStatuses(query.group) : {};
   if (g.in) parts.push(Prisma.sql`"status" IN (${Prisma.join(g.in)})`);
   if (g.notIn) parts.push(Prisma.sql`"status" NOT IN (${Prisma.join(g.notIn)})`);
@@ -154,7 +157,7 @@ export function statusCountsSql(query: TaskListQuery): Prisma.Sql {
  * and the tab counts are found in `ArticleTask_list_idx` alone (it holds every column the list filters and sorts on),
  * then only the rows on the page are read.
  */
-export async function listTasks(query: TaskListQuery): Promise<{ rows: TaskListRow[]; total: number; counts: Record<string, number> }> {
+export async function listTasks(query: TaskListQuery): Promise<{ rows: TaskListRow[]; total: number; counts: Record<string, number>; buckets?: Buckets }> {
   const [pageIds, grouped] = await Promise.all([db.$queryRaw<{ id: string }[]>(pageIdsSql(query)), db.$queryRaw<{ status: string; n: bigint | number }[]>(statusCountsSql(query))]);
   const found = pageIds.length
     ? await db.articleTask.findMany({
@@ -259,5 +262,8 @@ export async function listTasks(query: TaskListQuery): Promise<{ rows: TaskListR
         : {}),
     };
   });
+  // The board's cards and tab counts come from here, with the list's own filters (website, writer, search), so a card
+  // never counts articles its tab does not show (owner report 2026-12-30: “upper 4 show … lakin ek bhi show nahi”).
+  if (query.view === 'board') return { rows, total, counts, buckets: buckets(Object.fromEntries(grouped.map((g) => [g.status, Number(g.n)]))) };
   return { rows, total, counts };
 }

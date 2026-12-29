@@ -109,6 +109,12 @@ describe('what the board says', () => {
     expect(photoLine({ count: 0, origin: null })).toBe('None yet');
   });
 
+  it('a tab counts its own kinds (Review / approval has both)', async () => {
+    const { groupTotal } = await import('@/lib/tasks/board-view');
+    const b = buckets({ QUEUED: 2, WRITING_ARTICLE: 3, AWAITING_TITLE_APPROVAL: 1, NEEDS_REVIEW: 1, LOGIN_REQUIRED: 1, FAILED: 3, DRAFT_CREATED: 9, CANCELLED: 4 });
+    expect(['all', 'running', 'needs', 'draft', 'queued', 'review', 'paused', 'failed', 'cancelled'].map((g) => groupTotal(b, g as never))).toEqual([24, 3, 6, 9, 2, 2, 1, 3, 4]);
+  });
+
   it('a title-less row says where it came from; a photo placeholder shows initials', () => {
     expect(sourceLine('BULK', 9)).toBe('Bulk campaign · line 9');
     expect(sourceLine('BULK', null)).toBe('Bulk campaign');
@@ -213,6 +219,56 @@ describe('the board’s data', () => {
     expect(s.indexing).toEqual({ indexedWeek: 1, waiting: 2, searchConsole: false });
     expect(s.worker).toBe('offline');
     expect(s.backoff).toBeNull();
+  });
+
+  // Owner report 2026-12-30 (Article Queue · Pairmagazine, Needs You): “upper 4 show krva rha ha lakin ek bhi show nahi
+  // ho rha”. The cards counted every website while the list showed the chosen one.
+  it('a card never counts an article its tab does not show: for every website and every tab, the count is the list', async () => {
+    const q = await import('@/lib/tasks/query');
+    const { groupTotal } = await import('@/lib/tasks/board-view');
+    const groups = ['all', 'running', 'needs', 'draft', 'queued', 'review', 'paused', 'failed', 'cancelled'] as const;
+    for (const websiteId of [undefined, site1, site2])
+      for (const moduleKey of [undefined, 'tigram-writer'])
+        for (const group of groups) {
+          const res = await q.listTasks(q.taskListQuerySchema.parse({ view: 'board', websiteId, moduleKey, group, limit: 500 }));
+          const what = `${websiteId === site1 ? 'Techeflux' : websiteId === site2 ? 'Gossip Time' : 'every website'} · ${moduleKey ?? 'every writer'} · ${group}`;
+          expect(groupTotal(res.buckets!, group), what).toBe(res.total);
+          expect(res.rows.length, what).toBe(res.total);
+        }
+    // The owner's case: the chosen website has nothing waiting, the others have 3.
+    const site = await q.listTasks(q.taskListQuerySchema.parse({ view: 'board', websiteId: site1, group: 'needs' }));
+    expect(site.buckets).toMatchObject({ needs: 0, running: 1, queued: 1 });
+    expect(site.rows).toEqual([]);
+    const other = await q.listTasks(q.taskListQuerySchema.parse({ view: 'board', websiteId: site2, group: 'needs' }));
+    expect(other.buckets!.needs).toBe(3);
+    expect(other.rows).toHaveLength(3);
+    // The plain list (Legacy) answers as before.
+    expect((await q.listTasks(q.taskListQuerySchema.parse({ websiteId: site1 }))).buckets).toBeUndefined();
+  });
+
+  it('the cards follow the website (drafts today, indexing); the summary still says how many need you everywhere', async () => {
+    const { boardSummary } = await import('@/lib/tasks/board');
+    const now = new Date();
+    const since = new Date(now.getTime() - 3_600_000);
+    const one = await boardSummary(since, now, { websiteId: site1 });
+    expect(one.counts.needs).toBe(3); // every website: “3 on other websites”
+    expect(one.draftsToday).toEqual({ count: 1, avgMs: 11 * 60_000 });
+    expect(one.indexing).toMatchObject({ indexedWeek: 1, waiting: 2 });
+    const two = await boardSummary(since, now, { websiteId: site2 });
+    expect(two.draftsToday).toEqual({ count: 0, avgMs: null });
+    expect(two.indexing).toMatchObject({ indexedWeek: 0, waiting: 0 });
+    expect((await boardSummary(since, now, { websiteId: site1, moduleKey: 'tigram-writer' })).draftsToday.count).toBe(0);
+    expect((await boardSummary(since, now, { q: 'Peter' })).draftsToday.count).toBe(1);
+    expect((await boardSummary(since, now, { q: 'Nobody' })).draftsToday.count).toBe(0);
+  });
+
+  it('the summary address takes the board’s filters and refuses odd ones', async () => {
+    const { GET } = await import('../../app/api/tasks/summary/route');
+    const ask = (query: string) => GET(new Request(`http://127.0.0.1:3000/api/tasks/summary?${query}`, { headers: { host: '127.0.0.1:3000' } }));
+    const ok = await ask(`websiteId=${site2}`);
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).draftsToday.count).toBe(0);
+    expect((await ask(`websiteId=${'x'.repeat(41)}`)).status).toBe(400);
   });
 
   it('the side menu: the counts, the websites (most articles first) and the status', async () => {

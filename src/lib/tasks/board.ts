@@ -6,7 +6,7 @@ import { allowedSlots, getRateState } from '../chatgpt/rate';
 import { languageName } from '../chatgpt/language';
 import { isRunnableModuleKey, moduleShortName, statusGroup } from '../domain';
 import { parseJson } from '../json';
-import { statusCountsSql, taskListQuerySchema } from './query';
+import { filterSql, statusCountsSql, taskListQuerySchema, type TaskListQuery } from './query';
 import { stageEstimates } from './timeline';
 import { buckets, photoSummary, type Buckets } from './board-view';
 
@@ -21,12 +21,19 @@ async function statusBuckets(): Promise<Buckets> {
 }
 
 export interface BoardSummary {
+  /**
+   * Every website, whatever the board's filters (the side menu's number). The cards count with the list's own filters
+   * (`listTasks` with `view: 'board'`); this says how many are outside them (“4 need you on other websites”).
+   */
   counts: Buckets;
   /** ChatGPT answers being written right now (one per busy ChatGPT tab). */
   chatgptBusy: number;
-  /** WordPress drafts made since `since` (the start of the owner's day), and their usual time from start to draft. */
+  /**
+   * WordPress drafts made since `since` (the start of the owner's day), and their usual time from start to draft; with
+   * the board's filters (website, writer, search).
+   */
   draftsToday: { count: number; avgMs: number | null };
-  /** Workflow posts Google confirmed as indexed in the last 7 days, and the requests still waiting for Google. */
+  /** Workflow posts Google confirmed as indexed in the last 7 days, and the requests still waiting for Google (of the chosen website). */
   indexing: { indexedWeek: number; waiting: number; searchConsole: boolean };
   worker: 'online' | 'stale' | 'offline';
   /** Articles that may run at once now, and ChatGPT's slow-down after “too many requests” (until when, why). */
@@ -34,29 +41,32 @@ export interface BoardSummary {
   backoff: { until: string; reason: string | null } | null;
 }
 
-export async function boardSummary(since: Date, now = new Date()): Promise<BoardSummary> {
+/** The board's filters that the summary follows (the tab does not matter: each card is a tab of its own). */
+export type BoardFilter = Pick<TaskListQuery, 'websiteId' | 'moduleKey' | 'q'>;
+
+export async function boardSummary(since: Date, now = new Date(), filter: BoardFilter = {}): Promise<BoardSummary> {
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
+  const drafts = taskListQuerySchema.parse({ websiteId: filter.websiteId, moduleKey: filter.moduleKey, q: filter.q, group: 'draft' });
+  const ofSite = filter.websiteId ? { workflow: { websiteId: filter.websiteId } } : {};
   const [counts, chatgptBusy, candidates, indexedWeek, waiting, worker, slots, rate] = await Promise.all([
     statusBuckets(),
     db.queueJob.count({ where: { queue: 'chatgpt', status: 'ACTIVE' } }),
     // A draft made today was last updated today: the list index finds those few rows without reading any article.
-    db.$queryRaw<{ id: string }[]>(
-      Prisma.sql`SELECT "id" FROM "ArticleTask" INDEXED BY "ArticleTask_list_idx" WHERE "status" IN ('DRAFT_CREATED', 'COMPLETED') AND "updatedAt" >= ${since.getTime()}`,
-    ),
-    db.workflowKeyword.count({ where: { status: 'INDEXED', updatedAt: { gte: weekAgo } } }),
-    db.workflowKeyword.count({ where: { status: 'INDEXING_REQUESTED' } }),
+    db.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT "id" FROM "ArticleTask" INDEXED BY "ArticleTask_list_idx" ${filterSql(drafts, true, [Prisma.sql`"updatedAt" >= ${since.getTime()}`])}`),
+    db.workflowKeyword.count({ where: { status: 'INDEXED', updatedAt: { gte: weekAgo }, ...ofSite } }),
+    db.workflowKeyword.count({ where: { status: 'INDEXING_REQUESTED', ...ofSite } }),
     getWorkerHealth(now),
     allowedSlots(db, now),
     getRateState(),
   ]);
-  const drafts = candidates.length
+  const made = candidates.length
     ? (await db.articleTask.findMany({ where: { id: { in: candidates.map((c) => c.id) } }, select: { startedAt: true, wpDraftAt: true } })).filter((t) => t.wpDraftAt && t.wpDraftAt >= since)
     : [];
-  const times = drafts.flatMap((t) => (t.startedAt && t.wpDraftAt && t.wpDraftAt > t.startedAt ? [t.wpDraftAt.getTime() - t.startedAt.getTime()] : []));
+  const times = made.flatMap((t) => (t.startedAt && t.wpDraftAt && t.wpDraftAt > t.startedAt ? [t.wpDraftAt.getTime() - t.startedAt.getTime()] : []));
   return {
     counts,
     chatgptBusy,
-    draftsToday: { count: drafts.length, avgMs: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null },
+    draftsToday: { count: made.length, avgMs: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null },
     indexing: { indexedWeek, waiting, searchConsole: readKey() !== null },
     worker: worker.state,
     slots,

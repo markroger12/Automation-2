@@ -164,6 +164,14 @@ export function buckets(byStatus: Record<string, number>): Buckets {
   return b;
 }
 
+/** The board's tabs and filter groups. */
+export type BoardGroup = 'all' | 'running' | 'needs' | 'draft' | 'queued' | 'review' | 'paused' | 'failed' | 'cancelled';
+
+/** How many articles a tab of the board shows, from the counts of each kind (“Review / approval” has both). */
+export function groupTotal(b: Buckets, group: BoardGroup): number {
+  return group === 'review' ? b.approvals + b.review : b[group];
+}
+
 /** “2 approvals · 1 review” (the Needs you card): the largest parts first, at most two. */
 export function needsLine(b: Pick<Buckets, 'approvals' | 'review' | 'paused' | 'failed'>): string {
   const parts = [

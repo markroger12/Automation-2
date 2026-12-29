@@ -11,6 +11,19 @@ export interface BackupManifest {
   appVersion: string;
 }
 
+/**
+ * A backup's folder: `<time>-<reason>`, as every backup has been named since backups exist. The other folders in
+ * `data\backups` are not backups and are never listed, cleaned or deleted here: `deleted-articles` (reports of deleted
+ * articles) and `migrations` (what undoes an older update).
+ */
+const BACKUP_FOLDER = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[\w-]+$/;
+export const isBackupFolderName = (name: string): boolean => BACKUP_FOLDER.test(name);
+
+/** The backups the app makes before an update (the owner's own backups are `dashboard` or `manual`). */
+export const AUTOMATIC_REASON = 'pre-migrate';
+/** Owner decision 2026-12-29: of the automatic backups, the newest 3 are kept; the owner's own are never removed. */
+export const KEEP_AUTOMATIC_BACKUPS = 3;
+
 function stamp(date = new Date()): string {
   return date.toISOString().replace(/[:.]/g, '-');
 }
@@ -96,14 +109,54 @@ export function removeIncompleteBackups(minAgeMs = 2 * 60_000): { removed: strin
   const out = { removed: [] as string[], freedBytes: 0 };
   if (!fs.existsSync(root)) return out;
   for (const d of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!d.isDirectory()) continue;
+    if (!d.isDirectory() || !isBackupFolderName(d.name)) continue;
     const dir = safeJoin(root, d.name);
     if (fs.existsSync(path.join(dir, 'manifest.json'))) continue;
     if (Date.now() - fs.statSync(dir).mtimeMs < minAgeMs) continue;
     const db = path.join(dir, 'app.db');
     if (fs.existsSync(db) && isCompleteSqliteFile(db)) continue;
-    out.freedBytes += removePartial(dir);
+    const freed = removePartial(dir);
+    if (freed === 0 && fs.existsSync(dir)) continue; // nothing of a backup in it
+    out.freedBytes += freed;
     out.removed.push(d.name);
+  }
+  return out;
+}
+
+function folderBytes(dir: string): number {
+  let n = 0;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) n += e.isDirectory() ? folderBytes(path.join(dir, e.name)) : fileSize(path.join(dir, e.name));
+  return n;
+}
+
+/** The finished automatic backups, newest first. */
+function automaticBackups() {
+  const when = (b: { name: string; manifest: BackupManifest | null }) => Date.parse(b.manifest?.createdAt ?? '') || 0;
+  return listBackups()
+    .filter((b) => isBackupFolderName(b.name) && b.manifest?.reason === AUTOMATIC_REASON)
+    .sort((a, b) => when(b) - when(a) || b.name.localeCompare(a.name));
+}
+
+/** What removing the automatic backups after the newest `keep` would free (to see whether the next backup then fits). */
+export function automaticBackupsBeyond(keep: number): number {
+  return automaticBackups()
+    .slice(keep)
+    .reduce((n, b) => n + folderBytes(safeJoin(dataPaths.backups(), b.name)), 0);
+}
+
+/**
+ * Owner decision 2026-12-29 (“keep newest 3”): the automatic backups made before updates pile up (one full copy of
+ * the data per update, which filled the owner's drive); only the newest `keep` finished ones stay. Backups the owner
+ * made (Logs / Diagnostics, `npm run db:backup`), unfinished ones and other folders are never removed here.
+ */
+export function pruneAutomaticBackups(keep = KEEP_AUTOMATIC_BACKUPS): { removed: string[]; freedBytes: number } {
+  const out = { removed: [] as string[], freedBytes: 0 };
+  for (const b of automaticBackups().slice(Math.max(1, keep))) {
+    const dir = safeJoin(dataPaths.backups(), b.name);
+    const bytes = folderBytes(dir);
+    fs.rmSync(dir, { recursive: true, force: true });
+    out.freedBytes += bytes;
+    out.removed.push(b.name);
   }
   return out;
 }
@@ -154,7 +207,7 @@ export function listBackups(): { name: string; manifest: BackupManifest | null; 
   if (!fs.existsSync(dataPaths.backups())) return [];
   return fs
     .readdirSync(dataPaths.backups(), { withFileTypes: true })
-    .filter((d) => d.isDirectory())
+    .filter((d) => d.isDirectory() && (isBackupFolderName(d.name) || fs.existsSync(path.join(dataPaths.backups(), d.name, 'manifest.json'))))
     .map((d) => {
       const dir = path.join(dataPaths.backups(), d.name);
       let manifest: BackupManifest | null = null;

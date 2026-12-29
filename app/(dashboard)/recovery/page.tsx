@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { db } from '@/lib/db';
 import { RUNNING_STATUSES } from '@/lib/domain';
-import { backupSpace, formatBytes, listBackups } from '@/lib/backup';
+import { backupSpace, formatBytes, KEEP_AUTOMATIC_BACKUPS, listBackups } from '@/lib/backup';
 import { inDesktopApp } from '@/lib/runtime';
 import { Card, Chip, EmptyState, PageHeader, StatusChip, formatDateTime, formatRelative } from '@/components/ui';
 import { DeleteBackupButton, IncidentActions, StalledTaskActions } from './actions';
@@ -153,7 +153,7 @@ export default async function RecoveryPage() {
       <Card
         title={`Local backups (${backups.length}${backups.length ? `, ${formatBytes(space.backupsBytes)}` : ''})`}
         className="mt-6"
-        description={`Each backup is a full copy of your data; one is made before every app update that changes the data. Create one yourself from Logs / Diagnostics${inDesktopApp() ? '' : ' or `npm run db:backup -- --media`'}. ${space.free === null ? '' : `The drive has ${formatBytes(space.free)} free; the next backup needs about ${formatBytes(space.needed)}.`}`}
+        description={`Each backup is a full copy of your data; one is made before every app update that changes the data. Of those, the newest ${KEEP_AUTOMATIC_BACKUPS} are kept and older ones are removed at the next start; backups you make yourself stay until you delete them. Create one yourself from Logs / Diagnostics${inDesktopApp() ? '' : ' or `npm run db:backup -- --media`'}. ${space.free === null ? '' : `The drive has ${formatBytes(space.free)} free; the next backup needs about ${formatBytes(space.needed)}.`}`}
         padded={false}
       >
         {space.free !== null && space.free < space.needed ? (

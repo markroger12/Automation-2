@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { db } from '../db';
 import { DRAFT_STATUSES, PAUSED_STATUSES, REVIEW_STATUSES, RUNNING_STATUSES, isRunnableModuleKey, statusGroup, type StatusGroup } from '../domain';
 import { parseJson, stringArray } from '../json';
+import { sourceLine, stepInfo, type StepInfo } from './board-view';
 
 export const taskListQuerySchema = z.object({
-  group: z.enum(['all', 'queued', 'running', 'review', 'paused', 'draft', 'failed', 'cancelled', 'active']).default('all'),
+  group: z.enum(['all', 'queued', 'running', 'review', 'paused', 'draft', 'failed', 'cancelled', 'active', 'needs']).default('all'),
   websiteId: z.string().max(40).optional(),
   moduleKey: z.string().max(80).optional(),
   q: z.string().max(200).optional(),
@@ -17,6 +18,8 @@ export const taskListQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).max(100000).default(0),
   from: z.string().optional(),
   to: z.string().optional(),
+  /** `board`: the New UI Article Queue also gets each row's step (“Images 9/17”) and source line. */
+  view: z.enum(['list', 'board']).default('list'),
 });
 export type TaskListQuery = z.output<typeof taskListQuerySchema>;
 
@@ -38,6 +41,9 @@ export function groupWhere(group: TaskListQuery['group']): Prisma.ArticleTaskWhe
       return { status: 'CANCELLED' };
     case 'active':
       return { status: { notIn: ['COMPLETED', 'CANCELLED', 'DRAFT_CREATED'] } };
+    // Owner request 2026-12-29 (the New UI Article Queue): everything waiting for the owner in one tab.
+    case 'needs':
+      return { status: { in: [...REVIEW_STATUSES, ...PAUSED_STATUSES, 'FAILED'] } };
     default:
       return {};
   }
@@ -87,6 +93,9 @@ export interface TaskListRow {
   job: { status: string; owner: string | null; runAt: string; attempts: number; error: string | null; queue: string } | null;
   chatgpt: { status: string; tab: string | null; runAt: string; errorCode: string | null } | null;
   reviewReasons: string[];
+  /** With `view: 'board'` only. */
+  step?: StepInfo;
+  sourceLine?: string;
 }
 
 /** The statuses a tab shows: `in` (only these), `notIn` (all but these) or every status. */
@@ -175,6 +184,7 @@ export async function listTasks(query: TaskListQuery): Promise<{ rows: TaskListR
           createdAt: true,
           updatedAt: true,
           reviewReasons: true,
+          campaignRowId: true,
           website: { select: { name: true } },
         },
       })
@@ -189,7 +199,14 @@ export async function listTasks(query: TaskListQuery): Promise<{ rows: TaskListR
         select: { taskId: true, queue: true, status: true, lockedBy: true, claimedByTab: true, runAt: true, attempts: true, error: true, errorCode: true },
       })
     : [];
-  const counts: Record<string, number> = { all: 0, queued: 0, running: 0, review: 0, paused: 0, draft: 0, failed: 0, cancelled: 0 };
+  const board = query.view === 'board' && ids.length > 0;
+  const [stages, campaignRows] = board
+    ? await Promise.all([
+        db.articleStage.findMany({ where: { taskId: { in: ids } }, orderBy: { position: 'asc' }, select: { taskId: true, key: true, label: true, status: true } }),
+        db.campaignRow.findMany({ where: { id: { in: tasks.flatMap((t) => (t.campaignRowId ? [t.campaignRowId] : [])) } }, select: { id: true, line: true } }),
+      ])
+    : [[], []];
+  const counts: Record<string, number> = { all: 0, queued: 0, running: 0, review: 0, paused: 0, draft: 0, failed: 0, cancelled: 0, needs: 0 };
   let total = 0;
   for (const g of grouped) {
     const n = Number(g.n);
@@ -197,6 +214,7 @@ export async function listTasks(query: TaskListQuery): Promise<{ rows: TaskListR
     counts.all += n;
     if (inGroup(query.group, g.status)) total += n;
   }
+  counts.needs = counts.review + counts.paused + counts.failed;
   const rows: TaskListRow[] = tasks.map((t) => {
     const article = jobs.find((j) => j.taskId === t.id && j.queue === 'article');
     const chat = jobs.find((j) => j.taskId === t.id && j.queue === 'chatgpt');
@@ -230,6 +248,15 @@ export async function listTasks(query: TaskListQuery): Promise<{ rows: TaskListR
       reviewReasons: parseJson<string[]>(t.reviewReasons, []),
       job: article ? { status: article.status, owner: article.lockedBy, runAt: article.runAt.toISOString(), attempts: article.attempts, error: article.error, queue: article.queue } : null,
       chatgpt: chat ? { status: chat.status, tab: chat.claimedByTab, runAt: chat.runAt.toISOString(), errorCode: chat.errorCode } : null,
+      ...(board
+        ? {
+            step: stepInfo(
+              stages.filter((st) => st.taskId === t.id),
+              t.stage,
+            ),
+            sourceLine: sourceLine(t.source, campaignRows.find((r) => r.id === t.campaignRowId)?.line ?? null),
+          }
+        : {}),
     };
   });
   return { rows, total, counts };

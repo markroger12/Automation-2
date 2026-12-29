@@ -96,7 +96,9 @@ describe('a lock left behind by a worker that is gone', () => {
     child.kill();
     await exited(child);
     expect(processFacts(child.pid!)?.commandLine ?? null).toBeNull();
-  });
+    // Two lookups, and on Windows each may take up to 20 s (PowerShell, src/worker/lock.ts). The first one on a fresh
+    // Windows machine is slow: 3–6 s on the CI runner, and over 20 s once (run 52608226907), more than the default limit.
+  }, 45_000);
 
   it('takes over a lock whose PID now belongs to another program, and leaves that program alone', async () => {
     const file = tmpLock();

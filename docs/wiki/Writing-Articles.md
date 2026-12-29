@@ -13,9 +13,12 @@
 
 The **Article Queue** shows what is running and what waits for you, live. Filter by state (Queued, Running, Review / approval, Paused, Drafts, Failed, Cancelled), website and writer, search by keyword, and use **Retry**, **Cancel** or the bin on each row — or select several rows for the same actions.
 
-![Article Queue](images/queue.webp)
+In the **New UI** the queue is a board (below): **All | Running | Needs You | Drafts**, four cards, the list with each article's step (“Images 8 / 17”), and a panel on the right with the chosen article's photo, numbers and every step with its time. Click an article to see it there, double-click to open it. In **Legacy** it is the list as before. More on [New UI and Legacy](New-UI-and-Legacy).
 
-- Each row shows the article's step, a progress bar, the worker / ChatGPT tab and when it was updated.
+![Article Queue in the New UI](images/queue.webp)
+
+- Each row shows the article's step, a progress bar and when it was updated (Legacy also shows the worker / ChatGPT tab).
+- **Needs You** (New UI) lists everything waiting for you: approvals, reviews, a sign-in or pause, and failed articles.
 - A stopped article says why and what to do next (for example *Check Logs for details, then Retry*).
 - Coming back from an article keeps your filters, page and scroll position.
 - **Regenerate step…** (select several rows): choose one step, for example *Fact check*, *Images* or *Article*, and it runs again for every selected article, with the steps that depend on it, as **Regenerate** does on the article page. The window says how many of the selected articles have reached that step; the others are skipped, with the reason in the message. Earlier results stay in each article's history.

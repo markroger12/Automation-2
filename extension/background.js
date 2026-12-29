@@ -15,7 +15,7 @@
  */
 'use strict';
 
-const EXTENSION_VERSION = '3.5.12';
+const EXTENSION_VERSION = '3.5.13';
 const DEFAULT_SERVER = 'http://localhost:3000';
 const CAPABILITIES = ['claim', 'progress', 'complete', 'fail', 'release', 'reconcile', 'attachments', 'images', 'gallery', 'multi-tab', 'continue-generating', 'outbox', 'gsc-request-indexing'];
 
@@ -314,6 +314,27 @@ function tabState(tabId) {
   return tabs.get(tabId);
 }
 
+/**
+ * ChatGPT's home page, also with parameters (a new chat): ?hints=search opens it with the Web search tool switched on.
+ */
+const NEW_CHAT_URL = /^https:\/\/chatgpt\.com\/?(?:\?[^#]*)?$/;
+
+/**
+ * The address of a new chat. Research that must search the web (Safe Bio Writer, owner report 2026-12-29) opens it
+ * with ChatGPT's Web search tool switched on: ChatGPT reads ?hints=search on its home page when it is the only parameter.
+ * Another start page set by the owner (a custom GPT) is kept as it is.
+ */
+function newChatUrl(root, webSearch) {
+  if (!webSearch) return root;
+  try {
+    const u = new URL(root);
+    if (u.origin !== 'https://chatgpt.com' || u.pathname !== '/' || u.search || u.hash) return root;
+    return 'https://chatgpt.com/?hints=search';
+  } catch (e) {
+    return root;
+  }
+}
+
 function sameConversation(a, b) {
   try {
     const ua = new URL(a);
@@ -371,7 +392,7 @@ function waitReady(tabId, timeoutMs, expectedUrl) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('ChatGPT tab did not load within ' + Math.round(timeoutMs / 1000) + 's')), timeoutMs);
     t.waiters.push((url) => {
-      if (expectedUrl && !sameConversation(url, expectedUrl) && !/^https:\/\/chatgpt\.com\/?$/.test(expectedUrl)) return false;
+      if (expectedUrl && !sameConversation(url, expectedUrl) && !NEW_CHAT_URL.test(expectedUrl)) return false;
       clearTimeout(timer);
       resolve(true);
       return true;
@@ -382,7 +403,7 @@ function waitReady(tabId, timeoutMs, expectedUrl) {
 function targetUrl(job, currentUrl) {
   const root = serverCfg.chatgptUrl || 'https://chatgpt.com/';
   if (job.reconcile && job.reconcile.conversationUrl) return job.reconcile.conversationUrl;
-  if (job.newChat || !job.conversationUrl) return root;
+  if (job.newChat || !job.conversationUrl) return newChatUrl(root, job.webSearch);
   return job.conversationUrl;
 }
 
@@ -396,7 +417,7 @@ async function runOnTab(tabId, job) {
   await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => {});
   try {
     const target = targetUrl(job, t.url);
-    const isRoot = /^https:\/\/chatgpt\.com\/?$/.test(target);
+    const isRoot = NEW_CHAT_URL.test(target);
     // After the page stopped working (no composer / no Send button) the next job gets a freshly loaded page, even
     // in the same conversation: before 3.2.5 every retry ran on the same stuck page (owner report).
     const fresh = t.freshPage;

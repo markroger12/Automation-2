@@ -17,7 +17,7 @@
   if (window.__basContentLoaded) return;
   window.__basContentLoaded = true;
 
-  const EXTENSION_VERSION = '3.5.12';
+  const EXTENSION_VERSION = '3.5.13';
   const A = globalThis.BASAdapter;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -114,7 +114,9 @@
     for (let attempt = 1; attempt <= 3; attempt++) {
       const composer = A.findComposer();
       if (!composer) throw new JobError('ERROR', `Chat composer not found (text boxes on the page: ${A.composerDiagnostics()}).`, { pageStuck: true });
-      A.clearComposer(composer);
+      // An empty box is left as it is: “delete” in an empty box can take away the tool ChatGPT shows under it (the
+      // Web search of a research chat, opened with ?hints=search).
+      if (String(A.composerText(composer) || '').trim()) A.clearComposer(composer);
       for (const chip of A.pastedTextChips()) {
         const remove = chip.querySelector('button');
         if (remove) remove.click();
@@ -852,6 +854,7 @@
       progress('typing the prompt');
       typed = true;
       await typeAndVerify(job.prompt);
+      if (job.webSearch) progress(A.webSearchChip() ? 'Web search is switched on for this research' : 'the Web search tool was not seen under the message box (ChatGPT may still search; the answer is checked)');
       await attachFiles(job, config);
       checkCancelled();
       const confirm = await chrome.runtime.sendMessage({ type: 'pre-send-check', jobId: job.id });

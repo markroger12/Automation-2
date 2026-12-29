@@ -28,7 +28,8 @@ This step is RESEARCH ONLY. Do not write an article.
 ${STANDING_RULES}
 
 # Instructions
-1. Search the web now, with at least 6 different queries: the full name in quotes, name variants (maiden/married names), the name + the famous relative, the name + the relation, and the name + "interview", "memoir", "obituary". Never rely on one query.
+1. Use your web search tool now and run at least 6 different searches: the full name in quotes, name variants (maiden/married names), the name + the famous relative, the name + the relation, and the name + "interview", "memoir", "obituary". Never rely on one query. Open the pages you cite.
+   If you cannot search the web in this chat, do not answer from memory and do not give a verdict: answer only with the JSON block, "searches_run": 0 and an empty "facts" list.
 2. Identity first: who is this exactly? Is the relationship to the famous person confirmed, and by which sources? Are there other people with the same name that websites mix up?
 3. Collect facts, one per entry, each with the page you opened. For each of these give a sourced value, or list it under "not_documented": full name, birth year or date, birthplace, parents, siblings, spouse/partner, adult children, occupation, education, death (if any), public appearances (TV, books, podcasts).
 4. The person's own words: up to 5 public quotes, word for word, with outlet and year (as facts of type "quote").
@@ -56,10 +57,11 @@ Answer with ONE \`\`\`json code block and nothing else, exactly in this shape:
  "unique_facts": [""],
  "privacy_flags": [""],
  "verdict": "WRITE | SHORT | SKIP",
- "verdict_reason": ""
+ "verdict_reason": "",
+ "searches_run": 0
 }
 \`\`\`
-"confirmations" = how many independent reliable sources say the same (bio farms that copy each other do not count). Use only URLs you opened. Do not invent URLs.`;
+"confirmations" = how many independent reliable sources say the same (bio farms that copy each other do not count). "searches_run" = how many web searches you actually ran for this answer. Use only URLs you opened. Do not invent URLs.`;
 
 export const SAFE_TITLES_PROMPT = `Using ONLY the research above (the fact sheet below), suggest titles for an article about {{keyword}}.
 

@@ -4,7 +4,7 @@ import { load } from 'cheerio';
 import { setupTestDb } from '../helpers/test-db';
 import { makeDriver } from '../helpers/drive';
 import { cannedAnswer } from '../helpers/fake-answers';
-import { applySafeGates, parseDossier, titleOverpromises, unreliableSource, type Dossier } from '@/modules/safe-bio-writer/dossier';
+import { applySafeGates, NO_FACTS_STOP, noWebSearch, parseDossier, titleOverpromises, unreliableSource, type Dossier } from '@/modules/safe-bio-writer/dossier';
 import { factCheckRewrote, parseSafeArticle, splitFactCheck } from '@/modules/safe-bio-writer/parsers';
 
 /**
@@ -96,6 +96,39 @@ describe('the research fact sheet and the safety rules (code, not ChatGPT, decid
     expect(stopsFor({ unique_facts: [] }).stops.join(' ')).toMatch(/Nothing new/);
     const thin = stopsFor({ facts: [fact('She appeared on TV.', 'appearance', 'https://www.people.com/a'), fact('She wrote a memoir.', 'career', 'https://www.people.com/b')] });
     expect(thin.stops.join(' ')).toMatch(/Only 1 reliable source website\(s\) \(at least 3 needed\)/);
+  });
+
+  it('owner report 2026-12-29: notices research done without a web search, never a real search that found little', () => {
+    const check = (over: Record<string, unknown>) => {
+      const text = researchAnswer(over);
+      return noWebSearch(parseDossier(text)!, text);
+    };
+    // The owner's answer (Tashera Simmons): no facts, SKIP because the searches “were not completed”.
+    const owners = check({
+      facts: [],
+      identity_confirmed: false,
+      news_hook: null,
+      unique_facts: [],
+      verdict: 'SKIP',
+      verdict_reason: 'Temporary editorial hold because the required six web searches and original source-page verification were not completed.',
+    });
+    expect(owners).toMatch(/^ChatGPT said it did not search the web \(“.*six web searches and original source-page verification were not completed/);
+    expect(check({ searches_run: 0 })).toBe('ChatGPT said it ran no web search for this answer.');
+    expect(check({ facts: [], news_hook: null, verdict_reason: 'I cannot browse the web in this chat' })).toMatch(/did not search the web/);
+    expect(check({ facts: [], news_hook: null })).toMatch(/no source page at all/);
+    // It searched: a normal answer, a search that found nothing reliable, a page it could not open among many sources.
+    expect(check({})).toBeNull();
+    expect(check({ searches_run: '7', facts: [], news_hook: null, verdict: 'SKIP', verdict_reason: 'no reliable source about this person' })).toBeNull();
+    expect(check({ searches_run: 8, verdict_reason: 'I could not browse two paywalled pages; the rest is sourced' })).toBeNull();
+    expect(parseDossier(researchAnswer({ searches_run: '6' }))!.searchesRun).toBe(6);
+    expect(parseDossier(researchAnswer())!.searchesRun).toBeNull();
+  });
+
+  it('a fact sheet without one sourced fact is the first stop, and marked as nothing to write from', () => {
+    const g = applySafeGates(parseDossier(researchAnswer({ searches_run: 6, facts: [fact('Her birthday is listed as 1 May.', 'birth', 'https://www.famousbirthdays.com/people/x.html')] }))!);
+    expect(g.empty).toBe(true);
+    expect(g.stops[0]).toBe(NO_FACTS_STOP);
+    expect(applySafeGates(parseDossier(researchAnswer())!).empty).toBe(false);
   });
 
   it('drops a title that promises a fact the research did not confirm', () => {
@@ -332,6 +365,132 @@ describe('Safe Bio Writer end to end (scripted ChatGPT)', () => {
     expect((await client.chatGPTResponse.findMany({ where: { taskId: task.id, stageKey: 'RESEARCH_DOSSIER' } })).length).toBe(1);
     const gate = JSON.parse((await client.articleStage.findFirstOrThrow({ where: { taskId: task.id, key: 'QUALITY_GATE' } })).outputJson ?? '{}');
     expect(gate.warnings.map((w: { message: string }) => w.message).join(' ')).toMatch(/Written anyway by the owner \(I have an interview with her coming\)/);
+  });
+
+  /** ChatGPT's research answers in turn (the last one repeats); what each research job asked of the tab. */
+  function researchInTurn(answers: string[]) {
+    const claims: { newChat: boolean; webSearch: boolean }[] = [];
+    const titles: { newChat: boolean }[] = [];
+    let n = 0;
+    const { drive } = makeDriver(
+      client,
+      (stageKey, prompt, language, keyword) => {
+        if (stageKey === 'RESEARCH_DOSSIER') return answers[Math.min(n++, answers.length - 1)];
+        if (stageKey === 'TITLES') return TITLES;
+        if (stageKey === 'ARTICLE') return ARTICLE;
+        if (stageKey === 'FACT_CHECK') return CHECKED;
+        return cannedAnswer(stageKey, prompt, language, keyword);
+      },
+      {
+        onClaim: (p) => {
+          if (p.stageKey === 'RESEARCH_DOSSIER') claims.push({ newChat: p.newChat, webSearch: Boolean(p.webSearch) });
+          if (p.stageKey === 'TITLES') titles.push({ newChat: p.newChat });
+        },
+      },
+    );
+    return { drive, claims, titles, set: (next: string[]) => void ((answers = next), (n = 0)) };
+  }
+  const NO_SEARCH = researchAnswer({ facts: [], identity_confirmed: false, news_hook: null, unique_facts: [], verdict: 'SKIP', verdict_reason: 'Temporary editorial hold because the required six web searches and original source-page verification were not completed.' });
+
+  it('owner report 2026-12-29: ChatGPT did not search → asked again by itself in a new chat with Web search on; the article goes on once it searches', async () => {
+    const r = researchInTurn([NO_SEARCH, researchAnswer({ searches_run: 9 })]);
+    const create = await import('@/lib/tasks/create');
+    const { task } = await create.createArticleTask({ moduleKey: 'safe-bio-writer', keyword: 'Tashera Simmons', websiteId: siteEn, idempotencyKey: 'safe:no-search-1' }, { source: 'SINGLE' });
+    const final = await r.drive(task.id);
+    expect(final.status).toBe('LOGIN_REQUIRED');
+    // Every research prompt opened a new chat with Web search; the titles started a plain new chat (ChatGPT keeps a
+    // chosen tool for the next message of a chat), and the article followed there.
+    expect(r.claims).toEqual([
+      { newChat: true, webSearch: true },
+      { newChat: true, webSearch: true },
+    ]);
+    expect(r.titles).toEqual([{ newChat: true }]);
+    const later = await client.chatGPTResponse.findMany({ where: { taskId: task.id, stageKey: { in: ['TITLES', 'ARTICLE'] } } });
+    expect(later.map((x) => x.renderedPrompt.includes('"facts"')).every(Boolean)).toBe(true);
+    const research = await client.chatGPTResponse.findMany({ where: { taskId: task.id, stageKey: 'RESEARCH_DOSSIER' }, orderBy: { createdAt: 'asc' } });
+    expect(research.map((x) => x.status)).toEqual(['REJECTED', 'COMPLETED']);
+    expect(research[0].error).toMatch(/^No web search: ChatGPT said it did not search the web/);
+    expect(research[0].renderedPrompt).toContain('Use your web search tool now');
+    expect(research[0].renderedPrompt).toContain('"searches_run": 0');
+    // No research stop for the owner to decide on.
+    expect((JSON.parse(final.reviewReasons) as string[]).filter((x) => x.startsWith('Safe Bio Writer:'))).toEqual([]);
+  });
+
+  it('ChatGPT never searches: after the retries the article stops with what to check in ChatGPT; Retry researches again', async () => {
+    const r = researchInTurn([NO_SEARCH]);
+    const create = await import('@/lib/tasks/create');
+    const { task } = await create.createArticleTask({ moduleKey: 'safe-bio-writer', keyword: 'Kelis Rogers Mother', websiteId: siteEn, idempotencyKey: 'safe:no-search-2' }, { source: 'SINGLE' });
+    let final = await r.drive(task.id);
+    expect(final.status).toBe('FAILED');
+    expect(final.message).toMatch(/^ChatGPT did not search the web for this person \(3 tries, each in a new chat with Web search switched on\)/);
+    expect(final.nextAction).toMatch(/click \+ and check that “Web search” is there.*then press Retry/);
+    expect(r.claims).toHaveLength(3);
+    expect(r.claims.every((c) => c.newChat && c.webSearch)).toBe(true);
+    r.set([researchAnswer({ searches_run: 6 })]);
+    const lifecycle = await import('@/lib/tasks/lifecycle');
+    await lifecycle.retryTask(task.id);
+    final = await r.drive(task.id);
+    expect(final.status).toBe('LOGIN_REQUIRED');
+    expect(r.claims).toHaveLength(4);
+  });
+
+  it('a research with no sourced fact is never written, also with the owner’s approval (Fred Levy); Retry researches again instead of reading the same answer', async () => {
+    const empty = researchAnswer({ searches_run: 6, facts: [], news_hook: null, verdict: 'SKIP', verdict_reason: 'no reliable source names him' });
+    const r = researchInTurn([empty]);
+    const create = await import('@/lib/tasks/create');
+    const { task } = await create.createArticleTask({ moduleKey: 'safe-bio-writer', keyword: 'Fred Levy', websiteId: siteEn, idempotencyKey: 'safe:empty' }, { source: 'SINGLE' });
+    let final = await r.drive(task.id);
+    expect(final.status).toBe('NEEDS_REVIEW');
+    expect(final.message).toContain(`Not written: ${NO_FACTS_STOP}`);
+    expect(final.nextAction).toMatch(/^Press Retry to research again/);
+    const actions = await import('@/lib/tasks/actions');
+    await expect(actions.overrideQuality(task.id, { reason: 'Write it anyway' })).rejects.toThrow(/nothing to write the article from/);
+    expect(await client.chatGPTResponse.count({ where: { taskId: task.id, stageKey: 'ARTICLE' } })).toBe(0);
+    // Retry: a new research (the earlier answer is kept as history), not the same answer read again. An article that
+    // stopped before this change has its research chat saved as the article's chat: the writing starts a new chat.
+    await client.articleTask.update({ where: { id: task.id }, data: { conversationUrl: 'https://chatgpt.com/c/99999999-2222-4333-8444-555555555555' } });
+    r.set([researchAnswer({ searches_run: 6 })]);
+    const lifecycle = await import('@/lib/tasks/lifecycle');
+    await lifecycle.retryTask(task.id);
+    final = await r.drive(task.id);
+    expect(final.status).toBe('LOGIN_REQUIRED');
+    const research = await client.chatGPTResponse.findMany({ where: { taskId: task.id, stageKey: 'RESEARCH_DOSSIER' }, orderBy: { createdAt: 'asc' } });
+    expect(research.map((x) => x.status)).toEqual(['SUPERSEDED', 'COMPLETED']);
+    expect(r.titles).toEqual([{ newChat: true }]);
+  });
+
+  it('the research prompt as shipped before (v1) is upgraded; an edited one is kept', async () => {
+    const { SAFE_RESEARCH_PROMPT } = await import('@/modules/safe-bio-writer/prompts');
+    const { findPromptDefault } = await import('@/modules/prompt-defaults');
+    const { promptHash, seedPrompt } = await import('@/lib/prompts/seed');
+    const def = findPromptDefault('safe-bio-writer', 'RESEARCH_DOSSIER')!;
+    // v1: “Search the web now…”, without the searches_run field.
+    const v1 = SAFE_RESEARCH_PROMPT.replace(
+      /1\. Use your web search tool now and run at least 6 different searches: (.*?) Never rely on one query\. Open the pages you cite\.\n {3}If you cannot search[^\n]*/,
+      '1. Search the web now, with at least 6 different queries: $1 Never rely on one query.',
+    )
+      .replace(' "verdict_reason": "",\n "searches_run": 0\n}', ' "verdict_reason": ""\n}')
+      .replace(' "searches_run" = how many web searches you actually ran for this answer.', '');
+    expect(def.version).toBe(2);
+    expect(def.previousHashes).toContain(promptHash(v1));
+    const where = { moduleKey_stageKey: { moduleKey: 'safe-bio-writer', stageKey: 'RESEARCH_DOSSIER' } };
+    const before = await client.promptTemplate.findUniqueOrThrow({ where });
+    await client.promptTemplate.update({ where, data: { content: v1, defaultVersion: 1, customized: false } });
+    expect(await seedPrompt(client, def)).toBe('upgraded');
+    expect((await client.promptTemplate.findUniqueOrThrow({ where })).content).toBe(SAFE_RESEARCH_PROMPT);
+    await client.promptTemplate.update({ where, data: { content: `${v1}\nMy own line.`, defaultVersion: 1, customized: true } });
+    expect(await seedPrompt(client, def)).toBe('kept-customized');
+    await client.promptTemplate.update({ where, data: { content: before.content, defaultVersion: before.defaultVersion, customized: before.customized } });
+  });
+
+  it('a stop from before this change that names “0 reliable source websites” cannot be written anyway either', async () => {
+    const r = researchInTurn([researchAnswer({ searches_run: 6, facts: [], news_hook: null })]);
+    const create = await import('@/lib/tasks/create');
+    const { task } = await create.createArticleTask({ moduleKey: 'safe-bio-writer', keyword: 'Nadia Old Stop', websiteId: siteEn, idempotencyKey: 'safe:old-stop' }, { source: 'SINGLE' });
+    await r.drive(task.id);
+    await client.articleStage.updateMany({ where: { taskId: task.id, key: 'RESEARCH_DOSSIER' }, data: { error: 'Not written: Only 0 reliable source website(s) (at least 3 needed): too thin for a useful article.' } });
+    const actions = await import('@/lib/tasks/actions');
+    await expect(actions.overrideQuality(task.id, { reason: 'Write it anyway' })).rejects.toThrow(/nothing to write the article from/);
   });
 
   it('one person, one website: the same person on another of your websites stops before any prompt', async () => {

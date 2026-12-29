@@ -50,6 +50,8 @@ export interface Dossier {
   privacyFlags: string[];
   verdict: Verdict;
   verdictReason: string;
+  /** How many web searches ChatGPT says it ran (research prompt v2); null when the answer does not say. */
+  searchesRun: number | null;
 }
 
 export interface RejectedFact {
@@ -168,7 +170,57 @@ export function parseDossier(text: string): Dossier | null {
     privacyFlags: list(raw.privacy_flags).map(str).filter(Boolean),
     verdict,
     verdictReason: str(raw.verdict_reason),
+    searchesRun: searchesRunOf(raw.searches_run ?? raw.searchesRun ?? raw.web_searches),
   };
+}
+
+function searchesRunOf(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\s*\d+\s*$/.test(v) ? Number(v) : NaN;
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+}
+
+/**
+ * ChatGPT saying it did not (or could not) search the web. Owner report 2026-12-29: “SKIP — Temporary editorial hold
+ * because the required six web searches and original source-page verification were not completed”.
+ */
+const NO_SEARCH_SAID: RegExp[] = [
+  /\bsearch(?:es)?\b[^.\n]{0,80}?\b(?:were|was|have|has|had)\s+not\s+(?:yet\s+)?(?:been\s+)?(?:completed|done|run|performed|carried out|possible|available)/i,
+  /\b(?:cannot|can't|can not|could not|couldn't|unable to|not able to|did not|didn't)\s+(?:browse|search the (?:web|internet)|search online|run (?:the |any )?(?:web )?search(?:es)?|perform (?:the |any )?(?:web )?search(?:es)?|access the (?:web|internet))/i,
+  /\bwithout (?:web |internet |live )?(?:browsing|searching|search access|internet access|web access)\b/i,
+  /\b(?:no|not have|don't have|do not have)\s+(?:access to )?(?:a |the )?(?:web |internet |live )?(?:browsing|search)\s+(?:tool|access|capabilit)/i,
+  /\bweb search (?:is|was) (?:not available|unavailable|disabled|off)\b/i,
+];
+
+/** The sentence around a match, for the log (one line, at most 220 characters). */
+function sentenceAround(text: string, index: number): string {
+  const start = Math.max(text.lastIndexOf('.', index) + 1, text.lastIndexOf('\n', index) + 1, index - 160);
+  const ends = ['.', '\n'].map((c) => text.indexOf(c, index)).filter((i) => i >= 0);
+  const end = Math.min(ends.length ? Math.min(...ends) + 1 : text.length, index + 160);
+  return text.slice(start, end).replace(/\s+/g, ' ').replace(/^[\s"'“]+|[\s"'”]+$/g, '').slice(0, 220);
+}
+
+/** A fact or other entry with a real web address (http/https). */
+const hasUrl = (url: string): boolean => /^https?:\/\/[^\s/]+\.[^\s/]+/i.test(url);
+
+/**
+ * Did ChatGPT research without searching the web? The reason to research again, or null when it searched.
+ * - “searches_run”: 0 (research prompt v2: ChatGPT answers so when it cannot search);
+ * - it says so in the answer (and gave fewer than 3 facts with a source);
+ * - an answer without “searches_run” (an owner-edited prompt) with no source address at all.
+ * A real search that found little is not this: that is the research stop the owner decides on.
+ */
+export function noWebSearch(d: Dossier, text: string): string | null {
+  if (d.searchesRun === 0) return 'ChatGPT said it ran no web search for this answer.';
+  const sourced = d.facts.filter((f) => hasUrl(f.sourceUrl)).length;
+  if (sourced < MIN_SOURCES) {
+    for (const re of NO_SEARCH_SAID) {
+      const m = re.exec(text);
+      if (m) return `ChatGPT said it did not search the web (“${sentenceAround(text, m.index)}”).`;
+    }
+  }
+  const anyUrl = sourced > 0 || d.conflicts.some((c) => c.versions.some((v) => hasUrl(v.sourceUrl))) || hasUrl(d.newsHook?.sourceUrl ?? '');
+  if (d.searchesRun === null && !anyUrl) return 'ChatGPT gave no source page at all, so it most likely did not search the web.';
+  return null;
 }
 
 export interface GateResult {
@@ -181,11 +233,15 @@ export interface GateResult {
   stops: string[];
   /** A child: never written, whatever the owner chooses. */
   minor: boolean;
+  /** No fact with a source: nothing to write from, whatever the owner chooses (ChatGPT would refuse or invent). */
+  empty: boolean;
   notes: string[];
 }
 
 const HIGH_IMPACT: FactType[] = ['birth', 'family', 'death', 'money'];
 export const MIN_SOURCES = 3;
+/** The stop when not one fact has a source (the owner's “write anyway” cannot lift it). */
+export const NO_FACTS_STOP = 'The research has no fact with a source, so there is nothing to write the article from.';
 
 /** The code's decision on a dossier: which facts may be used, and whether the article may be written. */
 export function applySafeGates(d: Dossier): GateResult {
@@ -209,8 +265,11 @@ export function applySafeGates(d: Dossier): GateResult {
   else if (d.verdict === 'SHORT') stops.push(`ChatGPT's research verdict: SHORT — enough only for a short page or a section in a family article${d.verdictReason ? ` (${d.verdictReason})` : ''}.`);
   if (sources.length < MIN_SOURCES) stops.push(`Only ${sources.length} reliable source website(s) (at least ${MIN_SOURCES} needed): too thin for a useful article.`);
   if (!d.uniqueFacts.length) stops.push('Nothing new: the research found no fact, quote or timeline that typical pages about this person lack.');
+  // First: the one stop the owner's “write anyway” cannot lift.
+  const empty = !usable.length;
+  if (empty) stops.unshift(NO_FACTS_STOP);
   if (rejected.length) notes.push(`${rejected.length} fact(s) left out: no reliable or no second source.`);
-  return { usable, rejected, sources, stops, minor, notes };
+  return { usable, rejected, sources, stops, minor, empty, notes };
 }
 
 /** The facts the article may use, as the JSON the ARTICLE and FACT_CHECK prompts get. */

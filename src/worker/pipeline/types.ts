@@ -27,6 +27,12 @@ export interface AskOptions {
   expectGallery?: boolean;
   /** Distinguishes several prompts within one stage (e.g. humanizer batches). */
   part?: string;
+  /**
+   * Research that must search the web (Safe Bio Writer): every prompt opens a new chat with ChatGPT's Web search tool
+   * switched on (chatgpt.com/?hints=search). Like newChat, it is a side chat: ChatGPT keeps a chosen tool for the next
+   * message of a chat, so the article's later prompts do not go there.
+   */
+  webSearch?: boolean;
 }
 
 export type ChatGPTOutcome =

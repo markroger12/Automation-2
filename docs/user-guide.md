@@ -146,7 +146,10 @@ The **Ask** button in the top bar (also **Ctrl+K** → “Ask the help assistant
 - **Safe Bio Writer** (owner request 2026-12-20, after the research on Google's 2025–2026 updates): a person article that is researched first and fact-checked. Use it for celebrities' relatives and lesser-known people.
   - **Steps:**
     1. **One person, one website** — stops when another of your websites already has an article about this person (Google lists running several sites to hide scaled content as spam).
-    2. **Research with sources** — ChatGPT searches the web and returns a fact sheet: every fact with its source page, what is not documented, conflicts between sources, errors other sites repeat, privacy flags, and a verdict: WRITE, SHORT or SKIP.
+    2. **Research with sources** — ChatGPT searches the web and returns a fact sheet: every fact with its source page, what is not documented, conflicts between sources, errors other sites repeat, privacy flags, a verdict (WRITE, SHORT or SKIP) and how many searches it ran.
+       - Every research prompt opens a **new ChatGPT chat with Web search switched on** (the same as choosing **+ → Web search** yourself). The titles and the article are then written in a new plain chat, from the checked fact sheet.
+       - When ChatGPT answers without searching (for example "the six web searches were not completed", or no source page at all), the app does **not** stop for you: it puts that answer aside and asks again in a new Web search chat, as often as **Settings → Workflow & throughput → Automatic retries per stage** allows (2 by default, so 3 tries).
+       - Only when ChatGPT still does not search, the article stops as **Failed** with what to check: open ChatGPT, start a new chat, click **+** and check that **Web search** is there (if it is missing, switch it on in ChatGPT **Settings → Personalization**, or check your ChatGPT plan), then press **Retry**.
     3. **Titles** — only from the checked facts. A title that promises something the research did not confirm (net worth, age, marriage, children) is left out.
     4. **Article** — written only from the checked fact sheet: the answer first, what other pages lack (unique facts, the person's own words with outlet and year, a short timeline, corrections of common errors), an optional facts table (only checked rows), at most 3 optional FAQs, and a **Sources** list at the end. No keyword counts and no word count.
     5. **Fact check** — in a new ChatGPT chat, every sentence is checked against the sources. Unsupported sentences are removed; nothing may be added (a version that adds or rewrites is asked again).
@@ -161,8 +164,10 @@ The **Ask** button in the top bar (also **Ctrl+K** → “Ask the help assistant
     - the sources do not clearly confirm who this is or the family relation;
     - the verdict is SHORT or SKIP;
     - fewer than **3 reliable websites** stand behind the facts;
-    - the research found nothing that typical pages lack.
-  - **To write it anyway** (not for a child): **Approve despite review reasons…** with your reason. The reason is saved and shown with the article; it lets only that stop pass, not the later checks.
+    - the research found nothing that typical pages lack;
+    - the research has **no fact with a source** at all (nothing to write from).
+  - **To write it anyway** (not for a child, and not without one sourced fact): **Approve despite review reasons…** with your reason. The reason is saved and shown with the article; it lets only that stop pass, not the later checks. Without one sourced fact ChatGPT could only refuse or invent, so that article is never written anyway.
+  - **Retry** on a research stop **researches again** (a new Web search chat); the earlier research is kept as history. **Approve despite review reasons…** keeps the research you see on the Research tab.
   - **After the fact check:** a birth, family, death or money claim it could not verify keeps the draft from being published automatically (it is still saved as a WordPress draft for you to check).
   - **Photos:** only Wikimedia Commons (with credit) and your uploads, no web image search. No photo is fine.
   - **Category:** like the celebrity writers, always the website's "Celebrity" / "Prominente".

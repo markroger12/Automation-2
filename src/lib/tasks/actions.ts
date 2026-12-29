@@ -7,6 +7,7 @@ import { parseJson, stringArray } from '../json';
 import { sanitizeArticleHtml } from '../html/sanitize';
 import { getManifest } from '@/modules/registry';
 import { moduleDisplayName } from '../domain';
+import { NO_FACTS_STOP } from '@/modules/safe-bio-writer/dossier';
 import { regenerationPlan } from '@/modules/types';
 import { ensureArticleRun } from './lifecycle';
 import { runSeoChecks } from '../seo/checks';
@@ -71,6 +72,8 @@ export async function overrideQuality(taskId: string, raw: unknown) {
   const safe = await heldBySafeGate(taskId, task.moduleKey);
   if (safe) {
     if (safe.minor) throw new AppError(409, 'SAFE_CHILD', 'The Safe Bio Writer never writes about children (under 18). Cancel this article.');
+    // Owner report 2026-12-29 (Fred Levy): written anyway from an empty fact sheet, ChatGPT only refused to write.
+    if (safe.empty) throw new AppError(409, 'SAFE_NO_FACTS', 'The research has no fact with a source, so there is nothing to write the article from. Press Retry to research again (a new ChatGPT chat with Web search switched on), or cancel this article.');
     const opts = parseJson<Record<string, unknown>>(task.options, {});
     const safeOverrides = { ...((opts.safeOverrides as Record<string, string> | undefined) ?? {}), [safe.gate]: reason };
     await db.articleTask.update({ where: { id: taskId }, data: { options: JSON.stringify({ ...opts, safeOverrides }), status: 'QUEUED', message: 'Written anyway by the owner (reason recorded).', nextAction: null, reviewReasons: '[]' } });
@@ -130,15 +133,18 @@ export async function heldForDuplicate(taskId: string, reviewReasons: string | n
   return stage?.status === 'FAILED';
 }
 
+/** A research stop without one sourced fact (stops written before 2026-12-29 name only “0 reliable source websites”). */
+const researchHasNoFacts = (error: string): boolean => error.includes(NO_FACTS_STOP) || /\bOnly 0 reliable source website/.test(error);
+
 /** Is a Safe Bio Writer task held before writing (one person, one website; or the research)? */
-export async function heldBySafeGate(taskId: string, moduleKey: string): Promise<{ gate: 'one-site' | 'research'; stage: string; minor: boolean } | null> {
+export async function heldBySafeGate(taskId: string, moduleKey: string): Promise<{ gate: 'one-site' | 'research'; stage: string; minor: boolean; empty: boolean } | null> {
   if (moduleKey !== 'safe-bio-writer') return null;
   const rows = await db.articleStage.findMany({ where: { taskId, key: { in: ['ONE_SITE', 'RESEARCH_DOSSIER'] }, status: 'FAILED' }, select: { key: true, error: true } });
   const row = rows.find((r) => r.key === 'ONE_SITE') ?? rows.find((r) => r.key === 'RESEARCH_DOSSIER');
   if (!row || !(row.error ?? '').trim()) return null;
   // Only a review stop (“Not written: …” / the other website), not a ChatGPT failure of that stage.
   if (row.key === 'RESEARCH_DOSSIER' && !/^Not written:/.test(row.error ?? '')) return null;
-  return { gate: row.key === 'ONE_SITE' ? 'one-site' : 'research', stage: row.key, minor: /a child \(under 18\)/.test(row.error ?? '') };
+  return { gate: row.key === 'ONE_SITE' ? 'one-site' : 'research', stage: row.key, minor: /a child \(under 18\)/.test(row.error ?? ''), empty: row.key === 'RESEARCH_DOSSIER' && researchHasNoFacts(row.error ?? '') };
 }
 
 /** Owner confirms an intentional duplicate keyword on the same site. */

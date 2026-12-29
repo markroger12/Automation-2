@@ -89,6 +89,13 @@ export async function retryTask(taskId: string, client: Tx = db): Promise<{ resu
   if (!RETRYABLE.includes(task.status as TaskStatus)) {
     throw new AppError(409, 'CONFLICT', `Only failed, cancelled, paused or review tasks can be retried (current: ${task.status}).`);
   }
+  // Safe Bio Writer held at its research (owner report 2026-12-29: Retry gave the same “no research” answer back): Retry
+  // researches again in a new Web search chat. The kept answer stays as history; “Approve despite review reasons”
+  // is how the owner writes from the research as it is.
+  if (task.moduleKey === 'safe-bio-writer') {
+    const research = await client.articleStage.findUnique({ where: { taskId_key: { taskId, key: 'RESEARCH_DOSSIER' } }, select: { status: true } });
+    if (research?.status === 'FAILED') await client.chatGPTResponse.updateMany({ where: { taskId, stageKey: 'RESEARCH_DOSSIER', status: 'COMPLETED' }, data: { status: 'SUPERSEDED' } });
+  }
   await client.articleStage.updateMany({ where: { taskId, status: { in: ['FAILED', 'RUNNING'] } }, data: { status: 'PENDING', error: null, attempts: 0 } });
   // A prompt whose fate ChatGPT could not prove stops the task until the owner decides. Retry is that decision:
   // the uncertain prompt is kept as history (superseded) and a fresh one is sent. Without this, the same

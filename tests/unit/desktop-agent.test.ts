@@ -67,7 +67,7 @@ function poolHarness(opts: { config?: Record<string, unknown>; jobs?: string[]; 
   const agent = createChatGPTAgent({
     origin: () => 'http://127.0.0.1:3999',
     key: 'k'.repeat(43),
-    version: '3.5.12',
+    version: '3.5.13',
     pool: {
       ids: () => [...open],
       open: (url: string) => {
@@ -102,14 +102,15 @@ function poolHarness(opts: { config?: Record<string, unknown>; jobs?: string[]; 
       if (body.action === 'hello') answer = { ok: true, versionOk: true, config: { ...config, waitingJobs: queue.length } };
       if (body.action === 'claim') {
         const jobId = queue.shift();
-        answer = jobId ? { job: { id: jobId, operationId: `op-${jobId}`, newChat: true, prompt: `Prompt ${jobId}` } } : { job: null, reason: 'empty' };
+        // “search-…” jobs: research that must search the web (Safe Bio Writer).
+        answer = jobId ? { job: { id: jobId, operationId: `op-${jobId}`, newChat: true, prompt: `Prompt ${jobId}`, webSearch: jobId.startsWith('search-') } } : { job: null, reason: 'empty' };
       }
       return new Response(JSON.stringify(answer), { status: 200 });
     },
   }) as Agent & { onTabGone: (id: string) => Promise<void>; status: () => { busyTabs: number; tabs: number; busy: boolean } };
   /** A tab's page has loaded and its scripts announced themselves. */
   const ready = (id: string) => agent.onMessage({ type: 'content-ready', url: urls[id] ?? 'https://chatgpt.com/' }, id);
-  return { agent, calls, open, runs, posts, closed, reloads, fronts, unfronts, ready, setConfig: (c: Record<string, unknown>) => void (config = { ...config, ...c }), setPage: (st: string) => void (pageState = st), store: () => stored, add: (...jobs: string[]) => queue.push(...jobs) };
+  return { agent, calls, open, runs, posts, closed, reloads, fronts, unfronts, ready, urls, setConfig: (c: Record<string, unknown>) => void (config = { ...config, ...c }), setPage: (st: string) => void (pageState = st), store: () => stored, add: (...jobs: string[]) => queue.push(...jobs) };
 }
 
 describe("the desktop app's ChatGPT tabs: several prompts at once", () => {
@@ -155,6 +156,46 @@ describe("the desktop app's ChatGPT tabs: several prompts at once", () => {
       ['app-1', 'job-1'],
       ['app-3', 'job-3'],
     ]);
+  });
+
+  it('owner report 2026-12-29: research that must search opens its new chat with Web search on (?hints=search); other prompts open the plain new chat', async () => {
+    const h = poolHarness({ jobs: ['search-1'], config: { maxTabs: 1, wantedTabs: 1 } });
+    await h.agent.start();
+    await h.ready('app-1');
+    await h.agent.tick();
+    expect(h.urls['app-1']).toBe('https://chatgpt.com/?hints=search');
+    // ChatGPT drops the parameter once the page has read it: the page is still the new chat the prompt waits for.
+    await h.agent.onMessage({ type: 'content-ready', url: 'https://chatgpt.com/' }, 'app-1');
+    await vi.waitFor(() => expect(h.runs).toEqual([{ id: 'app-1', jobId: 'search-1' }]));
+    h.agent.onPortOpen('p1', 'bas-job:search-1', 'app-1');
+    h.agent.onPortMessage('p1', { type: 'complete', text: 'Research' }, 'app-1');
+    await vi.waitFor(() => expect(h.calls.find((c) => c.action === 'complete')).toBeTruthy());
+    h.add('plain-1');
+    await h.agent.tick();
+    await vi.waitFor(() => expect(h.urls['app-1']).toBe('https://chatgpt.com/'));
+    await h.ready('app-1');
+    await vi.waitFor(() => expect(h.runs.map((r) => r.jobId)).toEqual(['search-1', 'plain-1']));
+    await h.agent.stop();
+  });
+
+  it('the Chrome extension opens research chats the same way (the same code in both)', async () => {
+    const fs = await import('node:fs');
+    const block = (file: string) => {
+      const src = fs.readFileSync(path.resolve(__dirname, '..', '..', file), 'utf8');
+      return src.slice(src.indexOf('const NEW_CHAT_URL'), src.indexOf('function sameConversation'));
+    };
+    expect(block('desktop/chatgpt-agent.cjs')).toContain("return 'https://chatgpt.com/?hints=search';");
+    expect(block('extension/background.js')).toBe(block('desktop/chatgpt-agent.cjs'));
+    expect(fs.readFileSync(path.resolve(__dirname, '..', '..', 'extension/background.js'), 'utf8')).toContain('return newChatUrl(root, job.webSearch);');
+  });
+
+  it("the owner's own start page (a custom GPT) is kept for research too: ChatGPT reads ?hints only on its home page", async () => {
+    const h = poolHarness({ jobs: ['search-2'], config: { maxTabs: 1, wantedTabs: 1, chatgptUrl: 'https://chatgpt.com/g/g-abc123-my-gpt' } });
+    await h.agent.start();
+    await h.ready('app-1');
+    await h.agent.tick();
+    expect(h.urls['app-1']).toBe('https://chatgpt.com/g/g-abc123-my-gpt');
+    await h.agent.stop();
   });
 
   // Owner report (app 3.3.40: a ChatGPT gallery of 10 gave 3 photos; the log said "stepped by: each tile", and no copy
@@ -407,7 +448,7 @@ describe("the desktop app's Search Console tab: indexing requests", () => {
     const agent = createChatGPTAgent({
       origin: () => 'http://127.0.0.1:3999',
       key: 'k'.repeat(43),
-      version: '3.5.12',
+      version: '3.5.13',
       tab: { load: () => {}, reload: () => {}, url: () => 'https://chatgpt.com/', send: async () => ({ ok: true, state: 'ready' }), post: () => {}, front: () => {} },
       gsc: {
         load: (u: string) => loads.push(u),

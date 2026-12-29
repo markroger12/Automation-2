@@ -76,10 +76,12 @@ The same tool as one Windows program: no command window, and nothing else to ins
     - A ChatGPT tab that is not shown, has had nothing to do for 5 minutes and uses over 700 MB loads ChatGPT afresh.
     - The work itself (server, worker, prompts) never stops for it.
 - **Backups and free space** (owner report 2026-12-28: after an update the app said “The data could not be prepared … database or disk is full”):
-  - Before an update that changes your data, the app makes a full copy of it in `data\backups`. Every such update adds one, so they grow over time.
+  - Before an update that changes your data, the app makes a full copy of it in `data\backups`.
+  - **The newest 3 automatic backups are kept** (owner decision 2026-12-29). Older ones are removed at the next start; the app's log names each one removed. When the drive has no room for a new backup, the oldest of the 3 is removed first, but only if that makes enough room. Backups you make yourself (Logs / Diagnostics) are never removed by the app.
+  - `data\backups\deleted-articles` (reports of deleted articles) and `data\backups\migrations` (what undoes an older update) are not backups: they are never listed, cleaned or deleted there.
   - **Recovery → Local backups** lists every backup with its date and size, the drive's free space and what the next backup needs. **Delete** removes a backup you choose (it asks first; your data itself is not touched).
   - A banner on every page warns when the drive is almost full: less than 1 GB free, or not enough for the next update's backup.
-  - A backup that stopped half-way (the drive was full, or the app was closed) is removed at the next start, so it can't hold the drive's last free space. A finished backup is never removed automatically.
+  - A backup that stopped half-way (the drive was full, or the app was closed) is removed at the next start, so it can't hold the drive's last free space.
   - When the drive has no room for a backup, updates that only add (new tables, columns or indexes, which change no existing data) still run, without one. Any other update stops with **Not enough free space on the drive.**: the window says how much is free and how much is needed, and **Open the backups folder** shows where to delete older backups (keep the newest one or two). Then start the app again; nothing was changed.
 - **What is inside:** the built dashboard, the worker, the migrations and settings steps (run at every start, with a backup first), and only the packages those load. Electron 44.7.0 provides the window and, with its built-in Node.js 24.21, runs the tool; the whole test suite passes on that Node.js too. The window's texts are English only.
 

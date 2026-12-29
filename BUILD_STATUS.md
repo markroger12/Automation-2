@@ -6866,3 +6866,41 @@ npx tsc --noEmit                   # 0 errors
 npx vitest run                     # 93 files, 642 tests passed
 npx next build                     # passes
 ```
+
+## Owner request (2026-12-29): Suggest from Keywords, how many Celebrity and how many Tigram
+
+**What the owner asked** (screenshot of the Suggest window's How many / Celebrity / Tigram / Both row): an option to choose how many Tigram and how many Celebrity keywords.
+
+**What was built:**
+- `src/lib/keywords/library.ts`, `suggestKeywords`:
+  - new optional `mix: { PERSON, GENERAL }` (0–500 each, 1–500 in total), used with `kind: 'ANY'`;
+  - that many of each type, each a fair random pick, Celebrity first, then Tigram; fewer when fewer are unused;
+  - every answer now has `byKind`: the unused keywords of each type for the website, whatever type is chosen;
+  - the `SuggestResult` type is exported for the window.
+- `src/components/suggest-keywords.tsx`:
+  - with **Both** (not in Single Article), **How many** becomes two fields, **Celebrity** and **Tigram**; a line says the total;
+  - each type button shows its number of unused keywords;
+  - a warning names a type with fewer unused keywords than asked;
+  - each suggestion shows its type with Both;
+  - the list updates 350 ms after typing (a type button at once), and an older answer never replaces a newer one;
+  - the split is remembered in the browser (`bas:keyword-mix`); zero in total disables Shuffle and says to choose at least one.
+- Keywords page: the Type choice has **Both (how many of each)**.
+
+**Checks:**
+- `tests/unit/keyword-library.test.ts`: the split (1 + 5 asked with 2 Tigram unused gives Celebrity, Tigram, Tigram), the per-type counts, a split with 0 of one type, the split ignored for one type, and 0 in total refused.
+- **In Chromium** (dev server, an English website, 30 celebrity, 8 Tigram and 1 German keyword):
+  - the buttons showed Celebrity 30, Tigram 8, Both 38 (the German keyword not counted);
+  - Both opened with 5 / 5; 7 and 3 gave 7 celebrity, then 3 Tigram, and “Add 10 keywords”;
+  - 12 Tigram gave the warning “Only 8 unused tigram keywords for this website, not 12” and “Add 15 keywords”;
+  - 0 and 0 disabled Shuffle with “Choose at least one keyword.”;
+  - typing 7 then 3 quickly sent one request;
+  - the window reopened from the Keywords page's “Both” with the last split (6 / 2);
+  - after the fields were narrowed, the row fits on one line in light and dark mode;
+  - no console errors.
+
+**Commands run**
+```
+npx tsc --noEmit                   # 0 errors
+npx vitest run                     # 93 files, 642 tests passed
+npx next build                     # passes
+```

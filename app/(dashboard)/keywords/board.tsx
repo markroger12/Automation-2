@@ -23,6 +23,9 @@ export interface Listing {
 }
 export type InfoChange = { language?: KeywordLanguage; kind?: KeywordKind };
 
+/** Why a keyword is German when it is used on a German website (owner request 2026-12-30). */
+export const GERMAN_SITE_TIP = 'Used on a German website, so it is always German: never listed or suggested as English.';
+
 /** A keyword's check, as a dot and a word. */
 export function checkState(r: LibraryEntry): { label: string; tone: Tone; tip: string } {
   if (r.checking) return { label: 'Checking', tone: 'blue', tip: 'Its language and type are guessed; ChatGPT confirms them before it is suggested.' };
@@ -182,7 +185,9 @@ export function KeywordBoard(props: {
                           {r.title ?? (r.secondaryKeywords.length ? plural(r.secondaryKeywords.length, 'secondary keyword') : r.source === 'HISTORY' ? 'from your articles' : 'added by you')}
                         </div>
                       </td>
-                      <td className="hidden @min-[620px]:table-cell">{r.language === 'de' ? 'German' : 'English'}</td>
+                      <td className="hidden @min-[620px]:table-cell" title={r.germanSite ? GERMAN_SITE_TIP : undefined}>
+                        {r.language === 'de' ? 'German' : 'English'}
+                      </td>
                       <td>{r.kind === 'GENERAL' ? 'Tigram' : 'Celebrity'}</td>
                       <td className="hidden @min-[520px]:table-cell" title={ck.tip}>
                         <span className="flex items-center gap-1.5">
@@ -233,12 +238,13 @@ function KeywordPanel({ r, websiteId, onSetInfo, onRemove, bare }: { r: LibraryE
       setBusy(null);
     }
   };
-  const choice = (label: string, change: InfoChange, on: boolean) => (
+  const choice = (label: string, change: InfoChange, on: boolean, locked?: string) => (
     <button
       key={label}
       type="button"
       aria-pressed={on}
-      disabled={busy !== null}
+      disabled={busy !== null || Boolean(locked)}
+      title={locked}
       onClick={() => void set(label, change)}
       className={cx('rounded-md px-2.5 py-1 text-[12.5px] font-medium transition', on ? 'segment-on' : 'text-[var(--text)]/80 hover:text-[var(--text)]')}
     >
@@ -261,7 +267,7 @@ function KeywordPanel({ r, websiteId, onSetInfo, onRemove, bare }: { r: LibraryE
       )}
       <PanelFacts
         facts={[
-          { label: 'Language', value: r.language === 'de' ? 'German' : 'English' },
+          { label: 'Language', value: r.language === 'de' ? 'German' : 'English', tip: r.germanSite ? GERMAN_SITE_TIP : undefined },
           { label: 'Type', value: r.kind === 'GENERAL' ? 'Tigram' : 'Celebrity' },
           { label: 'From', value: r.source === 'HISTORY' ? 'Your articles' : 'Added by you' },
           { label: 'Added', value: formatDateTime(r.createdAt) },
@@ -271,7 +277,7 @@ function KeywordPanel({ r, websiteId, onSetInfo, onRemove, bare }: { r: LibraryE
         <h3 className="text-muted mb-1.5 text-[11px] font-semibold tracking-wide uppercase">Set it as</h3>
         <div className="flex flex-wrap gap-2">
           <div className="segmented flex rounded-lg p-0.5" role="group" aria-label="Language">
-            {choice('English', { language: 'en' }, r.sure && r.language === 'en')}
+            {choice('English', { language: 'en' }, r.sure && r.language === 'en', r.germanSite ? GERMAN_SITE_TIP : undefined)}
             {choice('German', { language: 'de' }, r.sure && r.language === 'de')}
           </div>
           <div className="segmented flex rounded-lg p-0.5" role="group" aria-label="Type">
@@ -279,6 +285,7 @@ function KeywordPanel({ r, websiteId, onSetInfo, onRemove, bare }: { r: LibraryE
             {choice('Tigram', { kind: 'GENERAL' }, r.sure && r.kind === 'GENERAL')}
           </div>
         </div>
+        {r.germanSite ? <p className="text-muted mt-1.5 text-[12px]">Used on a German website, so it stays German.</p> : null}
       </div>
       {r.relatedDetails ? (
         <div className="px-4 pt-4">

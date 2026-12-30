@@ -7144,3 +7144,17 @@ With this batch every page has the New UI layout. Legacy keeps every page as it 
   - `tests/unit/page-layout.test.ts` (+2): every line's wording, including empty states; the Logs tabs keep the other filters; the Recovery card anchors; the queue states counted; the article dot; the Setup header inside the live checklist.
   - Full `npx vitest run` (97 files, 708 tests), `npx tsc --noEmit` and `npx next build` passed.
   - In Chromium (production build, demo data), 11 pages in New UI light and dark and Legacy: no page or console error. The Errors tab keeps `category=worker`, and the tab and card show as chosen; a Recovery card jumps to its list below the bars; the Diagnostics extension card links to Automation Chrome, and the Worker card is not a button; the Setup line matches the checklist; at 390 px nothing scrolls sideways.
+
+## Owner request (2026-12-30): keywords used on a German website are German
+
+“Keywords used on a German website must not show under English, even when they are in English.” Before, a keyword's language came from its words, its articles (when they all agreed) or ChatGPT, so an English-looking name written for Promizeiten could stay English (ChatGPT said English, or it was also used on an English website).
+
+- **The rule** (`src/lib/keywords/library.ts`, `keepGermanSiteKeywords`): a keyword used on a German website (the same “used” as the **Used on** column: an article that is not cancelled, its workflow, a campaign line waiting for it, a published post) gets language German, confirmed (`USAGE`). It wins over a guess, ChatGPT's answer and an earlier choice, and runs each time the library is listed or suggested from, before new ChatGPT checks are asked (so its language is not sent to ChatGPT). The usage map is now read once per list and shared.
+- **Suggestions:** an English website never gets a keyword used on a German website; this is also checked when suggesting, not only stored.
+- **Set as English:** `setKeywordsInfo` leaves such keywords German and returns `keptGerman`; the type is still set. The page's message says how many stayed German.
+- **Keywords page:** `LibraryEntry.germanSite` and each **Used on** website's language. The panel shows a line “Used on a German website, so it stays German” and a locked **English** button; its Language fact, the Language cell (New UI) and the chip (Legacy) explain it on hover.
+- **Checks:**
+  - `tests/unit/keyword-library.test.ts` (+1): an English-looking keyword that ChatGPT confirmed English and that is suggested for an English website becomes German once written for Promizeiten (and for an English website too); not in the English list, in the German list, not suggested for English; Set as English keeps it German and still sets its type; a stored English is put right on the next list; a cancelled article no longer marks it.
+  - Speed: 20,000 keywords with 5,000 used (2,500 on a German website), the English list: about 400 ms before and after the change (the first list, which moves the 2,500, 470 ms).
+  - Full `npx vitest run` (97 files, 709 tests), `npx tsc --noEmit` and `npx next build` passed.
+  - In Chromium (production build, a German website with two English-looking keywords that ChatGPT had confirmed English, one also used on an English website): the English list leaves both out and the German list has them; the panel note and locked **English** button; **Set as: English** on both says “2 keywords stayed German: used on a German website.” and they stay German; the Legacy chip explains it on hover; no page or console error.

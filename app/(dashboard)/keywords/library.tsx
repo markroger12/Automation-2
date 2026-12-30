@@ -10,7 +10,7 @@ import { Field, Select, Textarea } from '@/components/form';
 import { Menu, MenuLabel, Pagination, usePageSize } from '@/components/data-table';
 import { Alert, Card, Chip, EmptyState, PageHeader, cx, formatDateTime, plural } from '@/components/ui';
 import { BoardSearch, BoardTabs } from '@/components/board-layout';
-import { KeywordBoard, keywordsLine, type InfoChange, type Listing, type Usage } from './board';
+import { GERMAN_SITE_TIP, KeywordBoard, keywordsLine, type InfoChange, type Listing, type Usage } from './board';
 import { CAMPAIGN_PREFILL_KEY, SHEET_HEADER, SuggestKeywordsButton, toSheetRows } from '@/components/suggest-keywords';
 
 
@@ -99,8 +99,12 @@ export function KeywordLibrary() {
 
   async function setInfo(change: InfoChange, ids: string[] = [...selected]) {
     try {
-      const res = await api<{ changed: number }>('/api/keywords/info', { body: { ids, ...change } });
-      toast('success', `${plural(res.changed, 'keyword')} set as ${change.language ? (change.language === 'de' ? 'German' : 'English') : change.kind === 'GENERAL' ? 'Tigram' : 'Celebrity'}.`);
+      const res = await api<{ changed: number; keptGerman: number }>('/api/keywords/info', { body: { ids, ...change } });
+      const label = change.language ? (change.language === 'de' ? 'German' : 'English') : change.kind === 'GENERAL' ? 'Tigram' : 'Celebrity';
+      // Owner request 2026-12-30: a keyword used on a German website stays German.
+      const kept = res.keptGerman ? `${plural(res.keptGerman, 'keyword')} stayed German: used on a German website.` : '';
+      if (res.keptGerman && !res.changed) toast('info', kept);
+      else toast('success', [`${plural(res.changed, 'keyword')} set as ${label}.`, kept].filter(Boolean).join(' '));
       // The ticked keywords were set together: untick them. One keyword set from the panel leaves the ticks alone.
       setSelected((s) => (ids.length === s.size && ids.every((id) => s.has(id)) ? new Set() : s));
       await load();
@@ -488,7 +492,7 @@ export function KeywordLibrary() {
                           <div className="font-medium">{r.keyword}</div>
                           {r.title ? <div className="text-muted text-xs">{r.title}</div> : null}
                           <div className="mt-1 flex flex-wrap gap-1">
-                            <Chip>{r.language === 'de' ? 'German' : 'English'}</Chip>
+                            <Chip title={r.germanSite ? GERMAN_SITE_TIP : undefined}>{r.language === 'de' ? 'German' : 'English'}</Chip>
                             <Chip tone={r.kind === 'GENERAL' ? 'warning' : 'brand'}>{r.kind === 'GENERAL' ? 'Tigram' : 'Celebrity'}</Chip>
                             {r.checking ? <Chip title="Its language and type are guessed; ChatGPT confirms them before it is suggested.">checking…</Chip> : r.unsure ? <Chip tone="danger" title="ChatGPT could not tell; select it and set the language and type.">unsure: set it</Chip> : !r.sure ? <Chip title="Guessed; ChatGPT checks it soon.">not checked yet</Chip> : null}
                           </div>

@@ -438,6 +438,11 @@ The editorial humanizer is **off by default**. To turn it on for a website, go t
   - **Suggest from Keywords** (Bulk Campaigns, Single Article, Workflow → Add keywords, and the Keywords page): choose how many, and the app picks that many at random from the keywords **not used on that website**. Used means: an article there (a cancelled one does not count), in its workflow, waiting in a campaign for it, or a published post of it. **Shuffle again** picks others; untick what you do not want, then **Add**. The keywords go into the keyword box in your sheet format. Single Article fills in the keyword, its secondary keywords and the title.
   - Bulk Campaigns and the workflow read the **Related Details** column too (kept as the line's notes).
   - **Language and type** (owner request 2026-12-28): each keyword is **English or German** and **Celebrity or Tigram**. Suggestions are only in the **website's language** (an English website never gets a German keyword) and of the type you choose: **Celebrity**, **Tigram** or **Both**. The window starts on the type the writer needs.
+  - **A German website makes a keyword German** (owner request 2026-12-30): a keyword used on a German website (its **Used on** names one) is always **German**, even when its words are English and even if ChatGPT or you said English before.
+    - It is never listed under **English** and never suggested for an English website.
+    - Its panel says “Used on a German website, so it stays German” under **Set it as**, and its **English** button is locked.
+    - **Set as: English** leaves such keywords German, and the message says how many stayed German. Their type (Celebrity / Tigram) can still be changed.
+    - “Used” means the same as for suggestions. When its only article there is cancelled, it stays German until you set it otherwise.
   - **How many of each** (owner request 2026-12-29): with **Both**, the window has two numbers instead of **How many**: **Celebrity** and **Tigram** (for example 7 and 3). You get that many of each, celebrity keywords first, then Tigram ones, each with its type shown.
     - The number on each type button is how many unused keywords of that type the website has.
     - When fewer are unused than you asked for, all of them are suggested and the window says so.

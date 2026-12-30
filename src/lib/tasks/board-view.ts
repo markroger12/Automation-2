@@ -7,6 +7,11 @@ import { RUNNING_STATUSES } from '../domain';
 
 export type Tone = 'blue' | 'orange' | 'green' | 'red' | 'gray';
 
+/** An article page's line under its title (New UI, owner request 2026-12-30): its state, who writes it, where, how far. */
+export function articleLine(t: { status: string; writer: string; website: string; language: string; percent: number; wpPostId?: number | null }): string {
+  return [boardStatus(t.status).label, t.writer, t.website, t.language, `${t.percent}%`, t.wpPostId ? `WordPress draft #${t.wpPostId}` : null].filter(Boolean).join(' · ');
+}
+
 /** The short status a row shows, with its dot colour. */
 export function boardStatus(status: string): { label: string; tone: Tone } {
   switch (status) {

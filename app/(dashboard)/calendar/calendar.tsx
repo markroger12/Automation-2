@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw } from 'lucide-react';
+import { CalendarCheck2, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, CircleX, ExternalLink, RefreshCw } from 'lucide-react';
 import { api } from '@/lib/client/api';
 import { Button } from '@/components/client';
 import { Select } from '@/components/form';
-import { Alert, Card, Chip, EmptyState, cx, type ChipTone } from '@/components/ui';
+import { Alert, Card, Chip, EmptyState, PageHeader, cx, type ChipTone } from '@/components/ui';
+import { SummaryCard } from '@/components/summary-card';
 import { DEFAULT_SLOT_TIMEZONE, zonedParts, zonedTimeToUtc } from '@/lib/workflow/time';
 
 interface Entry {
@@ -49,7 +50,19 @@ const dayKey = (iso: string) => {
 const dayLabel = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso));
 const timeLabel = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso));
 
-export function PublishingCalendar() {
+/** The two weeks' slots by state, for the New UI's line and cards (owner request 2026-12-30, “har page ka ui set krde”). */
+export function slotCounts(entries: { status: string }[]) {
+  const n = (list: string[]) => entries.filter((e) => list.includes(e.status)).length;
+  return {
+    reserved: entries.filter((e) => e.status !== 'FREE').length,
+    free: n(['FREE']),
+    coming: n(['WAITING', 'WRITING', 'READY', 'SCHEDULED']),
+    done: n(['PUBLISHED', 'INDEXING_REQUESTED', 'INDEXED', 'DONE']),
+    failed: n(['FAILED']),
+  };
+}
+
+export function PublishingCalendar({ description }: { description: string }) {
   const [offset, setOffset] = useState(0);
   const [siteId, setSiteId] = useState('');
   const [showFree, setShowFree] = useState(true);
@@ -101,14 +114,66 @@ export function PublishingCalendar() {
 
   const draftOnly = useMemo(() => (data?.sites ?? []).filter((s) => !s.publishing && (!siteId || s.id === siteId)), [data, siteId]);
 
-  const counts = useMemo(() => {
-    const visible = (data?.entries ?? []).filter((e) => !siteId || e.websiteId === siteId);
-    return { reserved: visible.filter((e) => e.status !== 'FREE').length, free: visible.filter((e) => e.status === 'FREE').length };
-  }, [data, siteId]);
+  const counts = useMemo(() => slotCounts((data?.entries ?? []).filter((e) => !siteId || e.websiteId === siteId)), [data, siteId]);
+  // The Failed card opens that website's workflow: the chosen one, else the first one with a failure.
+  const failedSite = siteId || (data?.entries.find((e) => e.status === 'FAILED')?.websiteId ?? data?.sites[0]?.id ?? '');
+  const range = data ? `${dayLabel(data.from)} – ${dayLabel(new Date(new Date(data.to).getTime() - 1).toISOString())}` : '';
+  const siteChoice = (
+    <Select value={siteId} onChange={(e) => setSiteId(e.target.value)} aria-label="Website">
+      <option value="">All websites with a workflow</option>
+      {data?.sites.map((s) => (
+        <option key={s.id} value={s.id}>
+          {s.name}
+          {s.active ? '' : ' (paused)'}
+        </option>
+      ))}
+    </Select>
+  );
 
   return (
+    <>
+    <PageHeader
+      title="Publishing Calendar"
+      description={description}
+      line={data ? `${range} · ${counts.reserved} reserved · ${counts.free} free · times in Pakistan` : 'Loading…'}
+      newOnlyActions
+      actions={
+        <>
+          <span className="segmented flex rounded-lg p-0.5">
+            <button type="button" className="rounded-md px-2 py-1 hover:bg-[var(--surface)]" onClick={() => setOffset((o) => o - DAYS)} aria-label="Previous two weeks" title="Previous two weeks">
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button type="button" className={cx('rounded-md px-3 py-1 text-[13px] font-medium', offset === 0 ? 'segment-on' : 'hover:bg-[var(--surface)]')} onClick={() => setOffset(0)} aria-pressed={offset === 0}>
+              Today
+            </button>
+            <button type="button" className="rounded-md px-2 py-1 hover:bg-[var(--surface)]" onClick={() => setOffset((o) => o + DAYS)} aria-label="Next two weeks" title="Next two weeks">
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </span>
+          <span className="w-56">{siteChoice}</span>
+          <label className="flex items-center gap-1.5 text-[13px] whitespace-nowrap">
+            <input type="checkbox" checked={showFree} onChange={(e) => setShowFree(e.target.checked)} />
+            Free slots
+          </label>
+          <Button size="sm" variant="ghost" onClick={() => void load()} disabled={loading} tip="Refresh">
+            <RefreshCw className={cx('h-4 w-4', loading && 'animate-spin')} />
+            <span className="sr-only">Refresh</span>
+          </Button>
+        </>
+      }
+    />
+    {/* New UI: the two weeks' slots by state. */}
+    <div className="new-only">
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SummaryCard icon={<CalendarClock className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="Coming up" value={data ? counts.coming : undefined} hint="Waiting, writing, ready or scheduled" onClick={() => setShowFree(false)} active={!showFree} tip="Show only reserved slots" />
+        <SummaryCard icon={<CalendarPlus className="h-4 w-4 text-[#8e8e93]" aria-hidden />} label="Free slots" value={data ? counts.free : undefined} hint={counts.free ? 'Add keywords in Workflow' : counts.reserved ? 'Every slot is taken' : 'No slots in these two weeks'} onClick={() => setShowFree(true)} active={showFree} tip="Show free slots too" />
+        <SummaryCard icon={<CalendarCheck2 className="h-4 w-4 text-[#30c552]" aria-hidden />} label="Done" value={data ? counts.done : undefined} hint="Published (verified) or kept as drafts" href="/history" />
+        <SummaryCard icon={<CircleX className="h-4 w-4 text-[#ff3b30]" aria-hidden />} label="Failed" value={data ? counts.failed : undefined} hint={counts.failed ? 'Retry them in Workflow' : 'None'} href={`/workflow?site=${failedSite}&status=FAILED`} />
+      </div>
+    </div>
     <div className="space-y-4">
-      <Card padded>
+      <div className="legacy-only">
+      <Card padded className="mb-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex items-center gap-1">
             <Button variant="secondary" onClick={() => setOffset((o) => o - DAYS)} aria-label="Previous two weeks">
@@ -123,15 +188,7 @@ export function PublishingCalendar() {
           </div>
           <label className="text-sm">
             <span className="text-muted mb-1 block text-xs">Website</span>
-            <Select value={siteId} onChange={(e) => setSiteId(e.target.value)} aria-label="Website">
-              <option value="">All websites with a workflow</option>
-              {data?.sites.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                  {s.active ? '' : ' (paused)'}
-                </option>
-              ))}
-            </Select>
+            {siteChoice}
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={showFree} onChange={(e) => setShowFree(e.target.checked)} />
@@ -142,11 +199,12 @@ export function PublishingCalendar() {
           </Button>
           {data ? (
             <div className="text-muted ml-auto text-xs">
-              {dayLabel(data.from)} – {dayLabel(new Date(new Date(data.to).getTime() - 1).toISOString())} · {counts.reserved} reserved · {counts.free} free · times in Pakistan ({TZ})
+              {range} · {counts.reserved} reserved · {counts.free} free · times in Pakistan ({TZ})
             </div>
           ) : null}
         </div>
       </Card>
+      </div>
 
       {error ? <Alert tone="danger" title="Could not load the calendar">{error}</Alert> : null}
 
@@ -230,5 +288,6 @@ export function PublishingCalendar() {
         </>
       ) : null}
     </div>
+    </>
   );
 }

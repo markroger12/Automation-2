@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ExternalLink, FileClock, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, CircleCheck, CircleDashed, ExternalLink, FileClock, Loader, RefreshCw, Search, UserCheck, X } from 'lucide-react';
 import { api } from '@/lib/client/api';
 import { Button, RelativeTime, useToast } from '@/components/client';
 import { Field, Input, Select } from '@/components/form';
-import { Alert, Card, Chip, EmptyState, cx, formatDateTime, plural } from '@/components/ui';
+import { Alert, Card, Chip, EmptyState, PageHeader, cx, formatDateTime, plural } from '@/components/ui';
+import { SummaryCard } from '@/components/summary-card';
 import { Pagination, usePageSize } from '@/components/data-table';
 import {
   POST_AGES,
@@ -128,7 +129,16 @@ function SortHeader({ label, column, sort, onSort, className }: { label: string;
   );
 }
 
-export function UpdatePosts({ websites, initialWebsite, initialView = {} }: { websites: WebsiteOption[]; initialWebsite: string | null; initialView?: Record<string, string | undefined> }) {
+/** The page's live line under its title (New UI, owner request 2026-12-30: “har page ka ui set krde”). */
+export function updateLine(site: string | undefined, data: Pick<PostList, 'all' | 'facets' | 'lastImport'> | null): string {
+  if (!site) return 'No website yet';
+  if (!data) return `${site} · loading…`;
+  if (!data.all) return `${site} · no posts read from WordPress yet`;
+  const s = data.facets.states;
+  return [site, `${plural(data.all, 'post')} read`, s.working ? `${s.working} in progress` : '', s.ready ? `${s.ready} ready for your approval` : '', s.updated ? `${s.updated} updated` : ''].filter(Boolean).join(' · ');
+}
+
+export function UpdatePosts({ websites, initialWebsite, initialView = {}, description }: { websites: WebsiteOption[]; initialWebsite: string | null; initialView?: Record<string, string | undefined>; description: string }) {
   const toast = useToast();
   const [websiteId, setWebsiteId] = useState(initialWebsite && websites.some((w) => w.id === initialWebsite) ? initialWebsite : (websites[0]?.id ?? ''));
   const [age, setAge] = useState('12');
@@ -244,29 +254,60 @@ export function UpdatePosts({ websites, initialWebsite, initialView = {} }: { we
     setPage(1);
   };
   const tooMany = selected.size > MAX_BATCH;
+  const siteChoice = (id?: string) => (
+    <Select
+      id={id}
+      aria-label={id ? undefined : 'Website'}
+      value={websiteId}
+      onChange={(e) => {
+        setWebsiteId(e.target.value);
+        setQ('');
+        setView((v) => ({ ...EMPTY_VIEW, sort: v.sort }));
+        setPage(1);
+        setSelected(new Set());
+      }}
+    >
+      {websites.map((w) => (
+        <option key={w.id} value={w.id}>
+          {w.name}
+        </option>
+      ))}
+    </Select>
+  );
+  const stateCard = (state: UpdateState) => ({ value: facets ? (facets.states[state] ?? 0) : undefined, active: view.state === state, onClick: () => change({ state: view.state === state ? '' : state }) });
 
   return (
+    <>
+    <PageHeader
+      title="Update to Latest"
+      description={description}
+      line={updateLine(site?.name, data)}
+      newOnlyActions
+      actions={
+        <>
+          {websites.length > 1 ? <span className="w-52">{siteChoice()}</span> : null}
+          <Button size="sm" onClick={() => void readPosts()} disabled={busy || Boolean(importing) || !site} tip="Read the website's posts from WordPress (nothing changes there)">
+            <RefreshCw className={`h-4 w-4 ${importing ? 'animate-spin' : ''}`} /> {importing ? 'Reading…' : 'Read posts'}
+          </Button>
+        </>
+      }
+    />
+    {/* New UI: where the posts stand; a card shows only those (the same filter as the chips below). */}
+    <div className="new-only">
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SummaryCard icon={<CircleDashed className="h-4 w-4 text-[#8e8e93]" aria-hidden />} label="Not updated yet" hint={data?.all ? `of ${plural(data.all, 'post')} read` : 'Read the posts first'} {...stateCard('none')} />
+        <SummaryCard icon={<Loader className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="In progress" hint="ChatGPT is checking them" {...stateCard('working')} />
+        <SummaryCard icon={<UserCheck className="h-4 w-4 text-[#bf5af2]" aria-hidden />} label="Ready for you" hint="Compare and approve" {...stateCard('ready')} />
+        <SummaryCard icon={<CircleCheck className="h-4 w-4 text-[#30c552]" aria-hidden />} label="Updated" hint={facets?.states['no-change'] ? `${facets.states['no-change']} had nothing outdated` : 'Written to WordPress'} {...stateCard('updated')} />
+      </div>
+    </div>
     <div className="space-y-6">
       {websites.length > 1 ? (
-        <Field label="Website" htmlFor="up-site" className="max-w-sm">
-          <Select
-            id="up-site"
-            value={websiteId}
-            onChange={(e) => {
-              setWebsiteId(e.target.value);
-              setQ('');
-              setView((v) => ({ ...EMPTY_VIEW, sort: v.sort }));
-              setPage(1);
-              setSelected(new Set());
-            }}
-          >
-            {websites.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <div className="legacy-only">
+          <Field label="Website" htmlFor="up-site" className="mb-6 max-w-sm">
+            {siteChoice('up-site')}
+          </Field>
+        </div>
       ) : null}
 
       <Card title="1 · Read the posts from WordPress" description="With your WordPress sign-in the app reads the website's published posts: their text, title, categories and dates. Nothing changes in WordPress. Read again any time; posts are refreshed, never doubled.">
@@ -571,5 +612,6 @@ export function UpdatePosts({ websites, initialWebsite, initialView = {} }: { we
         ) : null}
       </Card>
     </div>
+    </>
   );
 }

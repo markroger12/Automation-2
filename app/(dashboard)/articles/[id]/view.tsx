@@ -20,6 +20,8 @@ import { OverviewTab } from './overview-tab';
 import { getManifest } from '@/modules/registry';
 import { BackLink } from '@/components/nav-trail';
 import { SiteName } from '@/components/site-icon';
+import { StatusDot } from '@/components/board-layout';
+import { articleLine, boardStatus } from '@/lib/tasks/board-view';
 
 
 const BASE_TABS = ['overview', 'titles', 'research', 'editor', 'seo', 'links', 'images', 'humanizer', 'originality', 'wordpress', 'stages', 'prompts', 'logs', 'conversation'] as const;
@@ -157,6 +159,12 @@ export function ArticleDetailView({ initial, initialTab }: { initial: Serialized
           <BackLink fallbackHref="/queue" fallbackLabel="Article Queue" />
         }
         title={task.selectedTitle || task.keyword}
+        line={
+          <span className="inline-flex items-center gap-1.5">
+            <StatusDot tone={boardStatus(task.status).tone} />
+            {articleLine({ status: task.status, writer: task.writerName, website: task.website.name, language: LANGUAGE_LABELS[task.language as Language] ?? task.language, percent: task.percent, wpPostId: task.wpPostId })}
+          </span>
+        }
         description={
           <span className="flex flex-wrap items-center gap-2">
             <StatusChip status={task.status} />

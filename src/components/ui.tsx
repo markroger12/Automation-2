@@ -2,17 +2,24 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { CircleAlert, CircleCheck, Info, Inbox, TriangleAlert } from 'lucide-react';
 import { STATUS_LABELS, statusGroup, type TaskStatus } from '@/lib/domain';
+import { PageHeading } from './page-heading';
 
 export function cx(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ');
 }
 
+/**
+ * A page's header. Legacy: the title, the description and the buttons, as always. New UI (owner request 2026-12-30:
+ * every page like the Article Queue mockup): a slim bar that stays at the top while the page scrolls, with the title,
+ * one line under it (`line`, the page's live counts, else the description) and the buttons on the right.
+ */
 export function PageHeader({
   title,
   description,
   actions,
   eyebrow,
   icon,
+  line,
 }: {
   title: string;
   description?: ReactNode;
@@ -20,17 +27,14 @@ export function PageHeader({
   eyebrow?: ReactNode;
   /** A picture in front of the title (a website page shows the site's icon). */
   icon?: ReactNode;
+  /** New UI only: the page's live line under the title (“11 articles · 1 running · 3 need you”). */
+  line?: ReactNode;
 }) {
-  const heading = (
-    <>
-      <h1 className="page-title text-2xl font-semibold tracking-tight">{title}</h1>
-      {description ? <p className="text-muted mt-1 max-w-3xl text-sm">{description}</p> : null}
-    </>
-  );
+  const heading = <PageHeading title={title} description={description} line={line} />;
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div className="min-w-[min(100%,280px)] flex-1 basis-0">
-        {eyebrow ? <div className="text-muted mb-1 text-xs font-medium uppercase tracking-wide">{eyebrow}</div> : null}
+    <div className={cx('page-header mb-6 flex flex-wrap items-start justify-between gap-4', Boolean(line) && 'has-line')}>
+      <div className="page-header-text min-w-[min(100%,280px)] flex-1 basis-0">
+        {eyebrow ? <div className="page-eyebrow text-muted mb-1 text-xs font-medium uppercase tracking-wide">{eyebrow}</div> : null}
         {icon ? (
           <div className="flex items-center gap-3">
             {icon}
@@ -40,7 +44,7 @@ export function PageHeader({
           heading
         )}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="page-actions flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }

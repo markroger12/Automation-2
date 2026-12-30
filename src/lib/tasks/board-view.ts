@@ -223,3 +223,13 @@ export function initials(text: string): string {
   const last = words.length > 1 ? ([...words[words.length - 1]].find((c) => /\p{L}/u.test(c)) ?? '') : '';
   return (first + last).toUpperCase();
 }
+
+/**
+ * Article History's Export CSV link: the board's own filters (status, website, writer, search, created from/to, sort)
+ * without its paging and extras, since the export reads every matching article in pages itself.
+ */
+export function exportHref(boardQuery: string): string {
+  const p = new URLSearchParams(boardQuery);
+  for (const k of ['view', 'limit', 'offset']) p.delete(k);
+  return `/api/tasks/export?${p.toString()}`;
+}

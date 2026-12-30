@@ -3,6 +3,8 @@ import path from 'node:path';
 
 export default defineConfig({
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
+  // Components render with React's automatic JSX runtime, as in Next.js (tests/unit/page-layout.test.ts renders some).
+  esbuild: { jsx: 'automatic' },
   test: {
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',

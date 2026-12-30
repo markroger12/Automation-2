@@ -23,6 +23,8 @@ import crypto from 'node:crypto';
 export interface KeywordUse {
   websiteId: string;
   websiteName: string;
+  /** The website's language: a keyword used on a German website is German (owner request 2026-12-30). */
+  language: KeywordLanguage;
 }
 
 /** A keyword's language and type (owner request 2026-12-28: “German separate, Tigram separate, Celebrity separate”). */
@@ -51,20 +53,27 @@ export interface LibraryEntry {
   source: 'MANUAL' | 'HISTORY';
   createdAt: string;
   usedOn: KeywordUse[];
+  /** Used on a German website: always German, whatever its words, ChatGPT or an earlier choice say. */
+  germanSite: boolean;
 }
 
 /** Lines of a campaign that will become (or are) articles on their website. */
 const PLANNED_ROW = ['READY', 'QUEUED', 'NEEDS_WRITER', 'NEEDS_CATEGORY'];
 
+/** A website a keyword is used on: its name and language. */
+type SiteUse = { name: string; language: KeywordLanguage };
+/** Normalized keyword → the websites it is used on. */
+type Usage = Map<string, Map<string, SiteUse>>;
+
 /** Every website each keyword is used on (normalized keyword → websites). */
-async function usageMap(): Promise<Map<string, Map<string, string>>> {
-  const sites = new Map((await db.website.findMany({ select: { id: true, name: true } })).map((s) => [s.id, s.name]));
-  const map = new Map<string, Map<string, string>>();
+async function usageMap(): Promise<Usage> {
+  const sites = new Map((await db.website.findMany({ select: { id: true, name: true, language: true } })).map((s) => [s.id, { name: s.name, language: langOf(s.language) }]));
+  const map: Usage = new Map();
   const add = (norm: string, websiteId: string | null | undefined) => {
     if (!norm || !websiteId) return;
     let m = map.get(norm);
     if (!m) map.set(norm, (m = new Map()));
-    m.set(websiteId, sites.get(websiteId) ?? websiteId);
+    m.set(websiteId, sites.get(websiteId) ?? { name: websiteId, language: 'en' });
   };
   for (const t of await db.articleTask.findMany({ where: { status: { not: 'CANCELLED' } }, select: { normalizedKeyword: true, websiteId: true } })) add(t.normalizedKeyword, t.websiteId);
   for (const k of await db.workflowKeyword.findMany({ where: { status: { not: 'SKIPPED' } }, select: { normalizedKeyword: true, workflow: { select: { websiteId: true } } } })) add(k.normalizedKeyword, k.workflow.websiteId);
@@ -73,9 +82,14 @@ async function usageMap(): Promise<Map<string, Map<string, string>>> {
   return map;
 }
 
-const usesOf = (usage: Map<string, Map<string, string>>, norm: string): KeywordUse[] => [...(usage.get(norm) ?? new Map<string, string>())].map(([websiteId, websiteName]) => ({ websiteId, websiteName })).sort((a, b) => a.websiteName.localeCompare(b.websiteName));
+const usesOf = (usage: Usage, norm: string): KeywordUse[] => [...(usage.get(norm) ?? new Map<string, SiteUse>())].map(([websiteId, site]) => ({ websiteId, websiteName: site.name, language: site.language })).sort((a, b) => a.websiteName.localeCompare(b.websiteName));
 
-const langOf = (v: string | null | undefined): KeywordLanguage => (v === 'de' ? 'de' : 'en');
+/** Used on a German website (owner request 2026-12-30: “never shown as English, even when its words are English”). */
+const usedOnGerman = (usage: Usage, norm: string): boolean => [...(usage.get(norm)?.values() ?? [])].some((s) => s.language === 'de');
+
+function langOf(v: string | null | undefined): KeywordLanguage {
+  return v === 'de' ? 'de' : 'en';
+}
 const kindOf = (v: string | null | undefined): KeywordKind => (v === 'GENERAL' ? 'GENERAL' : 'PERSON');
 
 /** German by its words (a title or related details in German) or, without them, by German letters in the keyword. */
@@ -225,14 +239,31 @@ export async function requestKeywordChecks(): Promise<number> {
   return sent;
 }
 
-/** Bring the language and type up to date: the articles, ChatGPT's finished checks, then new checks for guesses. */
-async function refreshLanguageAndKind(): Promise<void> {
+/**
+ * Owner request 2026-12-30: “keywords used on a German website must not show under English, even when they are in
+ * English”. A keyword used on a German website (as its “Used on” shows) is German and confirmed, whatever its words,
+ * ChatGPT or an earlier choice said; it is then neither listed nor suggested as English. Returns how many changed.
+ */
+async function keepGermanSiteKeywords(usage: Usage): Promise<number> {
+  const open = await db.keywordEntry.findMany({ where: { OR: [{ language: null }, { language: { not: 'de' } }, { languageSource: null }, { languageSource: { notIn: SURE } }] }, select: { id: true, normalizedKeyword: true } });
+  const ids = open.filter((k) => usedOnGerman(usage, k.normalizedKeyword)).map((k) => k.id);
+  let changed = 0;
+  for (let i = 0; i < ids.length; i += 500) changed += (await db.keywordEntry.updateMany({ where: { id: { in: ids.slice(i, i + 500) } }, data: { language: 'de', languageSource: 'USAGE' } })).count;
+  return changed;
+}
+
+/**
+ * Bring the language and type up to date: the articles, the German websites, ChatGPT's finished checks, then new
+ * checks for guesses (a keyword made German by its website is not sent to ChatGPT for its language).
+ */
+async function refreshLanguageAndKind(usage?: Usage): Promise<void> {
   await fillLanguageAndKind();
+  await keepGermanSiteKeywords(usage ?? (await usageMap()));
   await applyKeywordChecks();
   await requestKeywordChecks();
 }
 
-function toEntry(row: { id: string; keyword: string; secondaryKeywords: string; title: string | null; relatedDetails: string | null; source: string; createdAt: Date; normalizedKeyword: string; language: string | null; kind: string | null; languageSource: string | null; kindSource: string | null; checkResponseId: string | null }, usage: Map<string, Map<string, string>>): LibraryEntry {
+function toEntry(row: { id: string; keyword: string; secondaryKeywords: string; title: string | null; relatedDetails: string | null; source: string; createdAt: Date; normalizedKeyword: string; language: string | null; kind: string | null; languageSource: string | null; kindSource: string | null; checkResponseId: string | null }, usage: Usage): LibraryEntry {
   return {
     id: row.id,
     keyword: row.keyword,
@@ -247,6 +278,7 @@ function toEntry(row: { id: string; keyword: string; secondaryKeywords: string; 
     source: row.source === 'HISTORY' ? 'HISTORY' : 'MANUAL',
     createdAt: row.createdAt.toISOString(),
     usedOn: usesOf(usage, row.normalizedKeyword),
+    germanSite: usedOnGerman(usage, row.normalizedKeyword),
   };
 }
 
@@ -254,7 +286,7 @@ function toEntry(row: { id: string; keyword: string; secondaryKeywords: string; 
  * Fetch the keywords used before: articles, campaign lines and workflow keywords that are not in the library yet are
  * added (as “from your articles”). Entries already in the library are never changed. Returns how many were added.
  */
-export async function syncKeywordHistory(): Promise<number> {
+export async function syncKeywordHistory(usage?: Usage): Promise<number> {
   const known = new Set((await db.keywordEntry.findMany({ select: { normalizedKeyword: true } })).map((k) => k.normalizedKeyword));
   const found = new Map<string, { keyword: string; secondaryKeywords: string[]; title: string | null }>();
   const take = (keyword: string, normalized: string, secondary: string, title: string | null) => {
@@ -271,7 +303,7 @@ export async function syncKeywordHistory(): Promise<number> {
   const rows = [...found].map(([normalizedKeyword, v]) => ({ keyword: v.keyword.slice(0, 160), normalizedKeyword, secondaryKeywords: JSON.stringify(v.secondaryKeywords.slice(0, MAX_SECONDARY_KEYWORDS)), title: v.title, source: 'HISTORY' }));
   for (let i = 0; i < rows.length; i += 200) await db.keywordEntry.createMany({ data: rows.slice(i, i + 200) });
   // Their language and type come from the articles (the website's language, the writer used); guesses go to ChatGPT.
-  await refreshLanguageAndKind();
+  await refreshLanguageAndKind(usage);
   return rows.length;
 }
 
@@ -353,8 +385,8 @@ export const listKeywordsSchema = z.object({
  */
 export async function listKeywords(raw: unknown): Promise<{ rows: LibraryEntry[]; total: number; counts: { all: number; unused: number | null; used: number | null }; fetched: number; checking: number; unsure: number }> {
   const input = listKeywordsSchema.parse(raw);
-  const fetched = await syncKeywordHistory();
   const usage = await usageMap();
+  const fetched = await syncKeywordHistory(usage);
   const q = input.q?.trim().toLowerCase();
   const statusWhere =
     input.status === 'sure'
@@ -401,13 +433,26 @@ export const setKeywordsInfoSchema = z.object({
   kind: z.enum(['PERSON', 'GENERAL']).optional(),
 });
 
-/** Set the language or type of keywords (the owner's correction of what the app worked out). */
-export async function setKeywordsInfo(raw: unknown): Promise<{ changed: number }> {
+/**
+ * Set the language or type of keywords (the owner's correction of what the app worked out). A keyword used on a German
+ * website stays German (owner request 2026-12-30): setting it as English changes only its type, and `keptGerman` says
+ * how many stayed German.
+ */
+export async function setKeywordsInfo(raw: unknown): Promise<{ changed: number; keptGerman: number }> {
   const { ids, language, kind } = setKeywordsInfoSchema.parse(raw);
-  if (!language && !kind) return { changed: 0 };
-  const res = await db.keywordEntry.updateMany({ where: { id: { in: ids } }, data: { ...(language ? { language, languageSource: 'OWNER' } : {}), ...(kind ? { kind, kindSource: 'OWNER' } : {}) } });
-  await audit('keywords.set-info', 'KeywordEntry', null, { changed: res.count, language, kind });
-  return { changed: res.count };
+  if (!language && !kind) return { changed: 0, keptGerman: 0 };
+  let locked = new Set<string>();
+  if (language === 'en') {
+    const usage = await usageMap();
+    const rows = await db.keywordEntry.findMany({ where: { id: { in: ids } }, select: { id: true, normalizedKeyword: true } });
+    locked = new Set(rows.filter((k) => usedOnGerman(usage, k.normalizedKeyword)).map((k) => k.id));
+  }
+  const free = ids.filter((id) => !locked.has(id));
+  let changed = 0;
+  if (free.length) changed += (await db.keywordEntry.updateMany({ where: { id: { in: free } }, data: { ...(language ? { language, languageSource: 'OWNER' } : {}), ...(kind ? { kind, kindSource: 'OWNER' } : {}) } })).count;
+  if (locked.size && kind) changed += (await db.keywordEntry.updateMany({ where: { id: { in: [...locked] } }, data: { kind, kindSource: 'OWNER' } })).count;
+  await audit('keywords.set-info', 'KeywordEntry', null, { changed, keptGerman: locked.size, language, kind });
+  return { changed, keptGerman: locked.size };
 }
 
 export const suggestKeywordsSchema = z.object({
@@ -449,14 +494,15 @@ export async function suggestKeywords(raw: unknown, random: () => number = Math.
   const input = suggestKeywordsSchema.parse(raw);
   const site = await db.website.findUnique({ where: { id: input.websiteId }, select: { name: true, language: true } });
   if (!site) throw new Error('Website not found.');
-  await syncKeywordHistory();
   const usage = await usageMap();
+  await syncKeywordHistory(usage);
   const exclude = new Set(input.exclude.map(normalizeKeyword));
   // Owner request 2026-12-28: only keywords in the website's language, and of the chosen type.
   const language = langOf(site.language);
   // Owner request 2026-12-28 (“no mistakes in the filtering”): only keywords whose language and type are sure.
   const unconfirmed = await db.keywordEntry.count({ where: { removedAt: null, OR: [{ languageSource: { notIn: SURE } }, { kindSource: { notIn: SURE } }, { languageSource: null }, { kindSource: null }] } });
-  const unused = (await db.keywordEntry.findMany({ where: { removedAt: null, language, languageSource: { in: SURE }, kindSource: { in: SURE }, kind: { in: ['PERSON', 'GENERAL'] } } })).filter((k) => !usage.get(k.normalizedKeyword)?.has(input.websiteId) && !exclude.has(k.normalizedKeyword));
+  // A keyword used on a German website is never suggested for an English one (also checked here, not only stored).
+  const unused = (await db.keywordEntry.findMany({ where: { removedAt: null, language, languageSource: { in: SURE }, kindSource: { in: SURE }, kind: { in: ['PERSON', 'GENERAL'] } } })).filter((k) => !usage.get(k.normalizedKeyword)?.has(input.websiteId) && !exclude.has(k.normalizedKeyword) && (language === 'de' || !usedOnGerman(usage, k.normalizedKeyword)));
   const byKind: Record<KeywordKind, number> = { PERSON: 0, GENERAL: 0 };
   for (const k of unused) byKind[k.kind as KeywordKind] += 1;
   const candidates = input.kind === 'ANY' ? unused : unused.filter((k) => k.kind === input.kind);

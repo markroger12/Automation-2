@@ -6,7 +6,8 @@ import { AlertTriangle, ArrowRight, Check, Loader2, PenLine, X } from 'lucide-re
 import type { SetupState, SetupStep } from '@/lib/setup';
 import { api } from '@/lib/client/api';
 import { Button, useToast } from './client';
-import { Card, Chip, ProgressBar, buttonClasses, cx } from './ui';
+import { Card, Chip, PageHeader, ProgressBar, buttonClasses, cx } from './ui';
+import { setupLine } from '@/lib/page-lines';
 
 interface TabsBridge {
   tabs?: { show: (tab: 'chatgpt' | 'search-console') => void };
@@ -76,7 +77,8 @@ const STATE_WORD: Record<SetupStep['state'], string> = { done: 'Done', todo: 'To
  * Logs / Diagnostics → Setup checklist (owner request 2026-11-12): the steps before the first article, ticked off from
  * the app's real state (ChatGPT connected, a website added, the first article finished), and the optional extras.
  */
-export function SetupChecklist({ initial }: { initial: SetupState }) {
+/** `header`: the page's title bar, drawn here so its line (New UI) follows the checklist as it refreshes. */
+export function SetupChecklist({ initial, header }: { initial: SetupState; header?: { title: string; description: string } }) {
   const [s, setS] = useSetup(initial);
   const toast = useToast();
   const next = s.steps.find((x) => !x.optional && x.state !== 'done');
@@ -89,6 +91,8 @@ export function SetupChecklist({ initial }: { initial: SetupState }) {
     }
   };
   return (
+    <>
+    {header ? <PageHeader title={header.title} description={header.description} line={setupLine(s)} /> : null}
     <div className="space-y-6">
       <Card padded>
         <div className="flex flex-wrap items-center gap-4">
@@ -137,6 +141,7 @@ export function SetupChecklist({ initial }: { initial: SetupState }) {
         </section>
       ))}
     </div>
+    </>
   );
 }
 

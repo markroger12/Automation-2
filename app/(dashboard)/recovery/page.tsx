@@ -3,10 +3,14 @@ import { db } from '@/lib/db';
 import { RUNNING_STATUSES } from '@/lib/domain';
 import { backupSpace, formatBytes, KEEP_AUTOMATIC_BACKUPS, listBackups } from '@/lib/backup';
 import { inDesktopApp } from '@/lib/runtime';
+import { Archive, Hourglass, LifeBuoy, TimerOff } from 'lucide-react';
 import { Card, Chip, EmptyState, PageHeader, StatusChip, formatDateTime, formatRelative } from '@/components/ui';
+import { SummaryCard } from '@/components/summary-card';
+import { recoveryLine } from '@/lib/page-lines';
 import { DeleteBackupButton, IncidentActions, StalledTaskActions } from './actions';
 
 export const metadata = { title: 'Recovery Center' };
+export const dynamic = 'force-dynamic';
 
 export default async function RecoveryPage() {
   const now = new Date();
@@ -27,12 +31,23 @@ export default async function RecoveryPage() {
       <PageHeader
         title="Recovery Center"
         description="Stalled jobs and actions whose outcome could not be proven (a sent prompt without a saved answer, a WordPress create without an acknowledgement). Nothing here is retried blindly: verify, then resume from the saved checkpoint."
+        line={recoveryLine({ open: open.length, stalled: stalled.length, expired: expiredLeases.length, backups: backups.length })}
       />
-      <Card title={`Open incidents (${open.length})`} padded={false}>
+      {/* New UI (owner request 2026-12-30, “har page ka ui set krde”): what needs a look, each card jumps to its list. */}
+      <div className="new-only">
+        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <SummaryCard icon={<LifeBuoy className="h-4 w-4 text-[#ff3b30]" aria-hidden />} label="Open incidents" value={open.length} hint={open.length ? 'Verify, then resume' : 'None'} href="#recovery-incidents" />
+          <SummaryCard icon={<Hourglass className="h-4 w-4 text-[#ff9f0a]" aria-hidden />} label="Slow articles" value={stalled.length} hint="No update for 30+ minutes" href="#recovery-stalled" />
+          <SummaryCard icon={<TimerOff className="h-4 w-4 text-[#8e8e93]" aria-hidden />} label="Expired leases" value={expiredLeases.length} hint="Swept every 15 seconds" href="#recovery-leases" />
+          <SummaryCard icon={<Archive className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="Backups" value={backups.length} hint={backups.length ? formatBytes(space.backupsBytes) : 'None yet'} href="#recovery-backups" />
+        </div>
+      </div>
+      <Card id="recovery-incidents" title={`Open incidents (${open.length})`} padded={false}>
         {open.length === 0 ? (
           <EmptyState title="No open incidents" description="Restarts and lease expiries that were recovered automatically are listed below." />
         ) : (
-          <table className="table-app">
+          <div className="overflow-x-auto">
+<table className="table-app">
             <thead>
               <tr>
                 <th>When</th>
@@ -79,14 +94,16 @@ export default async function RecoveryPage() {
               })}
             </tbody>
           </table>
+</div>
         )}
       </Card>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card title={`Expired leases (${expiredLeases.length})`} description="Swept automatically every 15 seconds by the worker." padded={false}>
+        <Card id="recovery-leases" title={`Expired leases (${expiredLeases.length})`} description="Swept automatically every 15 seconds by the worker." padded={false}>
           {expiredLeases.length === 0 ? (
             <EmptyState title="None" />
           ) : (
-            <table className="table-app">
+            <div className="overflow-x-auto">
+<table className="table-app">
               <tbody>
                 {expiredLeases.map((j) => (
                   <tr key={j.id}>
@@ -99,13 +116,15 @@ export default async function RecoveryPage() {
                 ))}
               </tbody>
             </table>
+</div>
           )}
         </Card>
-        <Card title={`Slow / possibly stalled tasks (${stalled.length})`} description="Running with no update for 30+ minutes." padded={false}>
+        <Card id="recovery-stalled" title={`Slow / possibly stalled tasks (${stalled.length})`} description="Running with no update for 30+ minutes." padded={false}>
           {stalled.length === 0 ? (
             <EmptyState title="None" />
           ) : (
-            <table className="table-app">
+            <div className="overflow-x-auto">
+<table className="table-app">
               <tbody>
                 {stalled.map((t) => (
                   <tr key={t.id}>
@@ -125,6 +144,7 @@ export default async function RecoveryPage() {
                 ))}
               </tbody>
             </table>
+</div>
           )}
         </Card>
       </div>
@@ -132,7 +152,8 @@ export default async function RecoveryPage() {
         {recent.length === 0 ? (
           <EmptyState title="Nothing yet" />
         ) : (
-          <table className="table-app">
+          <div className="overflow-x-auto">
+<table className="table-app">
             <tbody>
               {recent.map((i) => (
                 <tr key={i.id}>
@@ -147,10 +168,12 @@ export default async function RecoveryPage() {
               ))}
             </tbody>
           </table>
+</div>
         )}
       </Card>
       <div id="backups" />
       <Card
+        id="recovery-backups"
         title={`Local backups (${backups.length}${backups.length ? `, ${formatBytes(space.backupsBytes)}` : ''})`}
         className="mt-6"
         description={`Each backup is a full copy of your data; one is made before every app update that changes the data. Of those, the newest ${KEEP_AUTOMATIC_BACKUPS} are kept and older ones are removed at the next start; backups you make yourself stay until you delete them. Create one yourself from Logs / Diagnostics${inDesktopApp() ? '' : ' or `npm run db:backup -- --media`'}. ${space.free === null ? '' : `The drive has ${formatBytes(space.free)} free; the next backup needs about ${formatBytes(space.needed)}.`}`}
@@ -164,7 +187,8 @@ export default async function RecoveryPage() {
         {backups.length === 0 ? (
           <p className="text-muted px-4 py-3 text-sm">No backups yet.</p>
         ) : (
-          <table className="table-app">
+          <div className="overflow-x-auto">
+<table className="table-app">
             <thead>
               <tr>
                 <th>Backup</th>
@@ -191,6 +215,7 @@ export default async function RecoveryPage() {
               ))}
             </tbody>
           </table>
+</div>
         )}
       </Card>
     </>

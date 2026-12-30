@@ -1,22 +1,52 @@
 import { collectDiagnostics } from '@/lib/diagnostics';
 import { listPageCopies } from '@/lib/page-copies';
-import { Card, Chip, EmptyState, KeyValue, PageHeader, formatDateTime, formatRelative } from '@/components/ui';
+import { CircleX, Cpu, ListTodo, Puzzle } from 'lucide-react';
+import { Card, Chip, EmptyState, KeyValue, PageHeader, cx, formatDateTime, formatRelative } from '@/components/ui';
+import { SummaryCard } from '@/components/summary-card';
+import { diagnosticsLine } from '@/lib/page-lines';
 import { DiagnosticsActions } from './actions';
 import { DiagnosticChecks } from './checks';
 
 export const metadata = { title: 'Diagnostics' };
+export const dynamic = 'force-dynamic';
 
 export default async function DiagnosticsPage() {
   const d = await collectDiagnostics();
   const copies = listPageCopies();
   const lock = d.lock as { state: string; workerId?: string; pid?: number; pidAlive?: boolean; heartbeatAgeSec?: number };
+  // New UI (owner request 2026-12-30, “har page ka ui set krde”): the state at a glance.
+  const jobs = d.queue.counts.filter((c) => ['WAITING', 'ACTIVE'].includes(c.status)).reduce((n, c) => n + c.count, 0);
+  const workerOk = d.worker.state === 'online';
+  const extensionOk = d.extension.state === 'connected';
   return (
     <>
       <PageHeader
         title="Logs / Diagnostics"
         description="Live state of the worker, its lock, queue leases, sessions and the extension. The downloadable bundle strips cookies, keys and tokens."
+        line={diagnosticsLine({ worker: d.worker.state, extension: d.extension.state, jobs, errors: d.logs.recentErrors.length })}
         actions={<DiagnosticsActions />}
       />
+      <div className="new-only">
+        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <SummaryCard
+            icon={<Cpu className={cx('h-4 w-4', workerOk ? 'text-[#30c552]' : 'text-[#ff3b30]')} aria-hidden />}
+            label="Worker"
+            value={undefined}
+            display={<span className={cx('text-[24px]', workerOk ? 'text-[#30c552]' : 'text-[#ff3b30]')}>{workerOk ? 'Online' : d.worker.state === 'stale' ? 'Not responding' : 'Stopped'}</span>}
+            hint={d.worker.lastSeenAt ? `Heartbeat ${formatRelative(d.worker.lastSeenAt)}` : 'No heartbeat yet'}
+          />
+          <SummaryCard
+            icon={<Puzzle className={cx('h-4 w-4', extensionOk ? 'text-[#30c552]' : 'text-[#ff9f0a]')} aria-hidden />}
+            label="ChatGPT extension"
+            value={undefined}
+            display={<span className={cx('text-[24px]', extensionOk ? 'text-[#30c552]' : 'text-[#ff9f0a]')}>{extensionOk ? 'Connected' : d.extension.state === 'never' ? 'Never connected' : 'Not responding'}</span>}
+            hint={extensionOk ? `${d.extension.tabs} ChatGPT tab${d.extension.tabs === 1 ? '' : 's'} open` : 'Open Automation Chrome'}
+            href="/automation-chrome"
+          />
+          <SummaryCard icon={<ListTodo className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="Jobs" value={jobs} hint={`${d.queue.activeLeases.length} running now`} />
+          <SummaryCard icon={<CircleX className="h-4 w-4 text-[#ff3b30]" aria-hidden />} label="Recent errors" value={d.logs.recentErrors.length} hint="Open the error log" href="/logs?level=error" />
+        </div>
+      </div>
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card title="Worker">
           <KeyValue
@@ -106,7 +136,8 @@ export default async function DiagnosticsPage() {
           {d.queue.counts.length === 0 ? (
             <EmptyState title="Queue is empty" />
           ) : (
-            <table className="table-app">
+            <div className="overflow-x-auto">
+<table className="table-app">
               <thead>
                 <tr>
                   <th>Queue</th>
@@ -124,13 +155,15 @@ export default async function DiagnosticsPage() {
                 ))}
               </tbody>
             </table>
+</div>
           )}
         </Card>
         <Card title="Active leases" padded={false}>
           {d.queue.activeLeases.length === 0 ? (
             <EmptyState title="No active leases" />
           ) : (
-            <table className="table-app">
+            <div className="overflow-x-auto">
+<table className="table-app">
               <thead>
                 <tr>
                   <th>Job</th>
@@ -153,6 +186,7 @@ export default async function DiagnosticsPage() {
                 ))}
               </tbody>
             </table>
+</div>
           )}
         </Card>
         <Card title="Browsers & profiles">
@@ -194,7 +228,8 @@ export default async function DiagnosticsPage() {
         {d.logs.recentErrors.length === 0 ? (
           <EmptyState title="No errors logged" />
         ) : (
-          <table className="table-app">
+          <div className="overflow-x-auto">
+<table className="table-app">
             <thead>
               <tr>
                 <th>Time</th>
@@ -212,6 +247,7 @@ export default async function DiagnosticsPage() {
               ))}
             </tbody>
           </table>
+</div>
         )}
       </Card>
     </>

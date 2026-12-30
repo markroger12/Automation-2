@@ -45,6 +45,27 @@ export function sortKeywords<T extends { position: number; createdAt?: string | 
   return [...rows].sort((a, b) => (order === 'queue' ? a.position - b.position : at(b) - at(a) || b.position - a.position));
 }
 
+/** A keyword whose article is written (a draft ready, scheduled, published or done): the New UI's “Written” card. */
+export const WRITTEN_STATUSES = ['READY', 'SCHEDULED', 'PUBLISHED', 'INDEXING_REQUESTED', 'INDEXED', 'DONE'] as const;
+
+/** The Workflow page's live line under its title (New UI, owner request 2026-12-30: “har page ka ui set krde”). */
+export function workflowLine(o: { site: string; active: boolean; canPublish: boolean; nextSlot: string | null; counts: Record<string, number> }): string {
+  const total = Object.values(o.counts).reduce((a, b) => a + b, 0);
+  const waiting = o.counts.WAITING ?? 0;
+  const failed = o.counts.FAILED ?? 0;
+  return [
+    o.site,
+    o.active ? 'workflow on' : 'workflow off',
+    o.canPublish ? 'may publish (scheduler only)' : 'drafts only',
+    o.nextSlot ? `next slot ${o.nextSlot}` : '',
+    total ? `${total} keyword${total === 1 ? '' : 's'}` : 'no keywords yet',
+    waiting ? `${waiting} waiting` : '',
+    failed ? `${failed} failed` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function statusCounts(rows: { status: string }[]): Record<string, number> {
   const c: Record<string, number> = {};
   for (const k of rows) c[k.status] = (c[k.status] ?? 0) + 1;

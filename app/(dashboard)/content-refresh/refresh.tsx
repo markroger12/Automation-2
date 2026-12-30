@@ -1,12 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { Check, ExternalLink, RefreshCw, RotateCcw, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CalendarX2, Check, ExternalLink, FileWarning, RefreshCw, RotateCcw, TrendingDown, Unlink, X } from 'lucide-react';
 import { api } from '@/lib/client/api';
 import { Button, ConfirmDialog, useToast } from '@/components/client';
+import { useLook } from '@/components/look-switch';
 import { Input, Select, Textarea } from '@/components/form';
-import { Alert, Card, Chip, EmptyState, formatDateTime } from '@/components/ui';
+import { Alert, Card, Chip, EmptyState, PageHeader, formatDateTime, plural } from '@/components/ui';
+import { SummaryCard } from '@/components/summary-card';
+import { BoardTabs } from '@/components/board-layout';
 import { SiteIcon } from '@/components/site-icon';
 
 interface Reason {
@@ -300,10 +303,39 @@ function CandidateView({ id, onChanged }: { id: string; onChanged: () => Promise
   );
 }
 
-export function ContentRefresh({ websites, initialCandidate }: { websites: { id: string; name: string }[]; initialCandidate: string | null }) {
+/** The New UI's cards: the reasons an article is listed, in four groups (owner request 2026-12-30, “har page ka ui set krde”). */
+export const REASON_GROUPS = {
+  links: ['BROKEN_LINK'],
+  year: ['OUTDATED_YEAR'],
+  facts: ['FACTS_CHANGED'],
+  traffic: ['DECLINING_TRAFFIC', 'ZERO_IMPRESSIONS'],
+} as const;
+export type ReasonGroup = keyof typeof REASON_GROUPS;
+export const hasReason = (r: { reasons: { code: string }[] }, g: ReasonGroup) => r.reasons.some((x) => (REASON_GROUPS[g] as readonly string[]).includes(x.code));
+
+const STATUS_TABS = [
+  { id: '', label: 'Needs attention' },
+  { id: 'APPLIED', label: 'Applied' },
+  { id: 'DISMISSED', label: 'Dismissed' },
+  { id: 'RESOLVED', label: 'Resolved' },
+];
+
+/** The page's live line under its title. */
+export function refreshLine(rows: { live: boolean; revisions: { status: string }[] }[] | null, status: string): string {
+  if (!rows) return 'Loading…';
+  const tab = STATUS_TABS.find((t) => t.id === status)?.label.toLowerCase() ?? 'needs attention';
+  const proposed = rows.filter((r) => r.revisions[0]?.status === 'PROPOSED').length;
+  const live = rows.filter((r) => r.live).length;
+  return [`${plural(rows.length, 'article')} · ${tab}`, live ? `${live} live` : '', proposed ? `${proposed} revision${proposed === 1 ? '' : 's'} to review` : ''].filter(Boolean).join(' · ');
+}
+
+export function ContentRefresh({ websites, initialCandidate, description }: { websites: { id: string; name: string }[]; initialCandidate: string | null; description: string }) {
   const toast = useToast();
+  const look = useLook();
   const [siteId, setSiteId] = useState('');
   const [status, setStatus] = useState('');
+  // New UI only: a card narrows the list to one group of reasons.
+  const [reason, setReason] = useState<ReasonGroup | null>(null);
   const [rows, setRows] = useState<CandidateRow[] | null>(null);
   const [selected, setSelected] = useState<string | null>(initialCandidate);
   const [error, setError] = useState<string | null>(null);
@@ -322,44 +354,79 @@ export function ContentRefresh({ websites, initialCandidate }: { websites: { id:
   useEffect(() => {
     void load();
   }, [load]);
+  const shown = useMemo(() => (look === 'new' && reason ? (rows ?? []).filter((r) => hasReason(r, reason)) : rows), [rows, reason, look]);
+  const count = (g: ReasonGroup) => (rows ? rows.filter((r) => hasReason(r, g)).length : undefined);
+  const pick = (g: ReasonGroup) => setReason((x) => (x === g ? null : g));
+
+  const siteChoice = (
+    <Select aria-label="Website" className="w-48" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
+      <option value="">All websites</option>
+      {websites.map((w) => (
+        <option key={w.id} value={w.id}>
+          {w.name}
+        </option>
+      ))}
+    </Select>
+  );
+  const evaluate = (
+    <Button
+      size="sm"
+      disabled={!siteId}
+      loading={evaluating}
+      title={siteId ? undefined : 'Choose a website'}
+      onClick={async () => {
+        setEvaluating(true);
+        try {
+          await api(`/api/content-refresh/evaluate`, { method: 'POST', body: { websiteId: siteId } });
+          toast('success', 'Evaluation queued: the worker checks every article of this website (links are fetched).');
+        } catch (e) {
+          toast('error', (e as Error).message);
+        } finally {
+          setEvaluating(false);
+        }
+      }}
+    >
+      <RefreshCw className="h-4 w-4" /> Evaluate now
+    </Button>
+  );
 
   return (
+    <>
+    <PageHeader
+      title="Content Refresh"
+      description={description}
+      line={refreshLine(rows, status)}
+      newOnlyActions
+      actions={
+        <>
+          <BoardTabs tabs={STATUS_TABS.map((t) => ({ id: t.id || 'open', label: t.label }))} active={status || 'open'} onChange={(id) => setStatus(id === 'open' ? '' : id)} noun="article" />
+          <span className="w-48">{siteChoice}</span>
+          {evaluate}
+        </>
+      }
+    />
+    {/* New UI: why articles are listed; a card shows only those. */}
+    <div className="new-only">
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SummaryCard icon={<Unlink className="h-4 w-4 text-[#ff3b30]" aria-hidden />} label="Dead links" value={count('links')} hint="A link that no longer works" onClick={() => pick('links')} active={reason === 'links'} />
+        <SummaryCard icon={<CalendarX2 className="h-4 w-4 text-[#ff9f0a]" aria-hidden />} label="Outdated year" value={count('year')} hint="A past edition year in the text" onClick={() => pick('year')} active={reason === 'year'} />
+        <SummaryCard icon={<FileWarning className="h-4 w-4 text-[#bf5af2]" aria-hidden />} label="Facts changed" value={count('facts')} hint="A fact newer research contradicts" onClick={() => pick('facts')} active={reason === 'facts'} />
+        <SummaryCard icon={<TrendingDown className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="Search traffic" value={count('traffic')} hint="Falling clicks or no impressions" onClick={() => pick('traffic')} active={reason === 'traffic'} />
+      </div>
+    </div>
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select aria-label="Website" className="w-48" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
-            <option value="">All websites</option>
-            {websites.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </Select>
+        <div className="legacy-only">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          {siteChoice}
           <Select aria-label="Status" className="w-40" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">Needs attention</option>
             <option value="APPLIED">Applied</option>
             <option value="DISMISSED">Dismissed</option>
             <option value="RESOLVED">Resolved</option>
           </Select>
-          <Button
-            size="sm"
-            disabled={!siteId}
-            loading={evaluating}
-            title={siteId ? undefined : 'Choose a website'}
-            onClick={async () => {
-              setEvaluating(true);
-              try {
-                await api(`/api/content-refresh/evaluate`, { method: 'POST', body: { websiteId: siteId } });
-                toast('success', 'Evaluation queued: the worker checks every article of this website (links are fetched).');
-              } catch (e) {
-                toast('error', (e as Error).message);
-              } finally {
-                setEvaluating(false);
-              }
-            }}
-          >
-            <RefreshCw className="h-4 w-4" /> Evaluate now
-          </Button>
+          {evaluate}
+        </div>
         </div>
         {error ? (
           <Alert tone="danger" title="Could not load">
@@ -370,9 +437,20 @@ export function ContentRefresh({ websites, initialCandidate }: { websites: { id:
           </Alert>
         ) : null}
         {!rows && !error ? <p className="text-muted text-sm">Loading…</p> : null}
+        {rows && rows.length && shown && !shown.length ? (
+          <EmptyState
+            title="None for this reason"
+            description={`${plural(rows.length, 'article')} for other reasons.`}
+            action={
+              <Button size="sm" onClick={() => setReason(null)}>
+                Show every reason
+              </Button>
+            }
+          />
+        ) : null}
         {rows && !rows.length ? <EmptyState title="Nothing to refresh" description="Articles appear here only with evidence: an outdated year, a dead link, a changed fact or falling search traffic. Websites are evaluated daily; use “Evaluate now” for one website." /> : null}
         <ul className="space-y-2">
-          {rows?.map((r) => (
+          {shown?.map((r) => (
             <li key={r.id}>
               <button type="button" onClick={() => setSelected(r.id)} className={`surface w-full rounded-lg border p-3 text-left text-sm ${selected === r.id ? 'ring-2 ring-indigo-500' : ''}`}>
                 <span className="block font-medium">{r.title}</span>
@@ -397,5 +475,6 @@ export function ContentRefresh({ websites, initialCandidate }: { websites: { id:
       </div>
       <div>{selected ? <CandidateView key={selected} id={selected} onChanged={load} /> : <EmptyState title="Choose an article" description="Its reasons, the evidence and the proposed revision appear here." />}</div>
     </div>
+    </>
   );
 }

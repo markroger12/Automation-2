@@ -6,6 +6,10 @@ import {
   ArrowUpToLine,
   CalendarClock,
   ChevronDown,
+  CircleX,
+  Clock3,
+  FileCheck2,
+  Power,
   ExternalLink,
   Eye,
   FastForward,
@@ -40,7 +44,8 @@ import { SuggestKeywordsButton, fillKeywordBox, keywordsInBox, kindForWriter } f
 import { Card, Chip, PageHeader, StatusChip, cx, type ChipTone, plural } from '@/components/ui';
 import { formatInZone } from '@/lib/workflow/time';
 import { inspectionProperty, searchConsoleHome } from '@/lib/workflow/search-console';
-import { KEYWORD_LABEL as KW_LABEL, KEYWORD_STATUSES, filterKeywords, readableTimes, sortKeywords, statusCounts, type QueueOrder } from '@/lib/workflow/queue-view';
+import { KEYWORD_LABEL as KW_LABEL, KEYWORD_STATUSES, WRITTEN_STATUSES, filterKeywords, readableTimes, sortKeywords, statusCounts, workflowLine, type QueueOrder } from '@/lib/workflow/queue-view';
+import { SummaryCard } from '@/components/summary-card';
 import { moduleDisplayName, moduleShortName, moduleToWriterType } from '@/lib/domain';
 import { personWriterChoices, writerChoices } from '@/lib/writers/options';
 
@@ -343,7 +348,7 @@ export function WorkflowPage({ sites, initialSiteId, description, place }: { sit
   if (!view)
     return (
       <>
-        <PageHeader title="Workflow" description={description} actions={siteSelect} />
+        <PageHeader title="Workflow" description={description} line="Loading…" actions={siteSelect} />
         <Card>
           <p className="text-muted text-sm">Loading…</p>
         </Card>
@@ -353,12 +358,18 @@ export function WorkflowPage({ sites, initialSiteId, description, place }: { sit
   const pageIds = shown.map((k) => k.id);
   const pageAllSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
   const selectedRows = view.keywords.filter((k) => selected.has(k.id));
+  const nextSlot = view.nextSlots.length ? `${formatInZone(view.nextSlots[0], tz)} PK` : null;
+  // The New UI's cards set the status filter; a card is on while the filter is exactly its statuses.
+  const filterIs = (list: readonly string[]) => statuses.length === list.length && list.every((s) => statuses.includes(s));
+  const written = WRITTEN_STATUSES.reduce((n, s) => n + (counts[s] ?? 0), 0);
+  const writtenShown = WRITTEN_STATUSES.filter((s) => counts[s]);
 
   return (
     <div>
       <PageHeader
         title="Workflow"
         description={description}
+        line={workflowLine({ site: view.website.name, active: Boolean(view.workflow?.active), canPublish: view.website.canPublish, nextSlot, counts })}
         actions={
           <>
             {siteSelect}
@@ -375,6 +386,39 @@ export function WorkflowPage({ sites, initialSiteId, description, place }: { sit
         }
       />
 
+      {/* New UI (owner request 2026-12-30, “har page ka ui set krde”): the state as cards; a card shows those keywords. */}
+      <div className="new-only">
+        <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <SummaryCard
+            icon={<Power className={cx('h-4 w-4', view.workflow?.active ? 'text-[#30c552]' : 'text-muted')} aria-hidden />}
+            label="Workflow"
+            value={undefined}
+            display={<span className={cx('text-[24px]', view.workflow?.active ? 'text-[#30c552]' : 'text-muted')}>{view.workflow?.active ? 'On' : 'Off'}</span>}
+            hint={nextSlot ? `Next slot ${nextSlot}` : view.workflow?.active ? 'No slot set' : 'Turn it on in Settings'}
+            onClick={() => {
+              fillForm(view);
+              setSettingsOpen(true);
+            }}
+            tip="Open the workflow's settings (slots, days, writer, limits)"
+          />
+          <SummaryCard icon={<Clock3 className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="Waiting" value={counts.WAITING ?? 0} hint={counts.WRITING ? `${counts.WRITING} being written` : 'Keywords for the next slots'} onClick={() => setStatuses(filterIs(['WAITING']) ? [] : ['WAITING'])} active={filterIs(['WAITING'])} />
+          <SummaryCard icon={<FileCheck2 className="h-4 w-4 text-[#30c552]" aria-hidden />} label="Written" value={written} hint={view.website.canPublish ? `${(counts.PUBLISHED ?? 0) + (counts.INDEXING_REQUESTED ?? 0) + (counts.INDEXED ?? 0)} published · ${counts.SCHEDULED ?? 0} scheduled` : `${counts.READY ?? 0} drafts ready`} onClick={() => setStatuses(written && !filterIs(writtenShown) ? writtenShown : [])} active={written > 0 && filterIs(writtenShown)} />
+          <SummaryCard icon={<CircleX className="h-4 w-4 text-[#ff3b30]" aria-hidden />} label="Failed" value={counts.FAILED ?? 0} hint={counts.FAILED ? 'Retry or skip them' : 'None'} onClick={() => setStatuses(filterIs(['FAILED']) ? [] : ['FAILED'])} active={filterIs(['FAILED'])} />
+        </div>
+        <div className="text-muted mb-6 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          {view.website.canPublish ? <span>Publishing allowed: only the scheduler publishes, at each slot.</span> : <span>Drafts only: nothing is scheduled or published until you allow publishing on the website's page.</span>}
+          <span className="ml-auto flex gap-4">
+            <Link className="hover:text-[var(--text)] hover:underline" href={`/websites/${view.website.id}?tab=publishing`}>
+              Publishing permission →
+            </Link>
+            <Link className="hover:text-[var(--text)] hover:underline" href="/calendar">
+              Publishing calendar →
+            </Link>
+          </span>
+        </div>
+      </div>
+
+      <div className="legacy-only">
       <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <Chip tone={view.workflow?.active ? 'success' : 'neutral'}>{view.workflow?.active ? 'Workflow on' : 'Workflow off'}</Chip>
         {view.website.canPublish ? (
@@ -398,6 +442,7 @@ export function WorkflowPage({ sites, initialSiteId, description, place }: { sit
             Publishing calendar →
           </Link>
         </span>
+      </div>
       </div>
 
       {view.workflow?.requestIndexing || view.keywords.some((k) => k.publishedUrl) ? (

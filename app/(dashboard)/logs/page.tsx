@@ -1,9 +1,14 @@
 import Link from 'next/link';
 import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
+import { AlertTriangle, CircleX, FolderTree, ScrollText } from 'lucide-react';
 import { Card, Chip, EmptyState, PageHeader, buttonClasses, formatDateTime } from '@/components/ui';
+import { SummaryCard } from '@/components/summary-card';
+import { LinkTabs } from '@/components/board-layout';
+import { logsLine } from '@/lib/page-lines';
 
 export const metadata = { title: 'Logs' };
+export const dynamic = 'force-dynamic';
 
 const PAGE_SIZE = 100;
 const LEVELS = ['debug', 'info', 'warn', 'error'] as const;
@@ -23,10 +28,20 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
     ...(q ? { message: { contains: q } } : {}),
     ...(before && !Number.isNaN(before.getTime()) ? { createdAt: { lt: before } } : {}),
   };
-  const [rows, categories] = await Promise.all([
+  const since = new Date(Date.now() - 86_400_000);
+  const [rows, categories, levels24] = await Promise.all([
     db.log.findMany({ where, orderBy: { createdAt: 'desc' }, take: PAGE_SIZE + 1 }),
     db.log.groupBy({ by: ['category'], _count: { _all: true }, orderBy: { category: 'asc' } }),
+    db.log.groupBy({ by: ['level'], where: { createdAt: { gte: since } }, _count: { _all: true } }),
   ]);
+  // New UI (owner request 2026-12-30, “har page ka ui set krde”): the last 24 hours by level, and the level as tabs.
+  const day = (l: string) => levels24.find((x) => x.level === l)?._count._all ?? 0;
+  const day24 = { total: levels24.reduce((n, x) => n + x._count._all, 0), error: day('error'), warn: day('warn') };
+  const levelHref = (l: string) => {
+    const p = new URLSearchParams({ ...(l ? { level: l } : {}), ...(category ? { category } : {}), ...(q ? { q } : {}), ...(taskId ? { taskId } : {}) });
+    return p.size ? `/logs?${p}` : '/logs';
+  };
+  const biggest = [...categories].sort((a, b) => b._count._all - a._count._all)[0];
   const hasMore = rows.length > PAGE_SIZE;
   const page = rows.slice(0, PAGE_SIZE);
   const nextParams = new URLSearchParams({ ...(level ? { level } : {}), ...(category ? { category } : {}), ...(q ? { q } : {}), ...(taskId ? { taskId } : {}) });
@@ -34,7 +49,21 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHeader title="Logs" description="Persisted application, worker, extension and browser logs. Secrets are redacted before they are stored." />
+      <PageHeader
+        title="Logs"
+        description="Persisted application, worker, extension and browser logs. Secrets are redacted before they are stored."
+        line={logsLine(day24)}
+        newOnlyActions
+        actions={<LinkTabs label="Log level" active={level ?? 'all'} tabs={[{ id: 'all', label: 'All', href: levelHref('') }, { id: 'error', label: 'Errors', href: levelHref('error') }, { id: 'warn', label: 'Warnings', href: levelHref('warn') }, { id: 'info', label: 'Info', href: levelHref('info') }, { id: 'debug', label: 'Debug', href: levelHref('debug') }]} />}
+      />
+      <div className="new-only">
+        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <SummaryCard icon={<CircleX className="h-4 w-4 text-[#ff3b30]" aria-hidden />} label="Errors" value={day24.error} hint="In the last 24 hours" href="/logs?level=error" active={level === 'error'} />
+          <SummaryCard icon={<AlertTriangle className="h-4 w-4 text-[#ff9f0a]" aria-hidden />} label="Warnings" value={day24.warn} hint="In the last 24 hours" href="/logs?level=warn" active={level === 'warn'} />
+          <SummaryCard icon={<ScrollText className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="Entries" value={day24.total} hint="In the last 24 hours" href="/logs" active={!level && !category && !q && !taskId} />
+          <SummaryCard icon={<FolderTree className="h-4 w-4 text-[#8e8e93]" aria-hidden />} label="Categories" value={categories.length} hint={biggest ? `Most: ${biggest.category}` : 'None yet'} />
+        </div>
+      </div>
       <Card padded={false}>
         <form className="border-app flex flex-wrap items-end gap-3 border-b px-5 py-3" method="get">
           <label className="text-xs">

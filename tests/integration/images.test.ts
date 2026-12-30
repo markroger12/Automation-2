@@ -85,6 +85,10 @@ beforeAll(async () => {
     setTimeout(async () => {
       const p = context.pages()[0];
       if (!p || !/wp-login\.php/.test(p.url())) return;
+      // Sign in once the app has ticked "Remember Me" (interactiveLogin does that after the page loads), as in
+      // tests/e2e/wordpress-real.test.ts. On a slow start the page can still be loading at 1200 ms: submitting then
+      // gave a session-only cookie, so the login read LOGIN_REQUIRED.
+      await p.waitForFunction('document.readyState === "complete" && !!document.getElementById("rememberme") && document.getElementById("rememberme").checked', null, { timeout: 30_000 }).catch(() => {});
       await p.fill('#user_login', 'owner').catch(() => {});
       await p.fill('#user_pass', 'owner-typed-this').catch(() => {});
       await p.click('#wp-submit').catch(() => {});

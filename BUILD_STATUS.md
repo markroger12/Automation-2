@@ -7171,6 +7171,7 @@ With this batch every page has the New UI layout. Legacy keeps every page as it 
   - Before removing, it disconnects the Prisma clients (the app's `db` and the test client) and closes WordPress and extension browsers (Windows cannot delete open files).
   - The extension helper's `close()` removes its profile at once.
   - `configureTestBrowser()` also uses `/opt/pw-browsers/chromium`.
+  - `images.test.ts` (2026-12-30): its stand-in owner now signs in only once the app has ticked “Remember Me”. With this Chromium the 1200 ms timer could submit first, so WordPress gave a session-only cookie and the login read `LOGIN_REQUIRED` (seen 3 times, each in the first run in a new container). Submitting as soon as the login page showed reproduced it 3 times in 8 runs; with the wait, 16 of 16 passed. The other WordPress tests use the same timer and were not changed.
   - Set `BAS_KEEP_TEST_DATA=1` to keep the folders; the output lists them. `run-tmp.ts` then keeps the run's `bas-vitest-run-*` folder too (2026-12-28: it removed it, kept folders included).
 - **Verified:** before/after listings of the temp folder, with the repo's configs and with `run-tmp.ts` switched off (to see each file's own cleanup). Also checked: a failing test, a failing `beforeAll`, and `BAS_KEEP_TEST_DATA=1`.
 - **Left to `run-tmp.ts`:** a file whose tests are all skipped runs no hooks, so its empty `bas-isolated-*` folder stays until the run ends (here: `desktop-chatgpt.test.ts` without Electron).

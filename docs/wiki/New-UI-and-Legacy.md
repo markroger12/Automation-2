@@ -60,7 +60,11 @@ The owner asked for every page in the style of the mockup (2026-12-30). It comes
 
 ![Workflow in the New UI](images/workflow-new.webp)
 
-- Next: an article's page, Image Templates, Prompts, Productivity, Automation Chrome, Diagnostics, Logs, Recovery, Settings, Setup and Help.
+- **An article:** the line shows its state with a dot, writer, website, language, progress and WordPress draft, and follows the article live.
+- **Logs:** level tabs in the bar and four cards for the last 24 hours. **Logs / Diagnostics:** cards for the worker, the ChatGPT extension, the jobs and the recent errors. **Recovery Center:** cards that jump to open incidents, slow articles, expired leases and backups.
+- **Productivity, Setup checklist, Prompt Manager:** a line with their numbers. **Image Templates, Automation Chrome, Settings, Help:** the slim bar with what the page does.
+
+Every page now has the New UI layout.
 
 ### Small animations
 
@@ -80,7 +84,7 @@ The desktop app's tab bar in the Legacy look:
 
 ## Good to know
 
-- Every page, button and setting is in the same place in both looks; only the drawing changes. The exceptions are the pages the New UI lays out as shown above (Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords, Websites, a website, Website Control, Plugins, Writers, a writer, Workflow, Publishing Calendar, Search Performance, Content Refresh, Update to Latest, Editorial Tools).
+- Every page, button and setting is in the same place in both looks; only the drawing changes. The exceptions are the pages the New UI lays out as shown above (Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords, Websites, a website, Website Control, Plugins, Writers, a writer, Workflow, Publishing Calendar, Search Performance, Content Refresh, Update to Latest, Editorial Tools, Logs, Logs / Diagnostics, Recovery Center).
 - The app starts in **Legacy** until you choose **New UI**.
 - The window keeps Windows' own minimise, maximise and close buttons in both.
 - In both looks a click answers at once: the side menu marks the page being opened, and a thin blue line at the top shows a page that takes longer than a moment.

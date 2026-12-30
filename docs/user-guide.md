@@ -91,7 +91,7 @@ The switch under the side menu — **New UI | Legacy** — changes the whole app
 
 - **New UI** draws the app like a macOS app: a light grey side menu with blue icons, a white page under a translucent title bar, rounded cards with a soft shadow, blue main buttons, striped tables, rounder fields with a blue focus ring, and thin scroll bars. The desktop app's tab bar (Dashboard, ChatGPT, Search Console) follows it. The window keeps Windows' own minimise, maximise and close buttons.
 - **Legacy** is the look the app had until now, unchanged.
-- Every page, button and setting stays in the same place in both, except the pages the New UI draws like the owner's mockup (below: Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords, Websites, a website, Website Control, Plugins, Writers, a writer, Workflow, Publishing Calendar, Search Performance, Content Refresh, Update to Latest, Editorial Tools); light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
+- Every page, button and setting stays in the same place in both, except the pages the New UI draws like the owner's mockup (below: Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords, Websites, a website, Website Control, Plugins, Writers, a writer, Workflow, Publishing Calendar, Search Performance, Content Refresh, Update to Latest, Editorial Tools, Logs, Logs / Diagnostics, Recovery Center); light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
 
 ### The Article Queue in the New UI
 
@@ -157,7 +157,13 @@ Owner request (2026-12-30): “har page ka ui set krde” (answered **Full mocku
 - **Content Refresh:** **Needs attention | Applied | Dismissed | Resolved**, the website and **Evaluate now** in the bar; four cards by reason (**Dead links**, **Outdated year**, **Facts changed**, **Search traffic**; click one to show only those articles, click again for all); the list and the chosen article beside it as before.
 - **Update to Latest:** the website and **Read posts** in the bar; the line says how many posts were read and how many are in progress, ready for your approval or updated; four cards (**Not updated yet**, **In progress**, **Ready for you**, **Updated**) do what the state buttons above the list do.
 - **Editorial Tools:** the line says how many things wait for you; four cards: **Ready to compare** (humanizer runs), **Overlaps to review**, **Claims to decide** (contradicted or disputed) and **To refresh**, each opening its tool. **Humanizer**, **Plagiarism Evidence**, **Research Evidence** and **Duplicate Review** each have a line with their own counts.
-- The other pages follow in the next update (an article's page, Image Templates, Prompts, Productivity, Automation Chrome, Diagnostics, Logs, Recovery, Settings, Setup and Help).
+- **An article's page:** the line under its title shows a status dot and its state, writer, website, language, progress and WordPress draft number, and it updates while the article runs.
+- **Logs:** **All | Errors | Warnings | Info | Debug** in the bar (they keep your other filters); the line counts the last 24 hours; four cards (**Errors**, **Warnings**, **Entries**, **Categories**).
+- **Logs / Diagnostics:** the line says whether the worker and the ChatGPT extension answer, the jobs queued or running and the recent errors; four cards (**Worker**, **ChatGPT extension** — opens Automation Chrome —, **Jobs**, **Recent errors** — opens the error log).
+- **Recovery Center:** the line says what needs a look; four cards (**Open incidents**, **Slow articles**, **Expired leases**, **Backups**) jump to their list.
+- **Productivity, Setup checklist and Prompt Manager:** a line with their numbers (verified drafts in the last hour and the week against the target; the steps done, following the checklist as it ticks itself off; the prompts and how many you changed).
+- **Image Templates, Automation Chrome, Settings and Help:** the slim bar with what the page does under the title.
+- Wide tables on Logs / Diagnostics and Recovery Center scroll inside their card on a narrow window (both looks).
 
 ### Speed and small animations
 

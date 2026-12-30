@@ -4,6 +4,7 @@ import { productivityReport, TARGET_PER_HOUR, type BenchmarkClaim } from '@/lib/
 import { Alert, Card, Chip, EmptyState, PageHeader, Stat, formatDateTime, plural } from '@/components/ui';
 import { RefreshButton } from './refresh-button';
 import { moduleDisplayName } from '@/lib/domain';
+import { productivityLine } from '@/lib/page-lines';
 import { ensureCustomWriters } from '@/lib/writers/store';
 import { SiteIcon } from '@/components/site-icon';
 
@@ -29,6 +30,7 @@ export default async function ProductivityPage() {
       <PageHeader
         title="Productivity Analytics"
         description={`Counted from stored evidence only: a draft counts once, when its WordPress draft was read back and verified (post ID attached). Target: ${TARGET_PER_HOUR} verified drafts per hour.`}
+        line={productivityLine({ hour: hour.count, target: TARGET_PER_HOUR, week: r.week, claim: r.benchmark.claim })}
         actions={<RefreshButton />}
       />
       {r.alerts.length ? (

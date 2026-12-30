@@ -7128,3 +7128,19 @@ Legacy keeps every page as it was (its rows are rendered unchanged inside `.lega
   - `tests/unit/page-layout.test.ts` (+7): the Workflow, Calendar, Search Performance, Content Refresh, Update to Latest and editorial lines; slot counts; reason groups; the 28-day trend; the card filters; the Legacy rows and their gaps; a number-only card is not a button.
   - Full `npx vitest run` (97 files, 706 tests), `npx tsc --noEmit` and `npx next build` passed.
   - In Chromium (production build, demo data), 10 pages in New UI light and dark and Legacy: no page or console error, no sideways scrolling. Workflow — the line with 8 waiting keywords, the Waiting and Failed cards switch the filter (and the address) and clear it, the Workflow card opens the settings; Calendar — next two weeks and Today change the line, Coming up / Free slots switch the free slots, the Failed link; Content Refresh — one-row bar (57 px), the Applied tab; Update to Latest — the Not updated yet card sets and clears the state button; the hub's card links; 390 px no sideways scrolling; Legacy gaps 16–24 px.
+
+## Owner request (2026-12-30): every page in the mockup style — batch 5 (an article, Logs, Logs / Diagnostics, Recovery Center, Productivity, Setup, Prompts, and the rest)
+
+With this batch every page has the New UI layout. Legacy keeps every page as it was.
+
+- **An article (New UI):** the line under the title is a status dot with `articleLine` (`src/lib/tasks/board-view.ts`: state, writer, website, language, progress, WordPress draft number); it is drawn by the article view, so it follows the article while it runs.
+- **Logs (New UI):** All / Errors / Warnings / Info / Debug as link tabs in the bar (each keeps the category, search and task filters); the line counts the last 24 hours (`logsLine`); cards Errors, Warnings, Entries (last 24 hours, each opening that level) and Categories (the most frequent). The filter form stays.
+- **Logs / Diagnostics (New UI):** the line (`diagnosticsLine`: worker, extension, jobs waiting or running, recent errors); cards Worker (Online / Not responding / Stopped, last heartbeat), ChatGPT extension (→ Automation Chrome), Jobs, Recent errors (→ the error log).
+- **Recovery Center (New UI):** the line (`recoveryLine`); cards Open incidents, Slow articles, Expired leases, Backups jump to their list (the cards got ids).
+- **Productivity, Setup checklist, Prompt Manager (New UI):** a line with their numbers (`productivityLine`, `setupLine`, `promptsLine` in `src/lib/page-lines.ts`). The Setup checklist now draws its own header, so its line follows the checklist as it refreshes every 8 seconds.
+- **Image Templates, Automation Chrome, Settings, Help:** keep the slim bar with what the page does under the title (a server-made line there would go stale while the page changes the state it describes).
+- **Logs / Diagnostics and Recovery Center, both looks:** their wide tables scroll inside their card, so a narrow window no longer scrolls sideways (found by the 390 px check; it was there before).
+- **Checks:**
+  - `tests/unit/page-layout.test.ts` (+2): every line's wording, including empty states; the Logs tabs keep the other filters; the Recovery card anchors; the queue states counted; the article dot; the Setup header inside the live checklist.
+  - Full `npx vitest run` (97 files, 708 tests), `npx tsc --noEmit` and `npx next build` passed.
+  - In Chromium (production build, demo data), 11 pages in New UI light and dark and Legacy: no page or console error. The Errors tab keeps `category=worker`, and the tab and card show as chosen; a Recovery card jumps to its list below the bars; the Diagnostics extension card links to Automation Chrome, and the Worker card is not a button; the Setup line matches the checklist; at 390 px nothing scrolls sideways.

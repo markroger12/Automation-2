@@ -332,3 +332,42 @@ describe('batch 4: Workflow, Calendar, Search Performance, Content Refresh, Upda
     expect(renderToStaticMarkup(createElement(SummaryCard, { icon: null, label: 'Waiting', value: 1, hint: null, onClick: () => undefined }))).toContain('<button');
   });
 });
+
+describe('batch 5: an article, Logs, Diagnostics, Recovery, Productivity, Setup, Prompts', async () => {
+  const lines = await import('@/lib/page-lines');
+  const { articleLine } = await import('@/lib/tasks/board-view');
+
+  it('each page’s line says what it counts, and nothing it does not', () => {
+    expect(articleLine({ status: 'WRITING_ARTICLE', writer: 'Safe Bio Writer', website: 'Easy Vibes', language: 'English', percent: 40 })).toBe('Running · Safe Bio Writer · Easy Vibes · English · 40%');
+    expect(articleLine({ status: 'DRAFT_CREATED', writer: 'Tigram', website: 'Tech', language: 'German', percent: 100, wpPostId: 812 })).toBe('Draft ready · Tigram · Tech · German · 100% · WordPress draft #812');
+    expect(lines.logsLine({ total: 0, error: 0, warn: 0 })).toBe('No entries in the last 24 hours');
+    expect(lines.logsLine({ total: 1200, error: 3, warn: 1 })).toBe('1,200 entries in the last 24 hours · 3 errors · 1 warning');
+    expect(lines.logsLine({ total: 5, error: 0, warn: 0 })).toBe('5 entries in the last 24 hours · no errors');
+    expect(lines.diagnosticsLine({ worker: 'online', extension: 'connected', jobs: 2, errors: 0 })).toBe('Worker online · ChatGPT extension connected · 2 jobs queued or running');
+    expect(lines.diagnosticsLine({ worker: 'stale', extension: 'never', jobs: 0, errors: 4 })).toBe('Worker not responding · ChatGPT extension never connected · queue empty · 4 recent errors');
+    expect(lines.recoveryLine({ open: 0, stalled: 0, expired: 0, backups: 3 })).toBe('Nothing to recover · 3 backups');
+    expect(lines.recoveryLine({ open: 1, stalled: 2, expired: 0, backups: 1 })).toBe('1 open incident · 2 slow articles · 1 backup');
+    expect(lines.productivityLine({ hour: 4, target: 12, week: 80, claim: 'FAIL' })).toBe('4 of 12 verified drafts in the last hour · 80 in 7 days · target not met');
+    expect(lines.productivityLine({ hour: 0, target: 12, week: 0, claim: 'NO_WORK' })).toBe('0 of 12 verified drafts in the last hour · 0 in 7 days · no work to measure');
+    expect(lines.setupLine({ done: 2, total: 5, complete: false })).toBe('2 of 5 steps done · 3 steps to go');
+    expect(lines.setupLine({ done: 5, total: 5, complete: true })).toBe('All 5 steps done');
+    expect(lines.promptsLine({ total: 30, customized: 0 })).toBe('30 prompts · all as shipped');
+    expect(lines.promptsLine({ total: 30, customized: 2 })).toBe('30 prompts · 2 changed by you');
+  });
+
+  it('the pages wire them in; Setup’s line follows the checklist as it refreshes', () => {
+    expect(read('src/components/setup-checklist.tsx')).toContain('{header ? <PageHeader title={header.title} description={header.description} line={setupLine(s)} /> : null}');
+    const logs = read('app/(dashboard)/logs/page.tsx');
+    expect(logs).toContain('line={logsLine(day24)}');
+    expect(logs).toContain('<LinkTabs label="Log level"');
+    // The level tabs keep the other filters.
+    expect(logs).toContain("...(category ? { category } : {}), ...(q ? { q } : {}), ...(taskId ? { taskId } : {})");
+    const recovery = read('app/(dashboard)/recovery/page.tsx');
+    for (const id of ['recovery-incidents', 'recovery-stalled', 'recovery-leases', 'recovery-backups']) {
+      expect(recovery).toContain(`href="#${id}"`);
+      expect(recovery).toContain(`id="${id}"`);
+    }
+    expect(read('app/(dashboard)/diagnostics/page.tsx')).toContain("['WAITING', 'ACTIVE'].includes(c.status)");
+    expect(read('app/(dashboard)/articles/[id]/view.tsx')).toContain('<StatusDot tone={boardStatus(task.status).tone} />');
+  });
+});

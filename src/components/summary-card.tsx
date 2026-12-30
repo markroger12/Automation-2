@@ -6,7 +6,7 @@ import { cx } from './ui';
 
 /**
  * A number card of the New UI (the Article Queue mockup, owner request 2026-12-29; every page, 2026-12-30): an icon and a
- * label, the number (it slides in when it changes), and one line under it. A link (`href`) or a button (`onClick`).
+ * label, the number (it slides in when it changes), and one line under it. A link (`href`), a button (`onClick`), or with neither just the number.
  */
 export function SummaryCard({ icon, label, value, hint, onClick, href, active, tip, compact, display }: { icon: ReactNode; label: string; value: number | undefined; hint: string | null; onClick?: () => void; href?: string; active?: boolean; tip?: string; compact?: boolean; /** An action card: shown instead of a number. */ display?: ReactNode }) {
   const body = (
@@ -22,11 +22,20 @@ export function SummaryCard({ icon, label, value, hint, onClick, href, active, t
     </>
   );
   const cls = cx('board-card block w-full min-w-0 rounded-xl py-3 text-left transition', compact ? 'px-3' : 'px-4', active && 'board-card-on');
-  return href ? (
-    <Link href={href} className={cls} title={tip}>
-      {body}
-    </Link>
-  ) : (
+  if (href)
+    return (
+      <Link href={href} className={cls} title={tip}>
+        {body}
+      </Link>
+    );
+  // Only a number to read (no link, no action): not a button, and no hover lift.
+  if (!onClick)
+    return (
+      <div className={cx(cls, 'board-card-still')} title={tip}>
+        {body}
+      </div>
+    );
+  return (
     <button type="button" onClick={onClick} className={cls} aria-pressed={active} title={tip}>
       {body}
     </button>

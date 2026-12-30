@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, KeyRound, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Crosshair, Download, Eye, KeyRound, MousePointerClick, Percent, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { api, upload } from '@/lib/client/api';
 import { Button, useToast } from '@/components/client';
 import { Select } from '@/components/form';
 import { DatePicker } from '@/components/date-picker';
-import { Alert, Card, Chip, EmptyState, formatDateTime } from '@/components/ui';
+import { Alert, Card, Chip, EmptyState, PageHeader, formatDateTime } from '@/components/ui';
+import { SummaryCard } from '@/components/summary-card';
 
 interface Stats {
   days: number;
@@ -278,7 +279,22 @@ function ImportForm({ websiteId, onDone }: { websiteId: string; onDone: () => Pr
   );
 }
 
-export function SearchPerformance({ websites, initialSite }: { websites: { id: string; name: string }[]; initialSite: string | null }) {
+/** The page's live line under its title (New UI, owner request 2026-12-30: “har page ka ui set krde”). */
+export function searchLine(data: Pick<Data, 'state' | 'site' | 'property' | 'pagesReport' | 'trend'> | null): string {
+  if (!data) return 'Loading…';
+  if (data.state === 'NOT_CONNECTED') return `${data.site.name} · no Search Console property yet`;
+  if (data.state === 'NO_DATA') return `${data.site.name} · ${data.property} · nothing synced or imported yet`;
+  const latest = data.trend?.latest ? ` · data up to ${data.trend.latest}` : '';
+  return `${data.site.name} · ${data.property} · ${data.pagesReport?.live ? 'live from Search Console' : 'from imported reports'}${latest}`;
+}
+
+/** The trend the cards show: the last 28 days when there is one, else the shortest. */
+export function cardTrend(trends: Trend[] | undefined): Trend | null {
+  if (!trends?.length) return null;
+  return trends.find((t) => t.days === 28) ?? trends[0];
+}
+
+export function SearchPerformance({ websites, initialSite, description }: { websites: { id: string; name: string }[]; initialSite: string | null; description: string }) {
   const toast = useToast();
   const [siteId, setSiteId] = useState(initialSite ?? websites[0]?.id ?? '');
   const [data, setData] = useState<Data | null>(null);
@@ -297,24 +313,51 @@ export function SearchPerformance({ websites, initialSite }: { websites: { id: s
     void load();
   }, [load]);
 
-  if (!websites.length) return <EmptyState title="No websites yet" description="Add a website first." />;
+  const header = (actions?: ReactNode) => <PageHeader title="Search Performance" description={description} line={websites.length ? searchLine(data) : 'No websites yet'} newOnlyActions actions={actions} />;
+  if (!websites.length)
+    return (
+      <>
+        {header()}
+        <EmptyState title="No websites yet" description="Add a website first." />
+      </>
+    );
   const exportUrl = (view: string) => `/api/search-performance/${siteId}/export?view=${view}`;
+  const siteChoice = (
+    <Select aria-label="Website" value={siteId} onChange={(e) => setSiteId(e.target.value)} className="w-64">
+      {websites.map((w) => (
+        <option key={w.id} value={w.id}>
+          {w.name}
+        </option>
+      ))}
+    </Select>
+  );
+  const t = data?.state === 'DATA' ? cardTrend(data.trend?.trends) : null;
 
   return (
+    <>
+    {header(<span className="w-56">{siteChoice}</span>)}
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
+      {/* Inside space-y: a display:contents wrapper loses the gap, so the row keeps its own. */}
+      <div className="legacy-only">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted">Website</span>
-          <Select aria-label="Website" value={siteId} onChange={(e) => setSiteId(e.target.value)} className="w-64">
-            {websites.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </Select>
+          {siteChoice}
         </label>
         {data?.property ? <Chip tone="info">{data.property}</Chip> : null}
       </div>
+      </div>
+      {/* New UI: the last 28 days (or the shortest trend) as cards; the trend cards below keep every period. */}
+      {t ? (
+        <div className="new-only">
+          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <SummaryCard icon={<MousePointerClick className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="Clicks" value={t.current.clicks} hint={t.clicksChangePct == null ? `Last ${t.days} days` : `${t.clicksChangePct > 0 ? '+' : ''}${t.clicksChangePct} % vs the ${t.days} days before`} tip={`${t.current.start} – ${t.current.end}`} />
+            <SummaryCard icon={<Eye className="h-4 w-4 text-[#bf5af2]" aria-hidden />} label="Impressions" value={t.current.impressions} hint={t.impressionsChangePct == null ? `Last ${t.days} days` : `${t.impressionsChangePct > 0 ? '+' : ''}${t.impressionsChangePct} % vs the ${t.days} days before`} tip={`${t.current.start} – ${t.current.end}`} />
+            <SummaryCard icon={<Percent className="h-4 w-4 text-[#30c552]" aria-hidden />} label="CTR" value={undefined} display={t.current.ctr == null ? <span className="text-muted">—</span> : `${t.current.ctr} %`} hint={`Last ${t.days} days`} />
+            <SummaryCard icon={<Crosshair className="h-4 w-4 text-[#ff9f0a]" aria-hidden />} label="Average position" value={undefined} display={t.current.position == null ? <span className="text-muted">—</span> : t.current.position.toLocaleString('en-US', { maximumFractionDigits: 1 })} hint={t.current.covered === t.days ? `Last ${t.days} days` : `${t.current.covered} of ${t.days} days with data`} />
+          </div>
+        </div>
+      ) : null}
 
       {error ? (
         <Alert tone="danger" title="Could not load">
@@ -598,5 +641,6 @@ export function SearchPerformance({ websites, initialSite }: { websites: { id: s
         </Card>
       ) : null}
     </div>
+    </>
   );
 }

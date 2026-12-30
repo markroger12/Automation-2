@@ -51,7 +51,16 @@ The owner asked for every page in the style of the mockup (2026-12-30). It comes
 
 ![Website Control in the New UI](images/website-control-new.webp)
 
-- Next: Workflow, Calendar, Search Performance, Content Refresh, Update to Latest and the editorial tools, then the remaining pages.
+- **Workflow:** four cards (**Workflow** On or Off with the next slot, **Waiting**, **Written**, **Failed**); a card shows only those keywords, the Workflow card opens its settings.
+- **Publishing Calendar:** the two-week arrows, **Today**, the website and **Free slots** in the bar; four cards (**Coming up**, **Free slots**, **Done**, **Failed**).
+- **Search Performance:** the website in the bar; with data, four cards for the last 28 days (**Clicks**, **Impressions**, **CTR**, **Average position**).
+- **Content Refresh:** **Needs attention | Applied | Dismissed | Resolved** in the bar; four cards by reason (dead links, outdated year, facts changed, search traffic) that narrow the list.
+- **Update to Latest:** the website and **Read posts** in the bar; four cards (**Not updated yet**, **In progress**, **Ready for you**, **Updated**).
+- **Editorial Tools:** four cards for what waits for you in each tool; Humanizer, Plagiarism Evidence, Research Evidence and Duplicate Review each have their own line.
+
+![Workflow in the New UI](images/workflow-new.webp)
+
+- Next: an article's page, Image Templates, Prompts, Productivity, Automation Chrome, Diagnostics, Logs, Recovery, Settings, Setup and Help.
 
 ### Small animations
 
@@ -71,7 +80,7 @@ The desktop app's tab bar in the Legacy look:
 
 ## Good to know
 
-- Every page, button and setting is in the same place in both looks; only the drawing changes. The exceptions are the pages the New UI lays out as shown above (Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords, Websites, a website, Website Control, Plugins, Writers, a writer).
+- Every page, button and setting is in the same place in both looks; only the drawing changes. The exceptions are the pages the New UI lays out as shown above (Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords, Websites, a website, Website Control, Plugins, Writers, a writer, Workflow, Publishing Calendar, Search Performance, Content Refresh, Update to Latest, Editorial Tools).
 - The app starts in **Legacy** until you choose **New UI**.
 - The window keeps Windows' own minimise, maximise and close buttons in both.
 - In both looks a click answers at once: the side menu marks the page being opened, and a thin blue line at the top shows a page that takes longer than a moment.

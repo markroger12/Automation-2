@@ -251,3 +251,84 @@ describe('batch 3: Websites, a website, Website Control, Plugins, Writers', asyn
     expect(read('app/(dashboard)/writers/[key]/builder.tsx')).toContain('<div className="legacy-only">\n      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">');
   });
 });
+
+describe('batch 4: Workflow, Calendar, Search Performance, Content Refresh, Update to Latest, editorial tools', async () => {
+  const queue = await import('@/lib/workflow/queue-view');
+  const calendar = await import('../../app/(dashboard)/calendar/calendar');
+  const search = await import('../../app/(dashboard)/search-performance/search');
+  const refresh = await import('../../app/(dashboard)/content-refresh/refresh');
+  const posts = await import('../../app/(dashboard)/update-posts/posts');
+  const lines = await import('@/lib/editorial/lines');
+  const { SummaryCard } = await import('@/components/summary-card');
+
+  it('Workflow: the line says what the queue will do', () => {
+    expect(queue.workflowLine({ site: 'Easy Vibes', active: true, canPublish: false, nextSlot: '30 Dec, 9:00 pm PK', counts: { WAITING: 4, FAILED: 1 } })).toBe('Easy Vibes · workflow on · drafts only · next slot 30 Dec, 9:00 pm PK · 5 keywords · 4 waiting · 1 failed');
+    expect(queue.workflowLine({ site: 'Tech', active: false, canPublish: true, nextSlot: null, counts: {} })).toBe('Tech · workflow off · may publish (scheduler only) · no keywords yet');
+    const src = read('app/(dashboard)/workflow/workflow.tsx');
+    // The cards set the same status filter as the chips; Legacy keeps its chip row.
+    expect(src).toContain("onClick={() => setStatuses(filterIs(['FAILED']) ? [] : ['FAILED'])}");
+    expect(src).toContain('<div className="legacy-only">\n      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">');
+  });
+
+  it('Calendar: slots by state; the controls move to the bar', () => {
+    const e = (status: string) => ({ status });
+    expect(calendar.slotCounts(['FREE', 'FREE', 'WAITING', 'SCHEDULED', 'PUBLISHED', 'INDEXED', 'DONE', 'FAILED', 'SKIPPED'].map(e))).toEqual({ reserved: 7, free: 2, coming: 2, done: 3, failed: 1 });
+    const src = read('app/(dashboard)/calendar/calendar.tsx');
+    expect(src).toContain('newOnlyActions');
+    // Legacy keeps its control card; inside space-y a display:contents wrapper loses the gap, so the card keeps its own.
+    expect(src).toContain('<div className="legacy-only">\n      <Card padded className="mb-4">');
+    expect(src).toContain('href={`/workflow?site=${failedSite}&status=FAILED`}');
+  });
+
+  it('Search Performance: the line and the cards use only stored data', () => {
+    const site = { id: 's', name: 'Easy Vibes' };
+    expect(search.searchLine(null)).toBe('Loading…');
+    expect(search.searchLine({ state: 'NOT_CONNECTED', site, property: null })).toBe('Easy Vibes · no Search Console property yet');
+    expect(search.searchLine({ state: 'NO_DATA', site, property: 'sc-domain:easy.example' })).toBe('Easy Vibes · sc-domain:easy.example · nothing synced or imported yet');
+    expect(search.searchLine({ state: 'DATA', site, property: 'sc-domain:easy.example', pagesReport: { start: '', end: '', compare: false, capped: false, live: true }, trend: { latest: '2026-12-28', trends: [] } })).toBe('Easy Vibes · sc-domain:easy.example · live from Search Console · data up to 2026-12-28');
+    const t = (days: number) => ({ days, current: { days, start: '', end: '', covered: days, clicks: days, impressions: 0, ctr: null, position: null }, previous: null, clicksChangePct: null, impressionsChangePct: null });
+    expect(search.cardTrend([t(7), t(28), t(90)])?.days).toBe(28);
+    expect(search.cardTrend([t(7)])?.days).toBe(7);
+    expect(search.cardTrend([])).toBeNull();
+    expect(read('app/(dashboard)/search-performance/search.tsx')).toContain('<div className="legacy-only">\n      <div className="mb-6 flex flex-wrap items-center gap-3">');
+  });
+
+  it('Content Refresh: reason cards and the line', () => {
+    const r = (codes: string[], more: { live?: boolean; rev?: string } = {}) => ({ reasons: codes.map((code) => ({ code })), live: more.live ?? false, revisions: more.rev ? [{ status: more.rev }] : [] });
+    expect(refresh.hasReason(r(['BROKEN_LINK', 'AGE']), 'links')).toBe(true);
+    expect(refresh.hasReason(r(['ZERO_IMPRESSIONS']), 'traffic')).toBe(true);
+    expect(refresh.hasReason(r(['AGE']), 'year')).toBe(false);
+    expect(refresh.refreshLine(null, '')).toBe('Loading…');
+    expect(refresh.refreshLine([r([], { live: true, rev: 'PROPOSED' }), r([])], '')).toBe('2 articles · needs attention · 1 live · 1 revision to review');
+    expect(refresh.refreshLine([], 'APPLIED')).toBe('0 articles · applied');
+    expect(read('app/(dashboard)/content-refresh/refresh.tsx')).toContain('<div className="legacy-only">\n        <div className="mb-4 flex flex-wrap items-center gap-2">');
+  });
+
+  it('Update to Latest: the line and the state cards', () => {
+    const states = { all: 10, none: 6, working: 1, ready: 2, updated: 1, 'no-change': 0, attention: 0, closed: 0 };
+    expect(posts.updateLine(undefined, null)).toBe('No website yet');
+    expect(posts.updateLine('Easy', null)).toBe('Easy · loading…');
+    expect(posts.updateLine('Easy', { all: 0, facets: { states, years: [], categories: [] }, lastImport: null })).toBe('Easy · no posts read from WordPress yet');
+    expect(posts.updateLine('Easy', { all: 10, facets: { states, years: [], categories: [] }, lastImport: null })).toBe('Easy · 10 posts read · 1 in progress · 2 ready for your approval · 1 updated');
+    expect(read('app/(dashboard)/update-posts/posts.tsx')).toContain("onClick: () => change({ state: view.state === state ? '' : state })");
+  });
+
+  it('editorial tools: each page’s line', () => {
+    expect(lines.humanizerLine({ total: 0, working: 0, toCompare: 0, applied: 0, failed: 0 })).toBe('No humanizer run yet');
+    expect(lines.humanizerLine({ total: 9, working: 1, toCompare: 3, applied: 4, failed: 1 })).toBe('9 runs · 1 working · 3 ready to compare · 4 applied · 1 failed');
+    expect(lines.plagiarismLine({ total: 1, running: 0, finished: 1, failed: 0 })).toBe('1 check · 1 finished');
+    expect(lines.evidenceLine({ claims: 40, articles: 5, verified: 30, toDecide: 2 })).toBe('40 claims in 5 articles · 30 verified · 2 contradicted or disputed for you to decide');
+    expect(lines.evidenceLine({ claims: 1, articles: 1, verified: 1, toDecide: 0 })).toBe('1 claim in 1 article · 1 verified · none waiting for you');
+    expect(lines.duplicatesLine({ toReview: 0, high: 0, kept: 0 })).toBe('No overlap to review');
+    expect(lines.duplicatesLine({ toReview: 3, high: 1, kept: 2 })).toBe('3 articles to review · 1 with high overlap · 2 kept by you');
+    for (const page of ['humanizer', 'plagiarism', 'research-evidence', 'duplicates', 'editorial']) expect(read(`app/(dashboard)/${page}/page.tsx`)).toContain("export const dynamic = 'force-dynamic';");
+  });
+
+  it('a card with only a number is not a button', () => {
+    const html = renderToStaticMarkup(createElement(SummaryCard, { icon: null, label: 'Clicks', value: 12, hint: null }));
+    expect(html.startsWith('<div')).toBe(true);
+    expect(html).toContain('board-card-still');
+    expect(html).not.toContain('<button');
+    expect(renderToStaticMarkup(createElement(SummaryCard, { icon: null, label: 'Waiting', value: 1, hint: null, onClick: () => undefined }))).toContain('<button');
+  });
+});

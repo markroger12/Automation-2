@@ -1,11 +1,14 @@
 import Link from 'next/link';
 import { BookCheck, Copy, FileClock, RefreshCcw, ScanSearch, Sparkles } from 'lucide-react';
 import { db } from '@/lib/db';
-import { Card, Chip, PageHeader, formatRelative } from '@/components/ui';
+import { Card, Chip, PageHeader, formatRelative, plural } from '@/components/ui';
+import { SummaryCard } from '@/components/summary-card';
+import { duplicateCounts, evidenceCounts, humanizerCounts } from '@/lib/editorial/lines';
 import { RunStatusChip } from '@/components/humanizer-results';
 import { SOON_ROUTES } from '@/components/nav-config';
 
 export const metadata = { title: 'Editorial Tools' };
+export const dynamic = 'force-dynamic';
 
 const TOOLS = [
   { href: '/humanizer', title: 'Humanizer', icon: Sparkles, text: 'Paragraph-level editorial polish with fact locks, side by side, for a saved article or pasted text.', milestone: 'M9' },
@@ -18,14 +21,34 @@ const TOOLS = [
 
 /** Editorial tools hub plus the latest editorial history (humanizer runs and owner edits). */
 export default async function EditorialPage() {
-  const [runs, edits] = await Promise.all([
+  const [runs, edits, humanizer, duplicates, evidence, refresh, updates] = await Promise.all([
     db.humanizerRun.findMany({ orderBy: { createdAt: 'desc' }, take: 10, select: { id: true, title: true, status: true, source: true, appliedAt: true, createdAt: true } }),
     db.articleStageRevision.findMany({ where: { key: { in: ['EDITOR', 'HUMANIZER'] } }, orderBy: { createdAt: 'desc' }, take: 10, select: { id: true, taskId: true, key: true, reason: true, createdAt: true } }),
+    humanizerCounts(),
+    duplicateCounts(),
+    evidenceCounts(),
+    db.refreshCandidate.count({ where: { status: { in: ['OPEN', 'REVISION'] } } }),
+    db.postUpdate.count({ where: { status: 'READY' } }),
   ]);
+  // New UI (owner request 2026-12-30, “har page ka ui set krde”): what waits for you, per tool.
+  const waiting = humanizer.toCompare + duplicates.toReview + evidence.toDecide + refresh + updates;
+  const available = TOOLS.filter((t) => !SOON_ROUTES.has(t.href)).length;
   const keywords = new Map((await db.articleTask.findMany({ where: { id: { in: edits.map((e) => e.taskId) } }, select: { id: true, keyword: true } })).map((t) => [t.id, t.keyword]));
   return (
     <>
-      <PageHeader title="Editorial Tools" description="Tools that help you check and improve articles. None of them publishes anything or changes a WordPress draft without your explicit action." />
+      <PageHeader
+        title="Editorial Tools"
+        description="Tools that help you check and improve articles. None of them publishes anything or changes a WordPress draft without your explicit action."
+        line={[plural(available, 'tool'), waiting ? `${plural(waiting, 'thing')} waiting for you` : 'nothing waiting for you', updates ? `${updates} post update${updates === 1 ? '' : 's'} ready for approval` : null].filter(Boolean).join(' · ')}
+      />
+      <div className="new-only">
+        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <SummaryCard icon={<Sparkles className="h-4 w-4 text-[#bf5af2]" aria-hidden />} label="Ready to compare" value={humanizer.toCompare} hint={humanizer.working ? `${humanizer.working} humanizer runs working` : 'Humanizer runs'} href="/humanizer" />
+          <SummaryCard icon={<Copy className="h-4 w-4 text-[#ff9f0a]" aria-hidden />} label="Overlaps to review" value={duplicates.toReview} hint={duplicates.high ? `${duplicates.high} with high overlap` : 'Duplicate Review'} href="/duplicates" />
+          <SummaryCard icon={<BookCheck className="h-4 w-4 text-[#ff3b30]" aria-hidden />} label="Claims to decide" value={evidence.toDecide} hint="Contradicted or disputed" href="/research-evidence" />
+          <SummaryCard icon={<RefreshCcw className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="To refresh" value={refresh} hint="Content Refresh candidates" href="/content-refresh" />
+        </div>
+      </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {TOOLS.map((t) => {
           const soon = SOON_ROUTES.has(t.href);

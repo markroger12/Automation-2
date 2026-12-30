@@ -3,15 +3,14 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { BookOpen, CalendarClock, Copy, ExternalLink, FileText, FolderTree, HeartPulse, ImageIcon, Link2, Pause, Play, Save, Search, ShieldCheck, Sparkles, TriangleAlert } from 'lucide-react';
+import { BookOpen, CalendarClock, Copy, ExternalLink, FileText, FolderTree, HeartPulse, ImageIcon, Link2, Search, ShieldCheck, Sparkles, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/client/api';
-import { Button, Modal, useToast } from '@/components/client';
-import { Input, Select } from '@/components/form';
+import { Button, Modal, usePersistentState, useToast } from '@/components/client';
+import { Select } from '@/components/form';
 import { Chip, EmptyState, PageHeader, Stat, cx, plural } from '@/components/ui';
 import { SiteIcon } from '@/components/site-icon';
-import type { websiteGrid } from '@/lib/website-control';
-
-type Row = Awaited<ReturnType<typeof websiteGrid>>[number];
+import { BoardTabs } from '@/components/board-layout';
+import { CONTROL_TABS, ControlBoard, Controls, controlLine, inControlTab, type ControlTab, type Row } from './board';
 
 const HEALTH_TONE = { OK: 'success', WARN: 'warning', FAIL: 'danger', UNKNOWN: 'neutral' } as const;
 const HEALTH_TEXT = { OK: 'healthy', WARN: 'needs attention', FAIL: 'failing', UNKNOWN: 'no data' } as const;
@@ -61,48 +60,6 @@ function Counts({ w }: { w: Row }) {
           <div key={i.label}>{inner}</div>
         );
       })}
-    </div>
-  );
-}
-
-function Controls({ row }: { row: Row }) {
-  const router = useRouter();
-  const toast = useToast();
-  const [priority, setPriority] = useState(String(row.priority));
-  const [quota, setQuota] = useState(String(row.queueQuota));
-  const [busy, setBusy] = useState<string | null>(null);
-  async function save(kind: string, body: Record<string, unknown>, ok: string) {
-    setBusy(kind);
-    try {
-      await api(`/api/website-control/${row.id}`, { method: 'PATCH', body });
-      toast('success', ok);
-      router.refresh();
-    } catch (e) {
-      toast('error', (e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }
-  const dirty = priority !== String(row.priority) || quota !== String(row.queueQuota);
-  return (
-    <div className="border-app flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-5 py-3">
-      <Button size="sm" variant={row.paused ? 'primary' : 'secondary'} loading={busy === 'pause'} onClick={() => void save('pause', { paused: !row.paused }, row.paused ? `${row.name} resumed.` : `${row.name} paused: no new articles start.`)}>
-        {row.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />} {row.paused ? 'Resume' : 'Pause'}
-      </Button>
-      <label className="flex items-center gap-2 text-xs" title="Higher goes first when several websites have articles waiting (−10 to 10).">
-        <span className="text-muted">Priority</span>
-        <Input className="h-8 w-20!" type="number" min={-10} max={10} aria-label={`Priority of ${row.name}`} value={priority} onChange={(e) => setPriority(e.target.value)} />
-      </label>
-      <label className="flex items-center gap-2 whitespace-nowrap text-xs" title="How many of its articles may be in progress at once (0 = no limit).">
-        <span className="text-muted">Max in progress</span>
-        <Input className="h-8 w-20!" type="number" min={0} max={20} aria-label={`Articles in progress at once for ${row.name} (0 = no limit)`} value={quota} onChange={(e) => setQuota(e.target.value)} />
-      </label>
-      <Button size="sm" variant={dirty ? 'primary' : 'ghost'} disabled={!dirty} loading={busy === 'limits'} onClick={() => void save('limits', { priority: Number(priority), queueQuota: Number(quota) }, 'Saved.')}>
-        <Save className="h-3.5 w-3.5" /> Save
-      </Button>
-      <Link className="text-muted ml-auto text-xs font-medium hover:text-[var(--text)] hover:underline" href={`/websites/${row.id}?tab=settings`}>
-        All settings →
-      </Link>
     </div>
   );
 }
@@ -276,14 +233,19 @@ export function WebsiteControl({ websites, cloneFields, description }: { website
   const attention = websites.filter((w) => w.health.overall === 'WARN' || w.health.overall === 'FAIL').length;
   const inProgress = websites.reduce((n, w) => n + w.counts.queued + w.counts.running, 0);
   const review = websites.reduce((n, w) => n + w.counts.review, 0);
+  const [tab, setTab] = usePersistentState<ControlTab>('website-control:tab', 'all');
   return (
     <>
       <PageHeader
         title="Website Control"
         description={description}
+        line={websites.length ? controlLine(websites) : 'No websites yet'}
         actions={
           websites.length ? (
             <>
+              <span className="new-only">
+                <BoardTabs tabs={CONTROL_TABS.map((t) => ({ ...t, count: websites.filter((w) => inControlTab(w, t.id)).length }))} active={tab} onChange={setTab} noun="website" />
+              </span>
               {websites.length > 1 ? (
                 <Button onClick={() => setCloning(true)}>
                   <Copy className="h-4 w-4" /> Copy settings
@@ -313,6 +275,11 @@ export function WebsiteControl({ websites, cloneFields, description }: { website
       {!websites.length ? (
         <EmptyState title="No websites yet" description="Add a website first." action={<Link className="underline" href="/websites">Websites</Link>} />
       ) : (
+        <>
+        <div className="new-only">
+          <ControlBoard websites={websites} tab={tab} setTab={setTab} />
+        </div>
+        <div className="legacy-only">
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <Stat label="Websites" value={websites.length} hint={`${websites.filter((w) => w.paused).length} paused`} />
@@ -326,8 +293,10 @@ export function WebsiteControl({ websites, cloneFields, description }: { website
               <SiteCard key={w.id} w={w} />
             ))}
           </div>
-          {websites.length > 1 ? <CloneDialog open={cloning} onClose={() => setCloning(false)} websites={websites} cloneFields={cloneFields} /> : null}
         </div>
+        </div>
+        {websites.length > 1 ? <CloneDialog open={cloning} onClose={() => setCloning(false)} websites={websites} cloneFields={cloneFields} /> : null}
+        </>
       )}
     </>
   );

@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Plug, RotateCcw, Search } from 'lucide-react';
+import { CheckCircle2, CircleCheck, CircleX, LoaderCircle, Plug, RotateCcw, Search } from 'lucide-react';
 import { api } from '@/lib/client/api';
 import type { PluginCheck } from '@/wordpress/plugins';
 import type { InstallRow } from '@/lib/plugins/service';
 import { Button, ConfirmDialog, useToast } from '@/components/client';
 import { Field, Input, Switch } from '@/components/form';
-import { Alert, Card, Chip, EmptyState, cx, formatDateTime, plural } from '@/components/ui';
+import { Alert, Card, Chip, EmptyState, PageHeader, cx, formatDateTime, plural } from '@/components/ui';
+import { SummaryCard } from '@/components/summary-card';
 
 interface Site {
   id: string;
@@ -25,7 +26,19 @@ const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'dan
   FAILED: { label: 'failed', tone: 'danger' },
 };
 
-export function PluginInstaller() {
+/** The installs by result, for the New UI's line and cards. */
+export function installCounts(rows: InstallRow[]) {
+  const n = (s: string) => rows.filter((r) => r.status === s).length;
+  return { total: rows.length, active: n('ACTIVE'), installed: n('INSTALLED'), failed: n('FAILED'), working: n('QUEUED') + n('RUNNING') };
+}
+
+export function pluginsLine(rows: InstallRow[]): string {
+  const c = installCounts(rows);
+  if (!c.total) return 'No plugin installed yet';
+  return [plural(c.total, 'install'), `${c.active} active`, c.installed ? `${c.installed} not activated` : '', c.failed ? `${c.failed} failed` : '', c.working ? `${c.working} working` : ''].filter(Boolean).join(' · ');
+}
+
+export function PluginInstaller({ description }: { description: string }) {
   const toast = useToast();
   const [sites, setSites] = useState<Site[]>([]);
   const [link, setLink] = useState('');
@@ -100,8 +113,20 @@ export function PluginInstaller() {
   const failed = useMemo(() => (installs?.rows ?? []).filter((r) => r.status === 'FAILED'), [installs]);
   const chosenSites = usable.filter((s) => chosen.has(s.id));
   const notSignedIn = chosenSites.filter((s) => s.wordpressProfile?.sessionState !== 'ACTIVE');
+  const counts = installCounts(installs?.rows ?? []);
 
   return (
+    <>
+    <PageHeader title="Plugins" description={description} line={installs ? pluginsLine(installs.rows) : 'Loading…'} />
+    {/* New UI (owner request 2026-12-30, “har page ka ui set krde”): the installs by result; each card goes to the list. */}
+    <div className="new-only">
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SummaryCard icon={<CircleCheck className="h-4 w-4 text-[#30c552]" aria-hidden />} label="Active" value={installs ? counts.active : undefined} hint="Installed and activated" href="#plugin-installs" />
+        <SummaryCard icon={<Plug className="h-4 w-4 text-[#ff9f0a]" aria-hidden />} label="Not activated" value={installs ? counts.installed : undefined} hint="Installed, left off" href="#plugin-installs" />
+        <SummaryCard icon={<CircleX className="h-4 w-4 text-[#ff3b30]" aria-hidden />} label="Failed" value={installs ? counts.failed : undefined} hint={counts.failed ? 'Retry them in the list' : 'None'} href="#plugin-installs" />
+        <SummaryCard icon={<LoaderCircle className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="Working" value={installs ? counts.working : undefined} hint={counts.working ? 'Waiting or installing' : 'Nothing running'} href="#plugin-installs" />
+      </div>
+    </div>
     <div className="space-y-6">
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card title="1. The plugin" description="Paste the link and press Check. A ZIP is downloaded and checked first: it must be a WordPress plugin, and you see its name and version before anything is installed.">
@@ -217,6 +242,7 @@ export function PluginInstaller() {
       </div>
 
       <Card
+        id="plugin-installs"
         title="Installs"
         description="Each website's result, newest first. A website that needs a login waits for it: log in on the website's page, then Retry."
         actions={
@@ -298,5 +324,6 @@ export function PluginInstaller() {
         </div>
       </ConfirmDialog>
     </div>
+    </>
   );
 }

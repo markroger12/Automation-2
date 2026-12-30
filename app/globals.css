@@ -951,7 +951,8 @@ kbd {
   background: #5b5b60;
   box-shadow: none;
 }
-.ui-new .segmented-live [role='tab'] {
+.ui-new .segmented-live [role='tab'],
+.ui-new .segmented-live a {
   position: relative;
   z-index: 1;
 }
@@ -994,6 +995,15 @@ kbd {
   }
   .ui-new .board-side {
     max-height: calc(100vh - 52px - var(--page-bar, 3.5rem) - 2rem);
+  }
+}
+/* A link to a part of the page (#plugin-installs, a writer's sections) stops below the title bar and the page's bar. */
+.ui-new {
+  scroll-padding-top: calc(52px + 1rem);
+}
+@media (min-width: 768px) {
+  .ui-new {
+    scroll-padding-top: calc(52px + var(--page-bar, 3.5rem) + 1rem);
   }
 }
 @media (min-width: 640px) {

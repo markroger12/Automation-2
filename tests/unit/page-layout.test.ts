@@ -62,7 +62,8 @@ describe('Overview and Article History in the New UI', () => {
   it('Article History: Legacy keeps its list; the New UI shows the board in history mode', () => {
     const page = read('app/(dashboard)/history/page.tsx');
     expect(page).toContain('<TaskTable storageKey="history" mode="history"');
-    expect(page).toMatch(/<QueueViews legacy=\{legacy\} board=\{\{ websites, initialGroup: group, initialQuery: sp\.q, mode: 'history' \}\} \/>/);
+    // A website's page links to its drafts here (/history?website=…&group=draft): the board starts on that website.
+    expect(page).toMatch(/<QueueViews legacy=\{legacy\} board=\{\{ websites, initialGroup: group, initialWebsite: sp\.website, initialQuery: sp\.q, mode: 'history' \}\} \/>/);
     // Its own saved filters, page and page size: choosing a filter in one never changes the other.
     const board = read('src/components/queue-board.tsx');
     expect(board).toContain("const store = history ? 'history-board' : 'queue-board';");
@@ -168,5 +169,85 @@ describe('batch 2: Bulk Campaigns, a campaign, Keywords, Single Article', async 
 
   it('setting one keyword from the panel leaves the ticked keywords alone', () => {
     expect(read('app/(dashboard)/keywords/library.tsx')).toContain('setSelected((s) => (ids.length === s.size && ids.every((id) => s.has(id)) ? new Set() : s));');
+  });
+});
+
+describe('batch 3: Websites, a website, Website Control, Plugins, Writers', async () => {
+  const site = await import('../../app/(dashboard)/websites/site-view');
+  const control = await import('../../app/(dashboard)/website-control/board');
+  const writers = await import('../../app/(dashboard)/writers/board');
+  const plugins = await import('../../app/(dashboard)/plugins/installer');
+  const { LinkTabs } = await import('@/components/board-layout');
+  const counts = { queued: 0, running: 0, review: 0, paused: 0, draft: 0, failed: 0, cancelled: 0 };
+
+  it('Websites: the sign-in state, the tabs, the search and the line', () => {
+    const row = (name: string, session: string, more: Partial<import('../../app/(dashboard)/websites/site-view').SiteRow> = {}) => ({ id: name, name, publicUrl: `https://${name.toLowerCase()}.example`, adminUrl: '', language: 'en', languageLabel: 'English', timezone: 'UTC', targetCountry: 'United States', editor: null, canPublish: false, active: true, paused: false, session, checkedAt: null, categories: 0, articles: 0, counts, verified24h: 0, ...more });
+    const sites = [row('Easy', 'ACTIVE'), row('Gossip', 'ACTIVE', { canPublish: true }), row('Pair', 'UNKNOWN'), row('Tech', 'LOGIN_REQUIRED', { paused: true })];
+    expect(site.sessionState('ACTIVE')).toEqual({ label: 'Signed in', tone: 'green' });
+    expect(site.sessionState('LOGIN_REQUIRED').tone).toBe('orange');
+    expect(site.sessionState('ERROR').tone).toBe('red');
+    expect(site.sessionState('UNKNOWN')).toEqual({ label: 'Not checked', tone: 'gray' });
+    expect(sites.filter((s) => site.inSiteTab(s, 'signed')).map((s) => s.name)).toEqual(['Easy', 'Gossip']);
+    expect(sites.filter((s) => site.inSiteTab(s, 'login')).map((s) => s.name)).toEqual(['Pair', 'Tech']);
+    expect(sites.filter((s) => site.inSiteTab(s, 'paused')).map((s) => s.name)).toEqual(['Tech']);
+    expect(site.siteMatches(sites[3], 'TECH.ex')).toBe(true);
+    expect(site.siteMatches(sites[3], 'gossip')).toBe(false);
+    expect(site.sitesLine(sites)).toBe('4 websites · 2 signed in · 2 need a login · 1 can publish');
+    expect(site.sitesLine(sites.slice(0, 1))).toBe('1 website · 1 signed in · all drafts only');
+  });
+
+  it('Website Control: health and session words, tabs and the line', () => {
+    const w = (name: string, overall: string, more: Record<string, unknown> = {}) => ({ id: name, name, paused: false, active: true, canPublish: false, health: { overall, reason: null }, ...more }) as unknown as import('../../app/(dashboard)/website-control/board').Row;
+    const rows = [w('A', 'OK'), w('B', 'WARN'), w('C', 'FAIL', { paused: true }), w('D', 'UNKNOWN', { canPublish: true })];
+    expect(control.healthState('FAIL')).toEqual({ label: 'Failing', tone: 'red' });
+    expect(control.healthState('SOMETHING')).toEqual({ label: 'No data', tone: 'gray' });
+    expect(control.sessionWord('LOGIN_REQUIRED').tone).toBe('red');
+    expect(control.sessionWord('NO PROFILE').label).toBe('No profile yet');
+    expect(rows.filter((r) => control.inControlTab(r, 'attention')).map((r) => r.name)).toEqual(['B', 'C']);
+    expect(rows.filter((r) => control.inControlTab(r, 'paused')).map((r) => r.name)).toEqual(['C']);
+    expect(control.controlLine(rows)).toBe('4 websites · 1 paused · 2 need attention · 1 may publish');
+    expect(control.controlLine(rows.slice(0, 1))).toBe('1 website · all healthy · drafts only');
+  });
+
+  it('Writers: the tabs, the status and the line', () => {
+    const w = (name: string, own: boolean, status: 'ACTIVE' | 'DRAFT' | 'ARCHIVED' = 'ACTIVE') => ({ id: name, name, description: '', person: true, status, own, articles: 0, test: null, highlights: [], stages: [], canStart: true, updatedAt: null });
+    const rows = [w('Celebrity', false), w('Tigram', false), w('Mine', true), w('Draft one', true, 'DRAFT'), w('Old', true, 'ARCHIVED')];
+    expect(rows.filter((r) => writers.inWriterTab(r, 'own')).map((r) => r.name)).toEqual(['Mine', 'Draft one', 'Old']);
+    expect(rows.filter((r) => writers.inWriterTab(r, 'builtin')).map((r) => r.name)).toEqual(['Celebrity', 'Tigram']);
+    expect(writers.writerStatus('DRAFT')).toMatchObject({ label: 'Draft', tone: 'orange' });
+    expect(writers.writersLine(rows)).toBe('2 built-in writers · 3 of your own (1 active, 1 draft)');
+    expect(writers.writersLine(rows.slice(0, 2))).toBe('2 built-in writers · none of your own yet');
+  });
+
+  it('Plugins: the installs by result', () => {
+    const r = (status: string) => ({ status }) as import('@/lib/plugins/service').InstallRow;
+    const rows = [r('ACTIVE'), r('ACTIVE'), r('INSTALLED'), r('FAILED'), r('QUEUED'), r('RUNNING')];
+    expect(plugins.installCounts(rows)).toEqual({ total: 6, active: 2, installed: 1, failed: 1, working: 2 });
+    expect(plugins.pluginsLine(rows)).toBe('6 installs · 2 active · 1 not activated · 1 failed · 2 working');
+    expect(plugins.pluginsLine([])).toBe('No plugin installed yet');
+  });
+
+  it('a page’s sections as the tab strip: links, the chosen one readable above the highlight', () => {
+    const html = renderToStaticMarkup(createElement(LinkTabs, { label: 'Website sections', active: 'health', tabs: [{ id: 'session', label: 'Session', href: '/w?tab=session' }, { id: 'health', label: 'Health', href: '/w?tab=health' }] }));
+    expect(html).toContain('role="navigation" aria-label="Website sections"');
+    const links = [...html.matchAll(/<a [^>]*>/g)].map((m) => m[0]);
+    expect(links).toHaveLength(2);
+    expect(links.find((l) => l.includes('href="/w?tab=health"'))).toContain('aria-current="page"');
+    expect(links.find((l) => l.includes('href="/w?tab=session"'))).not.toContain('aria-current');
+    const css = read('app/globals.css');
+    expect(css).toMatch(/\.ui-new \.segmented-live \[role='tab'\],\s*\.ui-new \.segmented-live a\s*\{\s*position: relative;\s*z-index: 1;/);
+    // A link to a part of the page stops below the title bar and the page's bar.
+    expect(css).toMatch(/\.ui-new\s*\{\s*scroll-padding-top: calc\(52px \+ var\(--page-bar, 3\.5rem\) \+ 1rem\);/);
+  });
+
+  it('Legacy keeps these pages as they were', () => {
+    expect(read('app/(dashboard)/websites/board.tsx')).toContain('<div className="legacy-only">{children}</div>');
+    const page = read('app/(dashboard)/websites/[id]/page.tsx');
+    expect(page).toContain('<div className="legacy-only">\n      <PageHeader');
+    expect(page).toContain('<div className="legacy-only">\n      <nav aria-label="Website sections"');
+    expect(read('app/(dashboard)/website-control/control.tsx')).toContain('<div className="legacy-only">\n        <div className="space-y-6">');
+    expect(read('app/(dashboard)/writers/board.tsx')).toContain('<div className="legacy-only">{children}</div>');
+    expect(read('app/(dashboard)/writers/page.tsx')).toMatch(/<span className="legacy-only">\s*<LinkButton href="\/single-article">Write a single article<\/LinkButton>/);
+    expect(read('app/(dashboard)/writers/[key]/builder.tsx')).toContain('<div className="legacy-only">\n      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">');
   });
 });

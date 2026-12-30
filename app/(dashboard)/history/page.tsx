@@ -22,5 +22,5 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       <TaskTable storageKey="history" mode="history" websites={websites} initialGroup={group} initialQuery={sp.q} pollMs={15000} />
     </>
   );
-  return <QueueViews legacy={legacy} board={{ websites, initialGroup: group, initialQuery: sp.q, mode: 'history' }} />;
+  return <QueueViews legacy={legacy} board={{ websites, initialGroup: group, initialWebsite: sp.website, initialQuery: sp.q, mode: 'history' }} />;
 }

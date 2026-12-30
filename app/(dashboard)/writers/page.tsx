@@ -3,9 +3,11 @@ import { ArrowRight, CheckCircle2, CircleAlert, CircleDashed, Download, User, Sp
 import { ACTIVE_MODULES } from '@/modules/registry';
 import { db } from '@/lib/db';
 import { START_FROM, listCustomWriters } from '@/lib/writers/store';
-import { Card, Chip, EmptyState, LinkButton, PageHeader, buttonClasses, cx, formatDateTime, plural } from '@/components/ui';
+import { Card, Chip, EmptyState, LinkButton, buttonClasses, cx, formatDateTime, plural } from '@/components/ui';
+import { isCelebrityModule } from '@/lib/domain';
 import { NewWriterButton, type StartOption } from './new-writer';
 import { ImportWritersButton } from './import-writers';
+import { WritersView, type WriterRow } from './board';
 
 export const metadata = { title: 'Writers' };
 export const dynamic = 'force-dynamic';
@@ -20,18 +22,62 @@ export default async function WritersPage() {
   const [custom, counts] = await Promise.all([listCustomWriters(), db.articleTask.groupBy({ by: ['moduleKey'], _count: { _all: true } })]);
   const legacy = counts.find((c) => c.moduleKey === 'celebrity-writer-2')?._count._all ?? 0;
   const own: StartOption[] = custom.filter((w) => w.status !== 'ARCHIVED').map((w) => ({ id: w.key, title: `Copy of ${w.name}`, kind: w.base, text: 'Its prompts and rules copied.' }));
+  // The New UI's list: the built-in writers, then yours (plain values for the browser).
+  const rows: WriterRow[] = [
+    ...ACTIVE_MODULES.map((m) => ({
+      id: m.key,
+      name: m.name,
+      description: m.description,
+      person: isCelebrityModule(m.key),
+      status: 'ACTIVE' as const,
+      own: false,
+      articles: counts.find((c) => c.moduleKey === m.key)?._count._all ?? 0,
+      test: null,
+      highlights: [...m.highlights],
+      stages: m.stages.map((s) => ({ key: s.key, kind: s.kind, description: s.description })),
+      canStart: (START_FROM as readonly string[]).includes(m.key),
+      updatedAt: null,
+    })),
+    ...custom.map((w) => ({
+      id: w.key,
+      name: w.name,
+      description: w.description,
+      person: w.base === 'person',
+      status: (['ACTIVE', 'DRAFT', 'ARCHIVED'].includes(w.status) ? w.status : 'DRAFT') as WriterRow['status'],
+      own: true,
+      articles: w.tasks,
+      test: w.lastTest ? { ok: Boolean(w.lastTest.ok), words: w.lastTest.words ?? 0, faqs: w.lastTest.faqs ?? 0, at: String(w.lastTest.at) } : null,
+      highlights: [],
+      stages: [],
+      canStart: w.status !== 'ARCHIVED',
+      updatedAt: w.updatedAt.toISOString(),
+    })),
+  ];
   return (
-    <>
-      <PageHeader
-        title="Writers"
-        description="The built-in writers and your own. Build a writer with your own prompt — no code: start from a writer, paste your prompt, test it with one ChatGPT answer, then make it active."
-        actions={
-          <>
+    <WritersView
+      writers={rows}
+      own={own}
+      description="The built-in writers and your own. Build a writer with your own prompt — no code: start from a writer, paste your prompt, test it with one ChatGPT answer, then make it active."
+      tools={
+        <>
+          <ImportWritersButton size="sm" />
+          {custom.length ? (
+            <a className={buttonClasses('ghost', 'sm')} href="/api/writers/export" download title="All your writers (settings and prompts) in one file: a backup, or to import on another PC">
+              <Download className="h-3.5 w-3.5" aria-hidden /> Export all
+            </a>
+          ) : null}
+        </>
+      }
+      actions={
+        <>
+          {/* The New UI's bar has no room for it: Single Article is in the sidebar. */}
+          <span className="legacy-only">
             <LinkButton href="/single-article">Write a single article</LinkButton>
-            <NewWriterButton own={own} />
-          </>
-        }
-      />
+          </span>
+          <NewWriterButton own={own} />
+        </>
+      }
+    >
 
       <Card
         className="mb-6"
@@ -133,6 +179,6 @@ export default async function WritersPage() {
           <p className="text-sm">{legacy === 1 ? '1 earlier article is' : `${legacy} earlier articles are`} kept, read-only.</p>
         </Card>
       ) : null}
-    </>
+    </WritersView>
   );
 }

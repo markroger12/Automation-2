@@ -85,7 +85,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-      <nav aria-label="Settings groups" className="flex gap-1 overflow-x-auto lg:sticky lg:top-20 lg:flex-col">
+      <nav aria-label="Settings groups" className="below-bar flex gap-1 overflow-x-auto lg:sticky lg:top-20 lg:flex-col">
         {SETTING_GROUPS.map((group) => (
           <button
             key={group.id}

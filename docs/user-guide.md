@@ -91,7 +91,7 @@ The switch under the side menu — **New UI | Legacy** — changes the whole app
 
 - **New UI** draws the app like a macOS app: a light grey side menu with blue icons, a white page under a translucent title bar, rounded cards with a soft shadow, blue main buttons, striped tables, rounder fields with a blue focus ring, and thin scroll bars. The desktop app's tab bar (Dashboard, ChatGPT, Search Console) follows it. The window keeps Windows' own minimise, maximise and close buttons.
 - **Legacy** is the look the app had until now, unchanged.
-- Every page, button and setting stays in the same place in both, except the **Article Queue**, **Article History** and **Overview**, which the New UI draws like the owner's mockup (below); light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
+- Every page, button and setting stays in the same place in both, except the pages the New UI draws like the owner's mockup (below: Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords); light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
 
 ### The Article Queue in the New UI
 
@@ -134,7 +134,15 @@ Owner request (2026-12-30): “har page ka ui set krde” (answered **Full mocku
   - the filter button also has **Created from / to** (a calendar), and the download button next to it exports exactly the articles shown (all pages) as CSV;
   - the panel on the right shows the chosen article's steps, like in the queue; the list refreshes every 15 seconds.
   - Article History keeps its own filters, page and scroll position: a filter there never changes the Article Queue's, and the other way round.
-- The other pages follow in the next updates (Single Article, Bulk Campaigns and Keywords next).
+- **Bulk Campaigns:** **All | Active | Needs You | Finished** and a search (name or website) in the bar; four cards (**Active**, with the articles running and queued; **Needs you**: articles to review, failed, or held by a sign-in or a limit; **Drafts**; **Finished**, and how many were cancelled); the campaigns as a list with each one's progress (“3 / 5” and a bar) and status dot.
+  - Click a campaign to see it on the right: rows, articles, writer, when it was made, and its articles by state (drafts, being written, queued, waiting, to review, failed, cancelled), with **Open campaign**, **Pause** / **Resume** and **Export CSV**. Double-click (or Enter) opens it; on a narrow window a click opens it.
+- **A campaign:** the bar shows the campaign's name, its website, writer, rows and state, and its buttons (**Pause** / **Resume**, **Cancel**, **Export CSV**, **Delete**); four cards (**Drafts**, **Running**, **Needs you** — lines waiting for your choice, articles to review or held by a sign-in — and **Failed**; click one to show those lines); the progress; the lines with the same tabs, ticks and buttons as before.
+- **Keywords:** **All | Celebrity | Tigram**, a search, the filter button (language, check, website and whether it is used there), **Suggest** and **Add keywords** in the bar; four cards (**Keywords**; with a website chosen, **Not used there**, else **Suggest**; **Being checked**; **To set**).
+  - The library as a list (keyword and its title, language, type, the check with a dot, the websites it is used on, when it was added). Tick keywords to set their language or type or to remove them, as before.
+  - Click a keyword to see it on the right: its language, type, where it came from, when it was added, **Set it as** English / German and Celebrity / Tigram (one click; it then counts as confirmed), its related details, its secondary keywords and the websites it is used on, and **Remove from library**. On a narrow window it opens in a window.
+  - **Add keywords** and **Suggest** open in a window with the same fields as before.
+- **Single Article, Settings and Image Templates:** what stays in view while you scroll (the Generate summary, the Settings menu, the template preview) now stays just under the bar.
+- The other pages follow in the next updates (Websites, Website Control, Plugins and Writers next).
 
 ### Speed and small animations
 

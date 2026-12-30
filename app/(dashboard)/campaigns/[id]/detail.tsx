@@ -2,13 +2,18 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Ban, CopyCheck, Download, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Ban, CircleX, CopyCheck, Download, FileCheck2, Pause, Play, RotateCcw, Trash2, TriangleAlert, Zap } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/client/api';
 import { Button, ConfirmDialog, useToast } from '@/components/client';
 import { Input, Select } from '@/components/form';
-import { Alert, Card, Chip, ProgressBar, StatusChip, buttonClasses, cx, plural } from '@/components/ui';
+import { Alert, Card, Chip, PageHeader, ProgressBar, StatusChip, buttonClasses, cx, plural } from '@/components/ui';
+import { BackLink } from '@/components/nav-trail';
+import { useLook } from '@/components/look-switch';
+import { SummaryCard } from '@/components/summary-card';
+import { BoardTabs, StatusDot } from '@/components/board-layout';
 import { CampaignStatusChip, RowStatusChip, writerLabel } from '../shared';
+import { campaignStatus } from '../board';
 import { writerChoices } from '@/lib/writers/options';
 
 interface Row {
@@ -64,6 +69,7 @@ export function CampaignDetail({ id }: { id: string }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteArticles, setDeleteArticles] = useState(true);
   const router = useRouter();
+  const look = useLook();
 
   async function removeCampaign() {
     setBusy(true);
@@ -109,7 +115,61 @@ export function CampaignDetail({ id }: { id: string }) {
     }
   }
 
-  if (!c) return <Card><p className="text-muted text-sm">Loading…</p></Card>;
+  // The page's header: Legacy as before (“Campaign” and the way back); the New UI's bar has the campaign's name, its
+  // line and its buttons (owner request 2026-12-30, “har page ka ui set krde”).
+  const back = <BackLink fallbackHref="/campaigns" fallbackLabel="All campaigns" className="link" />;
+  const headers = (
+    <>
+      <div className="legacy-only">
+        <PageHeader title="Campaign" description={back} />
+      </div>
+      <div className="new-only">
+        <PageHeader
+          title={c?.name ?? 'Campaign'}
+          eyebrow={back}
+          line={c ? `${c.website.name} · writer: ${c.defaultWriter === 'AUTO' ? 'automatic' : writerLabel(c.defaultWriter)} · ${plural(c.rows.length, 'row')} · ${campaignStatus(c.status).label.toLowerCase()}` : 'Loading…'}
+          actions={c ? campaignActions(c, 'new') : undefined}
+        />
+      </div>
+    </>
+  );
+  function campaignActions(cc: Campaign, where: 'card' | 'new') {
+    const size = 'sm' as const;
+    return (
+      <div className="flex flex-wrap gap-2">
+        {cc.status === 'PAUSED' ? (
+          <Button size={size} onClick={() => void act('resume', undefined, 'Campaign resumed.')} loading={busy}>
+            <Play className="h-4 w-4" /> Resume
+          </Button>
+        ) : ['ACTIVE', 'QUEUEING'].includes(cc.status) ? (
+          <Button size={size} onClick={() => void act('pause', undefined, 'Paused: no new article of this campaign starts.')} loading={busy}>
+            <Pause className="h-4 w-4" /> Pause
+          </Button>
+        ) : null}
+        {cc.status !== 'CANCELLED' ? (
+          <Button size={size} variant="danger" onClick={() => setConfirmCancel(true)}>
+            <Ban className="h-4 w-4" /> Cancel
+          </Button>
+        ) : null}
+        <a className={buttonClasses('secondary', size)} href={`/api/campaigns/${id}/export`}>
+          <Download className="h-4 w-4" /> Export CSV
+        </a>
+        <Button size={size} variant={where === 'new' ? 'ghost' : 'danger'} onClick={() => setConfirmDelete(true)} tip={where === 'new' ? 'Delete this campaign' : undefined}>
+          <Trash2 className="h-4 w-4" /> Delete
+        </Button>
+      </div>
+    );
+  }
+
+  if (!c)
+    return (
+      <>
+        {headers}
+        <Card>
+          <p className="text-muted text-sm">Loading…</p>
+        </Card>
+      </>
+    );
   const p = c.progress;
   const tasks = p.queued + p.running + p.review + p.drafts + p.failed + p.cancelled + p.waiting;
   const done = p.drafts + p.review + p.failed + p.cancelled;
@@ -117,35 +177,50 @@ export function CampaignDetail({ id }: { id: string }) {
   const sel = [...selected];
   const rowAction = (action: string, extra: Record<string, unknown> = {}) => act('rows', { rowIds: sel, action, ...extra });
 
+  const st = campaignStatus(c.status);
+  const needsChoice = c.rows.filter((r) => ['NEEDS_WRITER', 'NEEDS_CATEGORY', 'DUPLICATE', 'INVALID'].includes(r.status)).length;
+  const pick = (f: (typeof FILTERS)[number][0]) => {
+    setFilter(f);
+    setPage(0);
+  };
   return (
+    <>
+    {headers}
     <div className="space-y-6">
+      {look === 'new' ? (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <SummaryCard icon={<FileCheck2 className="h-4 w-4 text-[#30c552]" aria-hidden />} label="Drafts" value={p.drafts} hint={`of ${plural(c.rows.length, 'row')}`} onClick={() => pick('drafts')} active={filter === 'drafts'} />
+            <SummaryCard icon={<Zap className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="Running" value={p.running} hint={p.queued ? `${p.queued} queued` : 'Nothing queued'} onClick={() => pick('running')} active={filter === 'running'} />
+            <SummaryCard
+              icon={<TriangleAlert className="h-4 w-4 text-[#ff9f0a]" aria-hidden />}
+              label="Needs you"
+              value={needsChoice + p.review + p.waiting}
+              hint={[needsChoice ? `${needsChoice} to choose` : '', p.review ? `${p.review} review` : '', p.waiting ? `${p.waiting} sign-in or limits` : ''].filter(Boolean).slice(0, 2).join(' · ') || 'Nothing waiting'}
+              onClick={() => pick(needsChoice ? 'needs' : 'review')}
+              active={filter === 'needs' || filter === 'review'}
+              tip="Lines waiting for your choice (writer, category, duplicate), articles to review, and articles held by a sign-in or a limit"
+            />
+            <SummaryCard icon={<CircleX className="h-4 w-4 text-[#ff3b30]" aria-hidden />} label="Failed" value={p.failed} hint={p.cancelled ? `${p.cancelled} cancelled` : p.failed ? 'Tick them and Retry' : 'None'} onClick={() => pick('failed')} active={filter === 'failed'} />
+          </div>
+          <div className="board-table flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl px-4 py-3">
+            <span className="flex items-center gap-1.5 text-[13px] font-medium">
+              <StatusDot tone={st.tone} />
+              {st.label}
+            </span>
+            <div className="min-w-[12rem] flex-1">
+              <ProgressBar label="Campaign progress" value={tasks ? (done / tasks) * 100 : 0} />
+            </div>
+            <span className="text-muted text-[12.5px] tabular-nums">{tasks ? `${done} of ${plural(tasks, 'article')} finished` : 'No article yet'}</span>
+            {c.message ? <p className="text-muted w-full text-[12.5px]">{c.message}</p> : null}
+            {c.status === 'PAUSED' ? <p className="w-full text-[12.5px] text-[#c27c00]">Paused: articles that already started finish their current step; no new article of this campaign starts until you resume.</p> : null}
+          </div>
+        </div>
+      ) : (
       <Card
         title={<span className="flex items-center gap-2">{c.name} <CampaignStatusChip status={c.status} /></span>}
         description={`${c.website.name} · writer: ${c.defaultWriter === 'AUTO' ? `automatic (${c.routerVersion})` : writerLabel(c.defaultWriter)} · ${c.rows.length} rows`}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {c.status === 'PAUSED' ? (
-              <Button size="sm" onClick={() => void act('resume', undefined, 'Campaign resumed.')} loading={busy}>
-                <Play className="h-4 w-4" /> Resume
-              </Button>
-            ) : ['ACTIVE', 'QUEUEING'].includes(c.status) ? (
-              <Button size="sm" onClick={() => void act('pause', undefined, 'Paused: no new article of this campaign starts.')} loading={busy}>
-                <Pause className="h-4 w-4" /> Pause
-              </Button>
-            ) : null}
-            {c.status !== 'CANCELLED' ? (
-              <Button size="sm" variant="danger" onClick={() => setConfirmCancel(true)}>
-                <Ban className="h-4 w-4" /> Cancel
-              </Button>
-            ) : null}
-            <a className={buttonClasses('secondary', 'sm')} href={`/api/campaigns/${id}/export`}>
-              <Download className="h-4 w-4" /> Export CSV
-            </a>
-            <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>
-              <Trash2 className="h-4 w-4" /> Delete
-            </Button>
-          </div>
-        }
+        actions={campaignActions(c, 'card')}
       >
         {c.message ? <p className="text-muted mb-3 text-sm">{c.message}</p> : null}
         <ProgressBar label="Campaign progress" value={tasks ? (done / tasks) * 100 : 0} />
@@ -164,14 +239,19 @@ export function CampaignDetail({ id }: { id: string }) {
           </div>
         ) : null}
       </Card>
+      )}
 
       <Card padded={false}>
         <div className="border-app flex flex-wrap items-center gap-1 border-b p-3">
-          {FILTERS.map(([fid, label]) => (
-            <button key={fid} type="button" aria-pressed={filter === fid} onClick={() => { setFilter(fid); setPage(0); }} className={cx('rounded-md px-2 py-1 text-xs', filter === fid ? 'bg-[var(--primary)] text-[var(--primary-fg)]' : 'surface-2')}>
-              {label}
-            </button>
-          ))}
+          {look === 'new' ? (
+            <BoardTabs tabs={FILTERS.map(([fid, label]) => ({ id: fid, label }))} active={filter} onChange={pick} noun="row" />
+          ) : (
+            FILTERS.map(([fid, label]) => (
+              <button key={fid} type="button" aria-pressed={filter === fid} onClick={() => { setFilter(fid); setPage(0); }} className={cx('rounded-md px-2 py-1 text-xs', filter === fid ? 'bg-[var(--primary)] text-[var(--primary-fg)]' : 'surface-2')}>
+                {label}
+              </button>
+            ))
+          )}
           {sel.length ? (
             <span className="ml-auto flex flex-wrap items-center gap-1 text-xs">
               <span className="text-muted">{sel.length} selected:</span>
@@ -312,5 +392,6 @@ export function CampaignDetail({ id }: { id: string }) {
         Rows that have not started are cancelled and running articles stop at a safe point. Drafts already saved stay in WordPress, and nothing is deleted.
       </ConfirmDialog>
     </div>
+    </>
   );
 }

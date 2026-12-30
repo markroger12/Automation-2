@@ -89,3 +89,84 @@ describe('Overview and Article History in the New UI', () => {
     });
   });
 });
+
+describe('batch 2: Bulk Campaigns, a campaign, Keywords, Single Article', async () => {
+  const { campaignStatus, campaignsLine, inTab, matches, needsYou } = await import('../../app/(dashboard)/campaigns/board');
+  const { checkState, keywordsLine } = await import('../../app/(dashboard)/keywords/board');
+  const { SummaryCard } = await import('@/components/summary-card');
+  const progress = { queued: 0, running: 0, review: 0, drafts: 0, failed: 0, cancelled: 0, waiting: 0 };
+  const campaign = (status: string, p: Partial<typeof progress> = {}, name = 'Easy Vibes — 5 rows') => ({ id: status, name, status, message: null, createdAt: '2026-12-13T16:43:00Z', websiteId: 'w1', website: { name: 'Easy Vibes' }, _count: { rows: 5 }, progress: { ...progress, ...p } });
+
+  it('campaign tabs: Active (also paused), Needs You (an article waits for the owner), Finished (done or cancelled)', () => {
+    const rows = [campaign('QUEUEING'), campaign('ACTIVE', { review: 1 }), campaign('PAUSED', { waiting: 2 }), campaign('COMPLETED', { drafts: 5, failed: 1 }), campaign('CANCELLED')];
+    const ids = (tab: 'all' | 'active' | 'needs' | 'done') => rows.filter((c) => inTab(c, tab)).map((c) => c.status);
+    expect(ids('all')).toHaveLength(5);
+    expect(ids('active')).toEqual(['QUEUEING', 'ACTIVE', 'PAUSED']);
+    expect(ids('needs')).toEqual(['ACTIVE', 'PAUSED', 'COMPLETED']);
+    expect(ids('done')).toEqual(['COMPLETED', 'CANCELLED']);
+    expect(needsYou(rows[3])).toBe(1);
+    expect(campaignsLine(rows)).toBe('5 campaigns · 3 active · 5 drafts · 4 need you');
+    expect(campaignsLine([campaign('ACTIVE')])).toBe('1 campaign · 1 active · 0 drafts');
+    expect(campaignStatus('QUEUEING')).toEqual({ label: 'Adding rows', tone: 'blue' });
+    expect(campaignStatus('SOMETHING_NEW').tone).toBe('gray');
+  });
+
+  it('the campaign search looks at the name and the website', () => {
+    const c = campaign('ACTIVE', {}, 'Celebrity batch');
+    expect(matches(c, '')).toBe(true);
+    expect(matches(c, '  BATCH ')).toBe(true);
+    expect(matches(c, 'easy vib')).toBe(true);
+    expect(matches(c, 'gossip')).toBe(false);
+  });
+
+  it('a keyword’s check: checking, unsure, not checked yet or confirmed; the page line counts what matters', () => {
+    const k = { id: 'k', keyword: 'zendaya', language: 'en' as const, kind: 'PERSON' as const, sure: true, checking: false, unsure: false, secondaryKeywords: [], title: null, relatedDetails: null, source: 'MANUAL' as const, createdAt: '2026-12-29T20:08:00Z', usedOn: [] };
+    expect(checkState(k)).toMatchObject({ label: 'Confirmed', tone: 'green' });
+    expect(checkState({ ...k, sure: false })).toMatchObject({ label: 'Not checked yet', tone: 'gray' });
+    expect(checkState({ ...k, sure: false, unsure: true })).toMatchObject({ label: 'Unsure: set it', tone: 'red' });
+    expect(checkState({ ...k, sure: false, checking: true })).toMatchObject({ label: 'Checking', tone: 'blue' });
+    const data = { rows: [], total: 18, counts: { all: 18, unused: null, used: null }, fetched: 0, checking: 4, unsure: 0 };
+    expect(keywordsLine(null, false)).toBe('Loading…');
+    expect(keywordsLine(data, false)).toBe('18 keywords · 4 being checked');
+    expect(keywordsLine({ ...data, counts: { all: 6, unused: 3, used: 3 }, unsure: 2 }, true)).toBe('6 keywords match · 4 being checked · 2 to set');
+  });
+
+  it('an action card shows its sign instead of a number', () => {
+    const html = renderToStaticMarkup(createElement(SummaryCard, { icon: null, label: 'Suggest', value: undefined, hint: 'Random unused keywords for a website', display: createElement('b', null, '→') }));
+    expect(html).toContain('<b>→</b>');
+    expect(html).not.toContain('–');
+    expect(renderToStaticMarkup(createElement(SummaryCard, { icon: null, label: 'Drafts', value: 5, hint: null }))).toContain('<span class="count-tick">5</span>');
+  });
+
+  it('what sticks while a page scrolls stays under the New UI bar', () => {
+    const css = read('app/globals.css');
+    expect(css).toMatch(/@media \(min-width: 768px\)\s*\{\s*\.ui-new \.below-bar\s*\{\s*top:\s*calc\(52px \+ var\(--page-bar, 3\.5rem\) \+ 1rem\);/);
+    for (const file of ['app/(dashboard)/single-article/form.tsx', 'app/(dashboard)/settings/settings-form.tsx', 'app/(dashboard)/image-templates/designer.tsx', 'src/components/board-layout.tsx']) expect(read(file)).toContain('below-bar');
+    // The bar reports its own height (a page can have one header per look; only the shown one has a height).
+    expect(read('src/components/page-heading.tsx')).toContain("if (bar.offsetHeight) root.style.setProperty('--page-bar', `${bar.offsetHeight}px`);");
+  });
+
+  it('Legacy keeps these pages as they were', () => {
+    const campaigns = read('app/(dashboard)/campaigns/list.tsx');
+    expect(campaigns).toContain('<div className="legacy-only">\n        <CampaignList rows={rows} />');
+    const campaignPage = read('app/(dashboard)/campaigns/[id]/detail.tsx');
+    expect(campaignPage).toContain('<PageHeader title="Campaign" description={back} />');
+    expect(campaignPage).toMatch(/\{look === 'new' \? \(\s*<div className="space-y-3">/);
+    const keywords = read('app/(dashboard)/keywords/library.tsx');
+    expect(keywords).toContain('<div className="legacy-only">\n        <div className="space-y-6">');
+    expect(keywords).toContain("{addForm('')}");
+    expect(keywords).toContain("{suggestForm('')}");
+    // Its bar's buttons exist only in the New UI: Legacy's header has no buttons area, as before.
+    expect(keywords).toMatch(/line=\{keywordsLine\(data, filtered\)\}\s*newOnlyActions/);
+    const html = renderToStaticMarkup(createElement(PageHeader, { title: 'Keywords', newOnlyActions: true, actions: createElement('button', { type: 'button' }, 'Add keywords') }));
+    expect(html).toContain('class="page-actions flex flex-wrap items-center gap-2 new-only-actions"');
+    const css = read('app/globals.css');
+    const marker = css.indexOf('New UI (owner request 2026-12-13');
+    expect(css.slice(0, marker)).toMatch(/\.page-actions\.new-only-actions\s*\{\s*display:\s*none;/);
+    expect(css.slice(marker)).toMatch(/\.ui-new \.page-header \.page-actions\.new-only-actions\s*\{\s*display:\s*flex;/);
+  });
+
+  it('setting one keyword from the panel leaves the ticked keywords alone', () => {
+    expect(read('app/(dashboard)/keywords/library.tsx')).toContain('setSelected((s) => (ids.length === s.size && ids.every((id) => s.has(id)) ? new Set() : s));');
+  });
+});

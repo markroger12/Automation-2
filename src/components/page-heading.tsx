@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import { useLook } from './look-switch';
 
@@ -17,9 +17,25 @@ export function PageHeading({ title, description, line }: { title: string; descr
   const look = useLook();
   const [open, setOpen] = useState(false);
   const toggle = () => setOpen((o) => !o);
+  // The bar's height, for whatever sticks under it while the page scrolls (`.below-bar`: a side panel, a settings menu).
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = row.current?.closest<HTMLElement>('.page-header');
+    if (!bar) return;
+    const root = document.documentElement;
+    // A page can have one header per look; only the one on screen has a height.
+    const ro = new ResizeObserver(() => {
+      if (bar.offsetHeight) root.style.setProperty('--page-bar', `${bar.offsetHeight}px`);
+    });
+    ro.observe(bar);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty('--page-bar');
+    };
+  }, []);
   return (
     <>
-      <div className="page-title-row">
+      <div ref={row} className="page-title-row">
         <h1 className="page-title text-2xl font-semibold tracking-tight" title={look === 'new' ? title : undefined}>
           {title}
         </h1>

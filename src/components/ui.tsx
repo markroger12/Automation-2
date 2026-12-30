@@ -20,6 +20,7 @@ export function PageHeader({
   eyebrow,
   icon,
   line,
+  newOnlyActions,
 }: {
   title: string;
   description?: ReactNode;
@@ -29,6 +30,8 @@ export function PageHeader({
   icon?: ReactNode;
   /** New UI only: the page's live line under the title (“11 articles · 1 running · 3 need you”). */
   line?: ReactNode;
+  /** The buttons exist only in the New UI (Legacy keeps the page's header without them). */
+  newOnlyActions?: boolean;
 }) {
   const heading = <PageHeading title={title} description={description} line={line} />;
   return (
@@ -44,7 +47,7 @@ export function PageHeader({
           heading
         )}
       </div>
-      {actions ? <div className="page-actions flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className={cx('page-actions flex flex-wrap items-center gap-2', newOnlyActions && 'new-only-actions')}>{actions}</div> : null}
     </div>
   );
 }

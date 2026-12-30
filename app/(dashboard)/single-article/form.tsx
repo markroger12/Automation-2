@@ -494,7 +494,7 @@ export function SingleArticleForm({
         </details>
       </div>
 
-      <div className="space-y-4 xl:sticky xl:top-6 xl:self-start">
+      <div className="below-bar space-y-4 xl:sticky xl:top-6 xl:self-start">
         <Card title="Generate">
           <div className="space-y-2 text-sm">
             <div className="flex justify-between gap-2">

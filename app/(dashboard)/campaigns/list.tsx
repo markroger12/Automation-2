@@ -1,45 +1,77 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { Layers } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Layers, Plus } from 'lucide-react';
 import { api } from '@/lib/client/api';
-import { RelativeTime } from '@/components/client';
-import { Card, Chip, EmptyState, ProgressBar } from '@/components/ui';
+import { RelativeTime, usePersistentState } from '@/components/client';
+import { Card, Chip, EmptyState, PageHeader, ProgressBar, buttonClasses } from '@/components/ui';
 import { SiteName } from '@/components/site-icon';
+import { BoardSearch, BoardTabs } from '@/components/board-layout';
 import { CampaignStatusChip } from './shared';
+import { CAMPAIGN_TABS, CampaignBoard, campaignsLine, inTab, type CampaignRow, type CampaignTab } from './board';
 
-interface Row {
-  id: string;
-  name: string;
-  status: string;
-  message: string | null;
-  createdAt: string;
-  websiteId: string;
-  website: { name: string };
-  _count: { rows: number };
-  progress: { queued: number; running: number; review: number; drafts: number; failed: number; cancelled: number; waiting: number };
-}
+type Row = CampaignRow;
 
-export function CampaignList() {
+/**
+ * The Bulk Campaigns page: its header, the list as it always was (Legacy) and the New UI board (owner request
+ * 2026-12-30, “har page ka ui set krde”), from one request every 10 s.
+ */
+export function CampaignsPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [tab, setTab] = usePersistentState<CampaignTab>('campaigns-board:tab', 'all');
+  const [q, setQ] = usePersistentState<string>('campaigns-board:q', '');
+  const [chosen, setChosen] = usePersistentState<string | null>('campaigns-board:chosen', null);
+  const alive = useRef(true);
+  const load = useCallback(async () => {
+    try {
+      const r = await api<{ campaigns: Row[] }>('/api/campaigns');
+      if (alive.current) setRows(r.campaigns);
+    } catch {
+      /* the banner explains a stopped server */
+    }
+  }, []);
   useEffect(() => {
-    let stop = false;
-    const load = async () => {
-      try {
-        const r = await api<{ campaigns: Row[] }>('/api/campaigns');
-        if (!stop) setRows(r.campaigns);
-      } catch {
-        /* the banner explains a stopped server */
-      }
-    };
+    alive.current = true;
     void load();
     const t = setInterval(() => void load(), 10_000);
     return () => {
-      stop = true;
+      alive.current = false;
       clearInterval(t);
     };
-  }, []);
+  }, [load]);
+  const choose = useCallback((id: string) => setChosen(id), [setChosen]);
+  return (
+    <>
+      <PageHeader
+        title="Bulk Campaigns"
+        description="Import up to 1,000 keywords at once. Each row becomes the same standard article task as Single Article — previewed, de-duplicated and routed to a writer first (you choose Celebrity or Celebrity 2 for person keywords). Campaigns never publish anything."
+        line={rows ? campaignsLine(rows) : 'Loading…'}
+        actions={
+          <>
+            {rows?.length ? (
+              <span className="new-only">
+                <BoardTabs tabs={CAMPAIGN_TABS.map((t) => ({ ...t, count: rows.filter((c) => inTab(c, t.id)).length }))} active={tab} onChange={setTab} noun="campaign" />
+                <BoardSearch value={q} onChange={setQ} label="Search campaigns" placeholder="Search campaigns" />
+              </span>
+            ) : null}
+            <Link href="/campaigns/new" className={buttonClasses('primary')}>
+              <Plus className="h-4 w-4" /> New campaign
+            </Link>
+          </>
+        }
+      />
+      <div className="legacy-only">
+        <CampaignList rows={rows} />
+      </div>
+      <div className="new-only">
+        <CampaignBoard rows={rows} tab={tab} q={q} onTab={setTab} onSearch={setQ} chosen={chosen} choose={choose} reload={load} />
+      </div>
+    </>
+  );
+}
+
+function CampaignList({ rows }: { rows: Row[] | null }) {
   if (rows === null) return <Card><p className="text-muted text-sm">Loading…</p></Card>;
   if (!rows.length)
     return (

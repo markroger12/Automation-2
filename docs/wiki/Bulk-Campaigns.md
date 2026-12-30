@@ -30,6 +30,8 @@ The list shows each keyword with its title, related details, secondary keywords 
 
 **Language and type:** every keyword is English or German, Celebrity or Tigram. Suggestions are only in the website's language and of the chosen type (Celebrity, Tigram or Both). Only **confirmed** keywords are suggested: confirmed by you (when you paste, a Language/Writer column, or **Set as**), by the keyword's own articles, or by ChatGPT, which checks every guessed keyword in batches of 100. What ChatGPT cannot tell is marked **unsure** and waits for you.
 
+**A German website makes a keyword German:** a keyword used on a German website is always German, even when its words are English or ChatGPT said English. It is never listed under English or suggested for an English website, and **Set as: English** leaves it German (the message says so). Its type can still be changed.
+
 **Suggest from Keywords** (in Bulk Campaigns, Single Article, Workflow → Add keywords and on the Keywords page): choose how many, and the app picks that many at random from the keywords **not used on that website** — not an article there (a cancelled one does not count), not in its workflow, not waiting in a campaign, not a published post. **Shuffle again** picks others; untick the ones you do not want, then **Add**. A keyword written on a website is never suggested for it again; other websites can still get it.
 
 ## The campaign page

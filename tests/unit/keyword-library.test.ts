@@ -204,7 +204,7 @@ describe('the keyword library', () => {
     // The page's filters, and the owner's correction of what the app worked out.
     expect((await lib.listKeywords({ language: 'de', limit: 200 })).rows.every((r) => r.language === 'de')).toBe(true);
     expect((await lib.listKeywords({ kind: 'GENERAL', limit: 200 })).total).toBe(3);
-    expect(await lib.setKeywordsInfo({ ids: [of('how to repot a cactus').id], kind: 'PERSON', language: 'de' })).toEqual({ changed: 1 });
+    expect(await lib.setKeywordsInfo({ ids: [of('how to repot a cactus').id], kind: 'PERSON', language: 'de' })).toEqual({ changed: 1, keptGerman: 0 });
     expect((await lib.listKeywords({ q: 'cactus' })).rows[0]).toMatchObject({ language: 'de', kind: 'PERSON' });
 
     // Keywords added before languages and types existed get them (from their articles, or from their words).
@@ -239,10 +239,49 @@ describe('the keyword library', () => {
     expect((await lib.listKeywords({ q: 'zora' })).rows[0]).toMatchObject({ sure: true, checking: false, language: 'en', kind: 'PERSON' });
   });
 
+  it('a keyword used on a German website is German, even when its words are English and ChatGPT or the owner said English', async () => {
+    // Owner request 2026-12-30: “keywords used on a German website must not show under English, even when they are in English”.
+    const promi = (await client.website.findFirstOrThrow({ where: { name: 'Promizeiten' } })).id;
+    await lib.addKeywords({ text: "Primary Keyword\tSecondary Keywords\tTitle\tRelated Details\nClayton Halsey\tclayton halsey age\tWho is Clayton Halsey? All about Halsey's father\tHalsey's father" });
+    await answerChecks(() => 'EN | PERSON');
+    const clayton = () => lib.listKeywords({ q: 'clayton halsey' }).then((l) => l.rows[0]);
+    expect(await clayton()).toMatchObject({ language: 'en', sure: true, germanSite: false });
+    const englishPeople = () => lib.suggestKeywords({ websiteId: siteB, count: 500, kind: 'PERSON' }).then((s) => s.suggestions.map((k) => k.keyword));
+    expect(await englishPeople()).toContain('Clayton Halsey');
+
+    // Written for Promizeiten (and for an English website too): German from now on, wherever it is listed or suggested.
+    const create = await import('@/lib/tasks/create');
+    await create.createArticleTask({ moduleKey: 'celebrity2-writer', keyword: 'Clayton Halsey', exampleTitle: "Who is Clayton Halsey? All about Halsey's father", websiteId: promi, idempotencyKey: 'kw:german-site-1' }, { source: 'SINGLE', enqueue: false });
+    await create.createArticleTask({ moduleKey: 'celebrity2-writer', keyword: 'Clayton Halsey', websiteId: siteA, idempotencyKey: 'kw:german-site-2' }, { source: 'SINGLE', enqueue: false });
+    const now = await clayton();
+    expect(now).toMatchObject({ language: 'de', sure: true, checking: false, germanSite: true });
+    expect(now.usedOn).toEqual([
+      { websiteId: siteA, websiteName: 'Pair Magazine', language: 'en' },
+      { websiteId: promi, websiteName: 'Promizeiten', language: 'de' },
+    ]);
+    expect((await lib.listKeywords({ language: 'en', limit: 500 })).rows.map((r) => r.keyword)).not.toContain('Clayton Halsey');
+    expect((await lib.listKeywords({ language: 'de', limit: 500 })).rows.map((r) => r.keyword)).toContain('Clayton Halsey');
+    expect(await englishPeople()).not.toContain('Clayton Halsey');
+    expect((await lib.listKeywords({ language: 'en', limit: 500 })).rows.every((r) => !r.germanSite)).toBe(true);
+
+    // Setting it as English keeps it German (and says so); its type can still be changed.
+    expect(await lib.setKeywordsInfo({ ids: [now.id], language: 'en' })).toEqual({ changed: 0, keptGerman: 1 });
+    expect(await lib.setKeywordsInfo({ ids: [now.id], language: 'en', kind: 'GENERAL' })).toEqual({ changed: 1, keptGerman: 1 });
+    expect(await clayton()).toMatchObject({ language: 'de', kind: 'GENERAL', germanSite: true });
+    await lib.setKeywordsInfo({ ids: [now.id], kind: 'PERSON' });
+
+    // Even a stored English (an older version, or set by hand in the database) is put right the next time the list loads.
+    await client.keywordEntry.update({ where: { id: now.id }, data: { language: 'en', languageSource: 'OWNER' } });
+    expect(await clayton()).toMatchObject({ language: 'de', germanSite: true });
+    // Its article on the German website cancelled: no longer used there, so it is not forced to German any more.
+    await client.articleTask.updateMany({ where: { websiteId: promi, keyword: 'Clayton Halsey' }, data: { status: 'CANCELLED' } });
+    expect(await clayton()).toMatchObject({ language: 'de', germanSite: false });
+  });
+
   it('puts suggestions into a keyword box in the owner’s format, or keeps a box’s own simple format', async () => {
     const { addToKeywordBox, keywordsInBox } = await import('@/components/suggest-keywords');
     const { parseImport } = await import('@/lib/campaigns/parse');
-    const entry = { language: 'en' as const, kind: 'PERSON' as const, sure: true, checking: false, unsure: false, id: '1', keyword: 'Garrett Reid', secondaryKeywords: ['garrett reid death', 'andy reid son'], title: "Who is Garrett Reid? All about Andy Reid's son", relatedDetails: "Andy Reid's son", source: 'MANUAL' as const, createdAt: '', usedOn: [] };
+    const entry = { language: 'en' as const, kind: 'PERSON' as const, sure: true, checking: false, unsure: false, id: '1', keyword: 'Garrett Reid', secondaryKeywords: ['garrett reid death', 'andy reid son'], title: "Who is Garrett Reid? All about Andy Reid's son", relatedDetails: "Andy Reid's son", source: 'MANUAL' as const, createdAt: '', usedOn: [], germanSite: false };
     const sheet = addToKeywordBox('', [entry])!;
     expect(sheet.split('\n')[0]).toBe('Primary Keyword\tSecondary Keywords\tTitle\tRelated Details');
     const parsed = parseImport(sheet);

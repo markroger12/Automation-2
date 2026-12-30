@@ -121,7 +121,7 @@ describe('batch 2: Bulk Campaigns, a campaign, Keywords, Single Article', async 
   });
 
   it('a keyword’s check: checking, unsure, not checked yet or confirmed; the page line counts what matters', () => {
-    const k = { id: 'k', keyword: 'zendaya', language: 'en' as const, kind: 'PERSON' as const, sure: true, checking: false, unsure: false, secondaryKeywords: [], title: null, relatedDetails: null, source: 'MANUAL' as const, createdAt: '2026-12-29T20:08:00Z', usedOn: [] };
+    const k = { id: 'k', keyword: 'zendaya', language: 'en' as const, kind: 'PERSON' as const, sure: true, checking: false, unsure: false, secondaryKeywords: [], title: null, relatedDetails: null, source: 'MANUAL' as const, createdAt: '2026-12-29T20:08:00Z', usedOn: [], germanSite: false };
     expect(checkState(k)).toMatchObject({ label: 'Confirmed', tone: 'green' });
     expect(checkState({ ...k, sure: false })).toMatchObject({ label: 'Not checked yet', tone: 'gray' });
     expect(checkState({ ...k, sure: false, unsure: true })).toMatchObject({ label: 'Unsure: set it', tone: 'red' });

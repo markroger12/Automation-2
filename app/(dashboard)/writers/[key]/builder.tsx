@@ -15,7 +15,8 @@ import type { CustomArticleParse } from '@/modules/custom/parsers';
 import { customManifest } from '@/modules/custom/manifest';
 import { Button, ConfirmDialog, useToast } from '@/components/client';
 import { Field, Input, Select, Switch, Textarea } from '@/components/form';
-import { Alert, Chip, buttonClasses, cx, formatDateTime } from '@/components/ui';
+import { Alert, Chip, PageHeader, buttonClasses, cx, formatDateTime } from '@/components/ui';
+import { BackLink } from '@/components/nav-trail';
 import { NewWriterButton, type StartOption } from '../new-writer';
 
 /**
@@ -177,8 +178,60 @@ export function WriterBuilder({ initial, categoryNames, own }: { initial: Custom
   }
 
   const status = STATUS_CHIP[saved.writer.status] ?? STATUS_CHIP.DRAFT;
+  // The same buttons in both looks: Legacy's header, the New UI's bar.
+  const actions = (
+    <>
+    <NewWriterButton own={[{ id: key, title: `Copy of ${saved.writer.name}`, kind: saved.writer.base, text: 'Its prompts and rules copied.' }, ...own]} initial={key} label="Duplicate" variant="secondary" size="sm" />
+    {dirty ? (
+      <Button size="sm" disabled tip="Save first: the file holds the saved settings and prompts">
+        <Download className="h-3.5 w-3.5" /> Export
+      </Button>
+    ) : (
+      <a className={buttonClasses('secondary', 'sm')} href={`/api/writers/export?key=${encodeURIComponent(key)}`} download title="This writer (its settings and prompts) as a file: a backup, or to import on another PC (Writers → Import)">
+        <Download className="h-3.5 w-3.5" aria-hidden /> Export
+      </a>
+    )}
+    {saved.writer.status === 'ACTIVE' ? (
+      <>
+        <Button size="sm" loading={busy === 'status'} onClick={() => void setStatus('DRAFT')} tip="No longer offered; its articles still finish">
+          <Undo2 className="h-3.5 w-3.5" /> Back to draft
+        </Button>
+        <Button size="sm" loading={busy === 'status'} onClick={() => void setStatus('ARCHIVED')}>
+          <Archive className="h-3.5 w-3.5" /> Archive
+        </Button>
+      </>
+    ) : (
+      <>
+        {saved.writer.status === 'DRAFT' ? (
+          <Button size="sm" loading={busy === 'status'} onClick={() => void setStatus('ARCHIVED')}>
+            <Archive className="h-3.5 w-3.5" /> Archive
+          </Button>
+        ) : null}
+        <Button size="sm" variant="danger" disabled={saved.tasks > 0} tip={saved.tasks > 0 ? 'Articles use this writer: archive it instead' : 'Delete this writer and its prompts'} onClick={() => setConfirmDelete(true)}>
+          <Trash2 className="h-3.5 w-3.5" /> Delete
+        </Button>
+        <Button variant="primary" loading={busy === 'status'} disabled={!ready} tip={ready ? undefined : 'Complete the checklist first'} onClick={() => void setStatus('ACTIVE')}>
+          <Rocket className="h-4 w-4" /> {saved.writer.status === 'ARCHIVED' ? 'Make active again' : dirty ? 'Save and make active' : 'Make active'}
+        </Button>
+      </>
+    )}
+    <Button variant={saved.writer.status === 'ACTIVE' ? 'primary' : 'secondary'} loading={busy === 'save'} disabled={!dirty} onClick={() => void save()}>
+      <Save className="h-4 w-4" /> Save
+    </Button>
+    </>
+  );
   return (
     <div>
+      {/* New UI (owner request 2026-12-30, “har page ka ui set krde”): the slim bar. */}
+      <div className="new-only">
+        <PageHeader
+          eyebrow={<BackLink fallbackHref="/writers" fallbackLabel="Writers" />}
+          title={draft.name || 'Writer'}
+          line={`${status.label[0].toUpperCase()}${status.label.slice(1)} · ${person ? 'about a person' : 'any topic'} · ${saved.tasks} article${saved.tasks === 1 ? '' : 's'} · prompt version ${saved.promptVersions.ARTICLE} · saved ${formatDateTime(saved.updatedAt)}${dirty ? ' · not saved yet' : ''}`}
+          actions={actions}
+        />
+      </div>
+      <div className="legacy-only">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <Link href="/writers" className="text-muted mb-2 inline-flex items-center gap-1 text-xs hover:text-[var(--text)]">
@@ -193,50 +246,13 @@ export function WriterBuilder({ initial, categoryNames, own }: { initial: Custom
             {saved.tasks} article{saved.tasks === 1 ? '' : 's'} · prompt version {saved.promptVersions.ARTICLE} · saved {formatDateTime(saved.updatedAt)} · <span className="font-mono text-xs">{key}</span>
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <NewWriterButton own={[{ id: key, title: `Copy of ${saved.writer.name}`, kind: saved.writer.base, text: 'Its prompts and rules copied.' }, ...own]} initial={key} label="Duplicate" variant="secondary" size="sm" />
-          {dirty ? (
-            <Button size="sm" disabled tip="Save first: the file holds the saved settings and prompts">
-              <Download className="h-3.5 w-3.5" /> Export
-            </Button>
-          ) : (
-            <a className={buttonClasses('secondary', 'sm')} href={`/api/writers/export?key=${encodeURIComponent(key)}`} download title="This writer (its settings and prompts) as a file: a backup, or to import on another PC (Writers → Import)">
-              <Download className="h-3.5 w-3.5" aria-hidden /> Export
-            </a>
-          )}
-          {saved.writer.status === 'ACTIVE' ? (
-            <>
-              <Button size="sm" loading={busy === 'status'} onClick={() => void setStatus('DRAFT')} tip="No longer offered; its articles still finish">
-                <Undo2 className="h-3.5 w-3.5" /> Back to draft
-              </Button>
-              <Button size="sm" loading={busy === 'status'} onClick={() => void setStatus('ARCHIVED')}>
-                <Archive className="h-3.5 w-3.5" /> Archive
-              </Button>
-            </>
-          ) : (
-            <>
-              {saved.writer.status === 'DRAFT' ? (
-                <Button size="sm" loading={busy === 'status'} onClick={() => void setStatus('ARCHIVED')}>
-                  <Archive className="h-3.5 w-3.5" /> Archive
-                </Button>
-              ) : null}
-              <Button size="sm" variant="danger" disabled={saved.tasks > 0} tip={saved.tasks > 0 ? 'Articles use this writer: archive it instead' : 'Delete this writer and its prompts'} onClick={() => setConfirmDelete(true)}>
-                <Trash2 className="h-3.5 w-3.5" /> Delete
-              </Button>
-              <Button variant="primary" loading={busy === 'status'} disabled={!ready} tip={ready ? undefined : 'Complete the checklist first'} onClick={() => void setStatus('ACTIVE')}>
-                <Rocket className="h-4 w-4" /> {saved.writer.status === 'ARCHIVED' ? 'Make active again' : dirty ? 'Save and make active' : 'Make active'}
-              </Button>
-            </>
-          )}
-          <Button variant={saved.writer.status === 'ACTIVE' ? 'primary' : 'secondary'} loading={busy === 'save'} disabled={!dirty} onClick={() => void save()}>
-            <Save className="h-4 w-4" /> Save
-          </Button>
-        </div>
+        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+      </div>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[170px_minmax(0,1fr)_300px]">
         <nav aria-label="Writer sections" className="hidden 2xl:block">
-          <ol className="sticky top-20 space-y-0.5">
+          <ol className="below-bar sticky top-20 space-y-0.5">
             {SECTIONS.map((s, i) => (
               <li key={s.id}>
                 <a href={`#${s.id}`} className="text-muted flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-[var(--surface-2)] hover:text-[var(--text)]">
@@ -398,7 +414,7 @@ export function WriterBuilder({ initial, categoryNames, own }: { initial: Custom
           <TestSection writerKey={key} draft={draft} dirty={dirty} onSaved={(lastTest) => setSaved((s) => ({ ...s, lastTest, readiness: { ...s.readiness, checks: s.readiness.checks.map((x) => (x.id === 'test' ? { ...x, passed: lastTest.ok } : x)) } }))} />
         </div>
 
-        <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
+        <aside className="below-bar space-y-4 xl:sticky xl:top-20 xl:self-start">
           <div className="surface rounded-xl border p-4">
             <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
               {ready ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <CircleAlert className="h-4 w-4 text-amber-500" />} {saved.writer.status === 'ACTIVE' ? 'In use' : ready ? 'Ready to make active' : 'Before it can be used'}

@@ -91,7 +91,7 @@ The switch under the side menu — **New UI | Legacy** — changes the whole app
 
 - **New UI** draws the app like a macOS app: a light grey side menu with blue icons, a white page under a translucent title bar, rounded cards with a soft shadow, blue main buttons, striped tables, rounder fields with a blue focus ring, and thin scroll bars. The desktop app's tab bar (Dashboard, ChatGPT, Search Console) follows it. The window keeps Windows' own minimise, maximise and close buttons.
 - **Legacy** is the look the app had until now, unchanged.
-- Every page, button and setting stays in the same place in both, except the pages the New UI draws like the owner's mockup (below: Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords); light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
+- Every page, button and setting stays in the same place in both, except the pages the New UI draws like the owner's mockup (below: Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords, Websites, a website, Website Control, Plugins, Writers, a writer); light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
 
 ### The Article Queue in the New UI
 
@@ -142,7 +142,16 @@ Owner request (2026-12-30): “har page ka ui set krde” (answered **Full mocku
   - Click a keyword to see it on the right: its language, type, where it came from, when it was added, **Set it as** English / German and Celebrity / Tigram (one click; it then counts as confirmed), its related details, its secondary keywords and the websites it is used on, and **Remove from library**. On a narrow window it opens in a window.
   - **Add keywords** and **Suggest** open in a window with the same fields as before.
 - **Single Article, Settings and Image Templates:** what stays in view while you scroll (the Generate summary, the Settings menu, the template preview) now stays just under the bar.
-- The other pages follow in the next updates (Websites, Website Control, Plugins and Writers next).
+- **Websites:** **All | Signed in | Needs login | Paused** and a search in the bar, next to **Add website**; four cards (**Websites**, **Signed in**, **Drafts**, **Can publish**); your websites as a list (language, sign-in, articles, how many need you, publishing).
+  - Click a website to see it on the right: its address, sign-in and when it was checked, language, time zone, categories, editor, publishing, drafts verified in the last 24 hours and its articles by state, with **Open website**, **Its articles** and **WordPress** (opens WordPress in your browser). Double-click (or Enter) opens the website's page; on a narrow window a click opens it.
+- **A website's page:** the bar shows the website's address, sign-in, publishing, articles and when the session was checked; its sections (**Session**, **Health**, **Settings**, **Writer rules**, **Publishing**) are the bar's tabs, with **WordPress** beside them. The Session section starts with four cards: **Articles** (opens its articles in the Article Queue), **Drafts** (its drafts in Article History), **Needs you** and **Health** (opens the Health section).
+- **Website Control:** **All | Needs attention | Paused** in the bar with **Copy settings** and **Check all sessions**; four cards (**Websites**, **Need attention**, **Queued or running**, **To review**); the websites as a list (health, session, priority, how many at once, in progress, publishing).
+  - Click a website to see everything about it on the right (session, categories, editor, internal links, image template, workflow, Search Console, Rank Math, prompts and rules, its articles) and change it there: **Pause** / **Resume**, **Priority** and **Max in progress** with **Save**. On a narrow window it opens in a window.
+- **Plugins:** the line under the title counts the installs; four cards (**Active**, **Not activated**, **Failed**, **Working**) take you to the install list. Installing works as before.
+- **Writers:** **All | Your writers | Built-in**, **Import** and **Export all** in the bar next to **New writer**; four cards (**Built-in**, **Your writers**, **Not tested**, **Articles**); every writer in one list (what it writes about, status, last test, articles).
+  - Click a writer to see it on the right: what it does, its steps, its last test, with **Open writer** and **Make a copy** for yours, **Use as a start** and **Edit prompts** for a built-in one. Double-click (or Enter) opens your writer's page. **Write a single article** is in the sidebar (Single Article).
+- **A writer's page:** the bar shows its name, status, kind, articles, prompt version and when it was saved (and “not saved yet” while you change it), with the same buttons as before.
+- The other pages follow in the next updates (Workflow, Calendar, Search Performance, Content Refresh, Update to Latest and the editorial tools next).
 
 ### Speed and small animations
 

@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import { Globe } from 'lucide-react';
 import { db } from '@/lib/db';
-import { LANGUAGE_LABELS, type Language } from '@/lib/domain';
-import { Card, Chip, EmptyState, PageHeader, formatRelative, plural } from '@/components/ui';
+import { LANGUAGE_LABELS, statusGroup, type Language, type StatusGroup } from '@/lib/domain';
+import { Card, Chip, EmptyState, formatRelative, plural } from '@/components/ui';
 import { SiteIcon } from '@/components/site-icon';
 import { AddWebsite } from './add-website';
+import { WebsitesView } from './board';
+import type { SiteRow } from './site-view';
 
 export const metadata = { title: 'Websites' };
 
@@ -14,13 +16,42 @@ export default async function WebsitesPage({ searchParams }: { searchParams: Pro
     orderBy: [{ active: 'desc' }, { name: 'asc' }],
     include: { wordpressProfile: true, _count: { select: { categories: true, tasks: true } } },
   });
+  // The New UI's list: each website's articles by state and how many were verified in the last 24 hours.
+  const since = new Date(Date.now() - 24 * 3600 * 1000);
+  const [grouped, verified] = await Promise.all([
+    db.articleTask.groupBy({ by: ['websiteId', 'status'], _count: { _all: true } }),
+    db.articleTask.groupBy({ by: ['websiteId'], _count: { _all: true }, where: { verifiedCompleteAt: { gte: since } } }),
+  ]);
+  const rows: SiteRow[] = sites.map((s) => {
+    const counts: Record<StatusGroup, number> = { queued: 0, running: 0, review: 0, paused: 0, draft: 0, failed: 0, cancelled: 0 };
+    for (const g of grouped) if (g.websiteId === s.id) counts[statusGroup(g.status)] += g._count._all;
+    return {
+      id: s.id,
+      name: s.name,
+      publicUrl: s.publicUrl,
+      adminUrl: s.adminUrl,
+      language: s.language,
+      languageLabel: LANGUAGE_LABELS[s.language as Language] ?? s.language,
+      timezone: s.timezone,
+      targetCountry: s.targetCountry,
+      editor: s.detectedEditor,
+      canPublish: s.canPublish,
+      active: s.active,
+      paused: s.paused,
+      session: s.wordpressProfile?.sessionState ?? 'UNKNOWN',
+      checkedAt: s.wordpressProfile?.lastCheckedAt?.toISOString() ?? null,
+      categories: s._count.categories,
+      articles: s._count.tasks,
+      counts,
+      verified24h: verified.find((v) => v.websiteId === s.id)?._count._all ?? 0,
+    };
+  });
   return (
-    <>
-      <PageHeader
-        title="Websites"
-        description="WordPress sites, their persistent browser profiles and sessions. Each site has its own profile folder, cookies, categories and publishing permission."
-        actions={<AddWebsite startOpen={sp.add === '1'} />}
-      />
+    <WebsitesView
+      sites={rows}
+      description="WordPress sites, their persistent browser profiles and sessions. Each site has its own profile folder, cookies, categories and publishing permission."
+      add={<AddWebsite startOpen={sp.add === '1'} />}
+    >
       {sites.length === 0 ? (
         <Card>
           <EmptyState icon={<Globe className="h-8 w-8" />} title="No websites yet" description="Add your first WordPress site with its user name and password: the app logs in and syncs its categories." />
@@ -60,6 +91,6 @@ export default async function WebsitesPage({ searchParams }: { searchParams: Pro
           })}
         </div>
       )}
-    </>
+    </WebsitesView>
   );
 }

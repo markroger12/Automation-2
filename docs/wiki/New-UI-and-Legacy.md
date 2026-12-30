@@ -43,7 +43,15 @@ The owner asked for every page in the style of the mockup (2026-12-30). It comes
 
 ![Keywords in the New UI](images/keywords-new.webp)
 
-- Next: Websites, Website Control, Plugins and Writers, then the remaining pages.
+- **Websites:** tabs **All | Signed in | Needs login | Paused**, a search, four cards and the websites as a list; the chosen website on the right with its sign-in, facts and articles by state.
+- **A website:** its sections (Session, Health, Settings, Writer rules, Publishing) are the bar's tabs; the Session section starts with four cards (Articles, Drafts, Needs you, Health).
+- **Website Control:** tabs **All | Needs attention | Paused**, four cards and the websites as a list; the chosen website on the right with everything about it and its controls (pause, priority, how many at once).
+- **Plugins:** four cards count the installs by result.
+- **Writers:** tabs **All | Your writers | Built-in**, four cards and every writer in one list; the chosen writer on the right with what it does and its steps. A writer's own page has the slim bar with its buttons.
+
+![Website Control in the New UI](images/website-control-new.webp)
+
+- Next: Workflow, Calendar, Search Performance, Content Refresh, Update to Latest and the editorial tools, then the remaining pages.
 
 ### Small animations
 
@@ -63,7 +71,7 @@ The desktop app's tab bar in the Legacy look:
 
 ## Good to know
 
-- Every page, button and setting is in the same place in both looks; only the drawing changes. The exceptions are the pages the New UI lays out as shown above (Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords).
+- Every page, button and setting is in the same place in both looks; only the drawing changes. The exceptions are the pages the New UI lays out as shown above (Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords, Websites, a website, Website Control, Plugins, Writers, a writer).
 - The app starts in **Legacy** until you choose **New UI**.
 - The window keeps Windows' own minimise, maximise and close buttons in both.
 - In both looks a click answers at once: the side menu marks the page being opened, and a thin blue line at the top shows a page that takes longer than a moment.

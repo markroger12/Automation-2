@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { parseJson } from '@/lib/json';
 import { getSettings, parseSiteOverrides } from '@/lib/settings';
-import { Alert, Card, Chip, EmptyState, KeyValue, PageHeader, cx, formatDateTime, formatRelative, plural } from '@/components/ui';
+import { Alert, Card, Chip, EmptyState, KeyValue, PageHeader, buttonClasses, cx, formatDateTime, formatRelative, plural } from '@/components/ui';
 import { ControlActionButton } from '@/components/control-action';
 import { WebsiteForm, type WebsiteFormValues } from '../website-form';
 import { PublishingPermission } from './publishing';
@@ -17,6 +17,11 @@ import { siteHealth } from '@/lib/site-health';
 import { failedWordPressTasks } from '@/lib/wordpress-resave';
 import { BackLink } from '@/components/nav-trail';
 import { SiteIcon } from '@/components/site-icon';
+import { SummaryCard } from '@/components/summary-card';
+import { LinkTabs } from '@/components/board-layout';
+import { taskGroupCounts } from '@/lib/stats';
+import { sessionState } from '../site-view';
+import { ExternalLink, FileCheck2, HeartPulse, ListTodo, TriangleAlert } from 'lucide-react';
 
 export const metadata = { title: 'Website' };
 
@@ -29,6 +34,9 @@ const TABS = [
   { id: 'publishing', label: 'Publishing' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
+/** The New UI's bar has less room: the same sections with shorter names. */
+const SHORT: Record<TabId, string> = { session: 'Session', health: 'Health', settings: 'Settings', rules: 'Writer rules', publishing: 'Publishing' };
+const HEALTH_WORD = { OK: { word: 'Healthy', color: 'text-[#30c552]' }, WARN: { word: 'Warning', color: 'text-[#ff9f0a]' }, FAIL: { word: 'Failing', color: 'text-[#ff3b30]' }, UNKNOWN: { word: 'Not checked', color: 'text-muted' } } as const;
 
 export default async function WebsitePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
@@ -39,7 +47,7 @@ export default async function WebsitePage({ params, searchParams }: { params: Pr
     include: { wordpressProfile: true, categories: { orderBy: { name: 'asc' } }, _count: { select: { tasks: true } } },
   });
   if (!site) notFound();
-  const [jobs, audits, blockedAttempts, linkTargets, health, failedWp, settings] = await Promise.all([
+  const [jobs, audits, blockedAttempts, linkTargets, health, failedWp, settings, counts, verified24h] = await Promise.all([
     db.queueJob.findMany({ where: { queue: 'control', websiteId: id }, orderBy: { createdAt: 'desc' }, take: 8 }),
     db.auditLog.findMany({ where: { entityType: 'Website', entityId: id, action: { not: 'publish.blocked' } }, orderBy: { createdAt: 'desc' }, take: 10 }),
     db.auditLog.count({ where: { entityType: 'Website', entityId: id, action: 'publish.blocked' } }),
@@ -47,6 +55,8 @@ export default async function WebsitePage({ params, searchParams }: { params: Pr
     siteHealth(id),
     failedWordPressTasks(id),
     getSettings(),
+    taskGroupCounts({ websiteId: id }),
+    db.articleTask.count({ where: { websiteId: id, verifiedCompleteAt: { gte: new Date(Date.now() - 24 * 3600 * 1000) } } }),
   ]);
   const linkCount = (status: string) => linkTargets.find((g) => g.status === status)?._count._all ?? 0;
   const profile = site.wordpressProfile;
@@ -76,8 +86,30 @@ export default async function WebsitePage({ params, searchParams }: { params: Pr
   const login = savedLogin(site.id);
   const host = new URL(site.adminUrl).host;
 
+  const needsYou = counts.review + counts.paused + counts.failed;
+  const healthWord = HEALTH_WORD[health.overall as keyof typeof HEALTH_WORD] ?? HEALTH_WORD.UNKNOWN;
+  const healthMark = health.overall !== 'OK' && health.overall !== 'UNKNOWN' ? <span className={cx('h-2 w-2 rounded-full', health.overall === 'FAIL' ? 'bg-rose-500' : 'bg-amber-500')} aria-label="needs attention" /> : null;
+
   return (
     <>
+      {/* New UI (owner request 2026-12-30, “har page ka ui set krde”): the slim bar with the sections as its tab strip. */}
+      <div className="new-only">
+        <PageHeader
+          eyebrow={<BackLink fallbackHref="/websites" fallbackLabel="Websites" />}
+          title={site.name}
+          icon={<SiteIcon id={site.id} name={site.name} size="md" />}
+          line={[new URL(site.publicUrl).host, sessionState(state).label, site.canPublish ? 'can publish' : 'drafts only', plural(site._count.tasks, 'article'), `session checked ${formatRelative(profile?.lastCheckedAt)}`].join(' · ')}
+          actions={
+            <>
+              <LinkTabs label="Website sections" active={tab} tabs={TABS.map((t) => ({ id: t.id, label: SHORT[t.id], href: `/websites/${site.id}?tab=${t.id}`, mark: t.id === 'health' ? healthMark : null }))} />
+              <a className={buttonClasses('secondary', 'sm')} href={site.adminUrl} target="_blank" rel="noreferrer" title="Opens WordPress in your browser (you log in there yourself)">
+                <ExternalLink className="h-3.5 w-3.5" /> WordPress
+              </a>
+            </>
+          }
+        />
+      </div>
+      <div className="legacy-only">
       <PageHeader
         eyebrow={
           <BackLink fallbackHref="/websites" fallbackLabel="Websites" />
@@ -94,6 +126,7 @@ export default async function WebsitePage({ params, searchParams }: { params: Pr
           </span>
         }
       />
+      </div>
 
       {state !== 'ACTIVE' ? (
         <div className="mb-6">
@@ -105,6 +138,7 @@ export default async function WebsitePage({ params, searchParams }: { params: Pr
         </div>
       ) : null}
 
+      <div className="legacy-only">
       <nav aria-label="Website sections" className="border-app mb-6 flex flex-wrap gap-x-1 border-b">
         {TABS.map((t) => (
           <Link
@@ -118,14 +152,23 @@ export default async function WebsitePage({ params, searchParams }: { params: Pr
             )}
           >
             {t.label}
-            {t.id === 'health' && health.overall !== 'OK' && health.overall !== 'UNKNOWN' ? <span className={cx('h-2 w-2 rounded-full', health.overall === 'FAIL' ? 'bg-rose-500' : 'bg-amber-500')} aria-label="needs attention" /> : null}
+            {t.id === 'health' ? healthMark : null}
             {t.id === 'publishing' ? <Chip tone={site.canPublish ? 'danger' : 'neutral'}>{site.canPublish ? 'can publish' : 'drafts only'}</Chip> : null}
           </Link>
         ))}
       </nav>
+      </div>
 
       {tab === 'session' ? (
       <>
+      <div className="new-only">
+        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <SummaryCard icon={<ListTodo className="h-4 w-4 text-[#0a7aff]" aria-hidden />} label="Articles" value={site._count.tasks} hint={counts.running || counts.queued ? `${counts.running} being written · ${counts.queued} queued` : 'None waiting'} href={`/queue?website=${site.id}`} tip="This website's articles in the Article Queue" />
+          <SummaryCard icon={<FileCheck2 className="h-4 w-4 text-[#30c552]" aria-hidden />} label="Drafts" value={counts.draft} hint={`${verified24h} verified in 24 h`} href={`/history?website=${site.id}&group=draft`} tip="Drafts saved in WordPress (Article History)" />
+          <SummaryCard icon={<TriangleAlert className="h-4 w-4 text-[#ff9f0a]" aria-hidden />} label="Needs you" value={needsYou} hint={needsYou ? `${counts.review} to review · ${counts.paused} paused · ${counts.failed} failed` : 'Nothing waiting'} href={`/queue?website=${site.id}&group=${counts.review ? 'review' : counts.failed ? 'failed' : 'paused'}`} />
+          <SummaryCard icon={<HeartPulse className="h-4 w-4 text-[#ff375f]" aria-hidden />} label="Health" value={undefined} display={<span className={cx('text-[22px]', healthWord.color)}>{healthWord.word}</span>} hint={health.overall === 'OK' ? 'Measured checks pass' : health.reasons[0] ?? 'No checks yet'} href={`/websites/${site.id}?tab=health`} />
+        </div>
+      </div>
       <Card title="WordPress login" className="mb-6" description="Saved user name and password: the app logs in by itself.">
         <SavedLogin websiteId={site.id} host={host} initial={login} />
       </Card>

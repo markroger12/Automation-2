@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
 import { TONE_DOT, type Tone } from '@/lib/tasks/board-view';
@@ -140,14 +141,14 @@ export function PanelFoot({ children }: { children: ReactNode }) {
 }
 
 /** The Article Queue's tab strip: a white highlight that slides to the chosen tab. */
-export function Segmented({ active, children }: { active: string; children: ReactNode }) {
+export function Segmented({ active, children, label }: { active: string; children: ReactNode; /** Links (a page's sections) instead of tabs: a navigation strip with this name. */ label?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const measure = () => {
-      const on = el.querySelector<HTMLElement>('[aria-selected="true"]');
+      const on = el.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="page"]');
       setPill(on ? { left: on.offsetLeft, width: on.offsetWidth } : null);
     };
     measure();
@@ -156,7 +157,7 @@ export function Segmented({ active, children }: { active: string; children: Reac
     return () => ro.disconnect();
   }, [active]);
   return (
-    <div ref={box} role="tablist" aria-label="Show" className={cx('segmented relative flex rounded-lg p-0.5 text-[13px]', pill && 'segmented-live')}>
+    <div ref={box} role={label ? 'navigation' : 'tablist'} aria-label={label ?? 'Show'} className={cx('segmented relative flex rounded-lg p-0.5 text-[13px]', pill && 'segmented-live')}>
       {pill ? <span className="segment-pill" style={{ width: pill.width, transform: `translateX(${pill.left}px)` }} aria-hidden /> : null}
       {children}
     </div>
@@ -179,6 +180,26 @@ export function BoardTabs<K extends string>({ tabs, active, onChange, noun }: { 
         >
           {t.label}
         </button>
+      ))}
+    </Segmented>
+  );
+}
+
+/** A page's sections as the tab strip (each one a link, e.g. a website's Session | Health | Settings). */
+export function LinkTabs({ tabs, active, label }: { tabs: { id: string; label: string; href: string; mark?: ReactNode }[]; active: string; label: string }) {
+  return (
+    <Segmented active={active} label={label}>
+      {tabs.map((t) => (
+        <Link
+          key={t.id}
+          href={t.href}
+          scroll={false}
+          aria-current={active === t.id ? 'page' : undefined}
+          className={cx('flex items-center gap-1.5 rounded-md px-3 py-1 font-medium whitespace-nowrap transition', active === t.id ? 'segment-on' : 'text-[var(--text)]/80 hover:text-[var(--text)]')}
+        >
+          {t.label}
+          {t.mark}
+        </Link>
       ))}
     </Segmented>
   );

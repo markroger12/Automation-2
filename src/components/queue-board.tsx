@@ -60,6 +60,7 @@ import { useLook } from './look-switch';
 import { startNavigation } from './nav-progress';
 import { DatePicker } from './date-picker';
 import { SummaryCard } from './summary-card';
+import { Segmented } from './board-layout';
 
 /**
  * The Article Queue in the New UI (owner request 2026-12-29, with a macOS-style mockup): a toolbar with the title,
@@ -820,29 +821,6 @@ export function QueueBoard({ websites, initialGroup, initialWebsite, initialQuer
  * All | Running | Needs You | Drafts, with the white highlight sliding to the chosen one (owner request 2026-12-29:
  * small animations). Without the measure (the first paint) the chosen button draws its own highlight.
  */
-function Segmented({ active, children }: { active: string; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const measure = () => {
-      const on = el.querySelector<HTMLElement>('[aria-selected="true"]');
-      setPill(on ? { left: on.offsetLeft, width: on.offsetWidth } : null);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [active]);
-  return (
-    <div ref={box} role="tablist" aria-label="Show" className={cx('segmented relative flex rounded-lg p-0.5 text-[13px]', pill && 'segmented-live')}>
-      {pill ? <span className="segment-pill" style={{ width: pill.width, transform: `translateX(${pill.left}px)` }} aria-hidden /> : null}
-      {children}
-    </div>
-  );
-}
-
 function Dot({ tone, ring }: { tone: Tone; ring?: boolean }) {
   return <span className={cx('inline-block h-2 w-2 shrink-0 rounded-full', ring ? 'bg-white ring-2 ring-white/40' : TONE_DOT[tone])} aria-hidden />;
 }

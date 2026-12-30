@@ -37,7 +37,13 @@ The owner asked for every page in the style of the mockup (2026-12-30). It comes
 
 ![Article History in the New UI, dark mode](images/history-new-dark.webp)
 
-- Next: Single Article, Bulk Campaigns and Keywords, then the remaining pages.
+- **Bulk Campaigns:** tabs **All | Active | Needs You | Finished**, a search, four cards and the campaigns as a list; the chosen campaign on the right with its articles by state and **Open campaign**, **Pause / Resume**, **Export CSV**.
+- **A campaign:** its name, details and buttons in the bar, four cards (Drafts, Running, Needs you, Failed) that filter the lines, then the lines as before.
+- **Keywords:** tabs **All | Celebrity | Tigram**, a search, filters, **Suggest** and **Add keywords** (both open in a window); four cards; the library as a list; the chosen keyword on the right, where one click sets its language or type.
+
+![Keywords in the New UI](images/keywords-new.webp)
+
+- Next: Websites, Website Control, Plugins and Writers, then the remaining pages.
 
 ### Small animations
 
@@ -57,7 +63,7 @@ The desktop app's tab bar in the Legacy look:
 
 ## Good to know
 
-- Every page, button and setting is in the same place in both looks; only the drawing changes. The exceptions are the Article Queue, Article History and Overview, which the New UI lays out as shown above.
+- Every page, button and setting is in the same place in both looks; only the drawing changes. The exceptions are the pages the New UI lays out as shown above (Article Queue, Article History, Overview, Bulk Campaigns, a campaign, Keywords).
 - The app starts in **Legacy** until you choose **New UI**.
 - The window keeps Windows' own minimise, maximise and close buttons in both.
 - In both looks a click answers at once: the side menu marks the page being opened, and a thin blue line at the top shows a page that takes longer than a moment.

@@ -802,7 +802,7 @@ export function TemplateDesigner({ sites, initialSiteId }: { sites: { id: string
       ) : template ? (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
           {/* The editor stays in view while the panels on the right scroll (owner: editing a text moved the canvas away). */}
-          <div className="min-w-0 space-y-3 xl:sticky xl:top-3">
+          <div className="below-bar min-w-0 space-y-3 xl:sticky xl:top-3">
             {/* Toolbar */}
             <Card padded={false}>
               <div className="flex flex-wrap items-center gap-1.5 p-2">

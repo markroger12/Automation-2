@@ -24,6 +24,21 @@ In the New UI the Article Queue is laid out like a Mac app (from the owner's des
 
 ![An article in the New UI, dark mode](images/article-overview-new-dark.webp)
 
+### Every page in the New UI
+
+The owner asked for every page in the style of the mockup (2026-12-30). It comes page by page; Legacy keeps every page as it was.
+
+- **Every page:** a slim top bar with the page title and one line under it (live counts where the page has them, else what the page does; click it or the ⓘ to read it all), the page's buttons on the right. It stays in place while you scroll (on a narrow window it scrolls away).
+- **Overview:** cards for Running, Needs you, Drafts and Websites; Recent work as the queue's list; System health beside it; your websites below.
+
+![Overview in the New UI](images/overview-new.webp)
+
+- **Article History:** the Article Queue's board for every article ever made: **All | Drafts | Needs You | Failed**, four cards, newest first with a Created column, **Created from / to** in the filter button, and a download button that exports the articles shown as CSV. It keeps its own filters, apart from the Article Queue's.
+
+![Article History in the New UI, dark mode](images/history-new-dark.webp)
+
+- Next: Single Article, Bulk Campaigns and Keywords, then the remaining pages.
+
 ### Small animations
 
 The New UI moves a little, like a Mac app: pages ease in, menus and windows fade in, buttons give when pressed, cards lift under the mouse, the Article Queue's highlight slides between All, Running, Needs You and Drafts, changing numbers slide in, the article panel eases in, and light and dark mode cross-fade. Every animation is short and only moves or fades things. Turning off **Animation effects** in Windows (Settings → Accessibility → Visual effects) turns them all off. Legacy has none of them.
@@ -42,7 +57,7 @@ The desktop app's tab bar in the Legacy look:
 
 ## Good to know
 
-- Every page, button and setting is in the same place in both looks; only the drawing changes. The one exception is the Article Queue, which the New UI shows as the board above.
+- Every page, button and setting is in the same place in both looks; only the drawing changes. The exceptions are the Article Queue, Article History and Overview, which the New UI lays out as shown above.
 - The app starts in **Legacy** until you choose **New UI**.
 - The window keeps Windows' own minimise, maximise and close buttons in both.
 - In both looks a click answers at once: the side menu marks the page being opened, and a thin blue line at the top shows a page that takes longer than a moment.

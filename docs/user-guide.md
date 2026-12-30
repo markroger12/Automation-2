@@ -91,7 +91,7 @@ The switch under the side menu — **New UI | Legacy** — changes the whole app
 
 - **New UI** draws the app like a macOS app: a light grey side menu with blue icons, a white page under a translucent title bar, rounded cards with a soft shadow, blue main buttons, striped tables, rounder fields with a blue focus ring, and thin scroll bars. The desktop app's tab bar (Dashboard, ChatGPT, Search Console) follows it. The window keeps Windows' own minimise, maximise and close buttons.
 - **Legacy** is the look the app had until now, unchanged.
-- Every page, button and setting stays in the same place in both, except the **Article Queue**, which the New UI draws as a board (below); light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
+- Every page, button and setting stays in the same place in both, except the **Article Queue**, **Article History** and **Overview**, which the New UI draws like the owner's mockup (below); light and dark mode (the moon and sun button under the menu) work in both. The app starts in Legacy until you choose New UI.
 
 ### The Article Queue in the New UI
 
@@ -118,6 +118,23 @@ Owner request (2026-12-29, from the owner's mockup): in the New UI the Article Q
   - your websites with how many articles each has in the app — click one to see only its articles in the Article Queue (the first 6; the rest are on the Websites page);
   - **ChatGPT · Search Console · Worker** with a green, orange, red or grey dot; click a line to go where it is fixed.
 - Everything refreshes by itself (the list every 3 seconds, the cards every 10, the side menu every 15) while the window is in front.
+
+### Every page in the New UI
+
+Owner request (2026-12-30): “har page ka ui set krde” (answered **Full mockup style**). The New UI draws every page like the Article Queue mockup, page by page; Legacy keeps every page exactly as it was. Done so far:
+
+- **The top bar (every page):** the page's title in a slim bar under the title bar, with its buttons on the right; it stays in place while the page scrolls (on a narrow window it scrolls away so it does not cover the page).
+  - Under the title, one line: the page's live counts where it has them (Overview: “11 articles · 1 running · 3 need you · 4 websites”), else what the page does. Click that line, or the ⓘ next to the title, to read the full description.
+- **Overview:** four cards — **Running** (and how many are queued), **Needs you** (what kind), **Drafts** (of all articles) and **Websites** (how many are signed in); click one to open those articles or the Websites page.
+  - **Recent work** as the Article Queue's list (status dot, a progress bar, when it changed); **System health** beside it (Worker, ChatGPT and WordPress with a green or orange dot; click one to go where it is fixed); your **Websites** below with their counts, sign-in and publishing permission.
+  - **Finish setting up** stays at the top until the setup is done or you hide it.
+- **Article History:** the same board as the Article Queue, for every article ever made:
+  - **All | Drafts | Needs You | Failed**, with four cards (**All articles** and how many are not finished, **Drafts**, **Needs you**, **Failed** and how many were cancelled);
+  - newest first, with a **Created** column (instead of Updated);
+  - the filter button also has **Created from / to** (a calendar), and the download button next to it exports exactly the articles shown (all pages) as CSV;
+  - the panel on the right shows the chosen article's steps, like in the queue; the list refreshes every 15 seconds.
+  - Article History keeps its own filters, page and scroll position: a filter there never changes the Article Queue's, and the other way round.
+- The other pages follow in the next updates (Single Article, Bulk Campaigns and Keywords next).
 
 ### Speed and small animations
 

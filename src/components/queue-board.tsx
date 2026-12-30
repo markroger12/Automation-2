@@ -4,12 +4,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  Archive,
   Ban,
   CheckCircle2,
   Circle,
   CircleCheck,
   CircleMinus,
   CircleX,
+  Download,
   ExternalLink,
   FileCheck2,
   Globe,
@@ -35,6 +37,7 @@ import {
   boardStatus,
   elapsed,
   estimate,
+  exportHref,
   groupTotal,
   initials,
   needsLine,
@@ -55,6 +58,8 @@ import { SiteIcon } from './site-icon';
 import { RegenerateStepsDialog } from './regenerate-steps';
 import { useLook } from './look-switch';
 import { startNavigation } from './nav-progress';
+import { DatePicker } from './date-picker';
+import { SummaryCard } from './summary-card';
 
 /**
  * The Article Queue in the New UI (owner request 2026-12-29, with a macOS-style mockup): a toolbar with the title,
@@ -99,8 +104,19 @@ interface Filters {
   q: string;
   sort: 'updated' | 'created' | 'keyword' | 'status' | 'seo';
   dir: 'asc' | 'desc';
+  /** Article History: created from / to (YYYY-MM-DD); absent in filters saved before. */
+  from?: string;
+  to?: string;
 }
 const DEFAULT_FILTERS: Filters = { group: 'all', websiteId: '', moduleKey: '', q: '', sort: 'updated', dir: 'desc' };
+const HISTORY_FILTERS: Filters = { ...DEFAULT_FILTERS, sort: 'created', from: '', to: '' };
+/** Article History's four tabs (every other state is in the filter menu). */
+const HISTORY_SEGMENTS: { id: Group; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'draft', label: 'Drafts' },
+  { id: 'needs', label: 'Needs You' },
+  { id: 'failed', label: 'Failed' },
+];
 type ListData = { rows: TaskListRow[]; total: number; counts: Record<string, number>; buckets?: Buckets };
 type Action = 'cancel' | 'retry' | 'resume' | 'approve' | 'delete';
 
@@ -158,18 +174,30 @@ function usePolled<T>(url: string | null, ms: number): { data: T | null; error: 
 
 export interface QueueBoardProps {
   websites: { id: string; name: string }[];
-  /** From the address: `?group=`, `?website=` (the side menu's websites). */
+  /** From the address: `?group=`, `?website=` (the side menu's websites), `?q=` (the top search's “Articles: …”). */
   initialGroup?: string;
   initialWebsite?: string;
+  initialQuery?: string;
+  /**
+   * `history`: Article History in the same look (owner request 2026-12-30: every page like the mockup): newest first,
+   * its own tabs and cards, a created-from/to filter, Export CSV, the list refreshed every 15 s.
+   */
+  mode?: 'queue' | 'history';
 }
 
-export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoardProps) {
+export function QueueBoard({ websites, initialGroup, initialWebsite, initialQuery, mode = 'queue' }: QueueBoardProps) {
   const toast = useToast();
   const router = useRouter();
-  const [filters, setFilters] = usePersistentState<Filters>('queue-board:filters', DEFAULT_FILTERS);
-  const [page, setPage] = usePersistentState<number>('queue-board:page', 1);
-  const [pageSize, setPageSize] = usePageSize('tasks-board', 20);
-  const [selectedId, setSelectedId] = usePersistentState<string | null>('queue-board:selected', null);
+  const history = mode === 'history';
+  const store = history ? 'history-board' : 'queue-board';
+  const defaults = history ? HISTORY_FILTERS : DEFAULT_FILTERS;
+  const segments = history ? HISTORY_SEGMENTS : SEGMENTS;
+  const [filters, setFilters] = usePersistentState<Filters>(`${store}:filters`, defaults);
+  const [page, setPage] = usePersistentState<number>(`${store}:page`, 1);
+  const [pageSize, setPageSize] = usePageSize(history ? 'tasks-board-history' : 'tasks-board', 20);
+  const [selectedId, setSelectedId] = usePersistentState<string | null>(`${store}:selected`, null);
+  const from = filters.from ?? '';
+  const to = filters.to ?? '';
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ action: Exclude<Action, 'resume'>; ids: string[] } | null>(null);
@@ -184,15 +212,16 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
 
   // The address decides once (the side menu's website links, ?group= from other pages).
   useEffect(() => {
-    if (!initialGroup && !initialWebsite) return;
+    if (!initialGroup && !initialWebsite && !initialQuery) return;
     setFilters((f) => ({
       ...f,
+      ...(initialQuery ? { q: initialQuery } : {}),
       ...(initialGroup && GROUP_IDS.has(initialGroup) ? { group: initialGroup as Group } : {}),
       ...(initialWebsite !== undefined ? { websiteId: websites.some((w) => w.id === initialWebsite) ? initialWebsite : '', group: initialGroup && GROUP_IDS.has(initialGroup) ? (initialGroup as Group) : 'all' } : {}),
     }));
     setPage(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialGroup, initialWebsite]);
+  }, [initialGroup, initialWebsite, initialQuery]);
 
   // The panel is a column beside the list when there is room, else a sheet over it.
   useLayoutEffect(() => {
@@ -237,8 +266,11 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
     if (filters.websiteId) p.set('websiteId', filters.websiteId);
     if (filters.moduleKey) p.set('moduleKey', filters.moduleKey);
     if (searchQ.trim()) p.set('q', searchQ.trim());
+    if (from) p.set('from', new Date(`${from}T00:00:00`).toISOString());
+    if (to) p.set('to', new Date(`${to}T23:59:59`).toISOString());
     return p.toString();
-  }, [filters.group, filters.sort, filters.dir, filters.websiteId, filters.moduleKey, searchQ, page, pageSize]);
+  }, [filters.group, filters.sort, filters.dir, filters.websiteId, filters.moduleKey, searchQ, from, to, page, pageSize]);
+  const exportLink = useMemo(() => exportHref(query), [query]);
 
   // The list: one request at a time; a new filter cancels the old request; a list seen a moment ago shows at once.
   const [data, setData] = useState<ListData | null>(null);
@@ -281,9 +313,9 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
     void load();
     const id = setInterval(() => {
       if (document.visibilityState === 'visible') void load('poll');
-    }, 3000);
+    }, history ? 15_000 : 3000);
     return () => clearInterval(id);
-  }, [load, query]);
+  }, [load, query, history]);
   const updating = Boolean(data) && shownQuery !== query;
   const rows = useMemo(() => data?.rows ?? [], [data]);
 
@@ -312,7 +344,7 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
   const c = data?.buckets;
   // Outside those filters (every website): to say where the others are.
   const everywhere = summary.data?.counts;
-  const narrowed = Boolean(filters.websiteId || filters.moduleKey || searchQ.trim());
+  const narrowed = Boolean(filters.websiteId || filters.moduleKey || searchQ.trim() || from || to);
 
   function select(id: string) {
     setSelectedId(id);
@@ -377,14 +409,14 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
 
   const reviewInApproval = confirm?.action === 'approve' && confirm.ids.some((id) => rows.find((r) => r.id === id)?.status === 'NEEDS_REVIEW');
   const allChecked = rows.length > 0 && rows.every((r) => checked.has(r.id));
-  const extraFilters = (filters.websiteId ? 1 : 0) + (filters.moduleKey ? 1 : 0) + (SEGMENTS.some((s) => s.id === filters.group) ? 0 : 1) + (filters.sort !== 'updated' || filters.dir !== 'desc' ? 1 : 0);
+  const extraFilters = (filters.websiteId ? 1 : 0) + (filters.moduleKey ? 1 : 0) + (segments.some((s) => s.id === filters.group) ? 0 : 1) + (filters.sort !== defaults.sort || filters.dir !== defaults.dir ? 1 : 0) + (from || to ? 1 : 0);
   const siteName = websites.find((w) => w.id === filters.websiteId)?.name;
   // An empty tab while other websites (or other filters) have articles in it: say so, with one click to show them.
   const elsewhere = narrowed && everywhere && c ? groupTotal(everywhere, filters.group) - groupTotal(c, filters.group) : 0;
-  const siteOnly = Boolean(filters.websiteId) && !filters.moduleKey && !searchQ.trim();
-  const groupLabel = (SEGMENTS.find((s) => s.id === filters.group) ?? ALL_GROUPS.find((g) => g.id === filters.group))?.label ?? filters.group;
+  const siteOnly = Boolean(filters.websiteId) && !filters.moduleKey && !searchQ.trim() && !from && !to;
+  const groupLabel = (segments.find((s) => s.id === filters.group) ?? ALL_GROUPS.find((g) => g.id === filters.group))?.label ?? filters.group;
   function showEverywhere() {
-    setFilters((f) => ({ ...f, websiteId: '', moduleKey: '', q: '' }));
+    setFilters((f) => ({ ...f, websiteId: '', moduleKey: '', q: '', from: '', to: '' }));
     setSearchQ('');
     setPage(1);
     setChecked(new Set());
@@ -395,7 +427,7 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
       {/* The toolbar: title and live counts, the four tabs, the search, filters and New article. */}
       <div className="board-toolbar sticky top-[52px] z-20 flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-5 py-2">
         <div className="min-w-[11rem] flex-1">
-          <h1 className="truncate text-[17px] leading-tight font-semibold tracking-[-0.01em]">Article Queue{siteName ? <span className="text-muted font-normal"> · {siteName}</span> : null}</h1>
+          <h1 className="truncate text-[17px] leading-tight font-semibold tracking-[-0.01em]">{history ? 'Article History' : 'Article Queue'}{siteName ? <span className="text-muted font-normal"> · {siteName}</span> : null}</h1>
           <p className="text-muted truncate text-xs" aria-live="polite">
             {c ? (
               <>
@@ -414,8 +446,8 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
           </p>
         </div>
         <Segmented active={filters.group}>
-          {SEGMENTS.map((s) => {
-            const n = s.id === 'all' ? c?.all : s.id === 'running' ? c?.running : s.id === 'needs' ? c?.needs : c?.draft;
+          {segments.map((s) => {
+            const n = c ? groupTotal(c, s.id) : undefined;
             return (
               <button
                 key={s.id}
@@ -485,6 +517,15 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
                 ))}
                 <option value="celebrity-writer-2">Celebrity Writer 2.0 (retired, history)</option>
               </select>
+              {history ? (
+                <>
+                  <MenuLabel>Created</MenuLabel>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <DatePicker ariaLabel="Created from" placeholder="From" value={from} max={to || undefined} onChange={(v) => set('from', v)} />
+                    <DatePicker ariaLabel="Created until" placeholder="To" value={to} min={from || undefined} onChange={(v) => set('to', v)} />
+                  </div>
+                </>
+              ) : null}
               <MenuLabel>Sort</MenuLabel>
               <select
                 aria-label="Sort"
@@ -508,7 +549,7 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
                   type="button"
                   className="text-[13px] font-medium text-[var(--accent)] hover:underline"
                   onClick={() => {
-                    setFilters((f) => ({ ...DEFAULT_FILTERS, q: f.q }));
+                    setFilters((f) => ({ ...defaults, q: f.q }));
                     setPage(1);
                     close();
                   }}
@@ -519,6 +560,11 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
             </div>
           )}
         </Menu>
+        {history ? (
+          <a href={exportLink} data-tip="Export CSV (these articles)" aria-label="Export CSV" className="grid h-8 w-8 place-items-center rounded-md hover:bg-[var(--nav-active)]">
+            <Download className="h-4 w-4" aria-hidden />
+          </a>
+        ) : null}
         <Link href="/single-article" data-tip="New single article" aria-label="New single article" className="grid h-8 w-8 place-items-center rounded-md hover:bg-[var(--nav-active)]">
           <Plus className="h-[18px] w-[18px]" aria-hidden />
         </Link>
@@ -526,6 +572,46 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
 
       <div className="flex min-h-0 flex-1">
         <section className="min-w-0 flex-1 space-y-4 p-5" aria-label="Articles">
+          {history ? (
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              <SummaryCard
+                icon={<Archive className="h-4 w-4 text-[#0a7aff]" aria-hidden />}
+                label="All articles"
+                value={c?.all}
+                hint={c ? (c.unfinished ? `${c.unfinished} not finished yet` : 'All finished') : null}
+                onClick={() => set('group', 'all')}
+                active={filters.group === 'all'}
+                compact={compact}
+              />
+              <SummaryCard
+                icon={<FileCheck2 className="h-4 w-4 text-[#30c552]" aria-hidden />}
+                label="Drafts"
+                value={c?.draft}
+                hint={summary.data ? (summary.data.draftsToday.count ? `${summary.data.draftsToday.count} today` : 'In WordPress') : null}
+                onClick={() => set('group', 'draft')}
+                active={filters.group === 'draft'}
+                compact={compact}
+              />
+              <SummaryCard
+                icon={<TriangleAlert className="h-4 w-4 text-[#ff9f0a]" aria-hidden />}
+                label="Needs you"
+                value={c?.needs}
+                hint={c ? needsLine(c) : null}
+                onClick={() => set('group', 'needs')}
+                active={filters.group === 'needs'}
+                compact={compact}
+              />
+              <SummaryCard
+                icon={<CircleX className="h-4 w-4 text-[#ff3b30]" aria-hidden />}
+                label="Failed"
+                value={c?.failed}
+                hint={c ? (c.cancelled ? `${c.cancelled} cancelled` : c.failed ? 'Open one to retry' : 'None') : null}
+                onClick={() => set('group', 'failed')}
+                active={filters.group === 'failed'}
+                compact={compact}
+              />
+            </div>
+          ) : (
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <SummaryCard
               icon={<Zap className="h-4 w-4 text-[#0a7aff]" aria-hidden />}
@@ -566,6 +652,7 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
               compact={compact}
             />
           </div>
+          )}
           {summary.error && !summary.data ? <p className="text-xs text-[#ff3b30]">Could not load the counts: {summary.error}</p> : null}
 
           {checked.size > 0 ? (
@@ -647,12 +734,12 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
                     <th className="hidden w-[5.5rem] @min-[740px]:table-cell">Writer</th>
                     <th className="hidden w-[8.5rem] @min-[560px]:table-cell">Step</th>
                     <th className="w-28 @min-[560px]:w-[8.25rem]">Status</th>
-                    <th className="hidden w-16 pr-3 @min-[560px]:table-cell">Updated</th>
+                    <th className="hidden w-16 pr-3 @min-[560px]:table-cell">{history ? 'Created' : 'Updated'}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <Row key={r.id} row={r} now={lastLoad} selected={r.id === selectedId} checked={checked.has(r.id)} onSelect={() => select(r.id)} onOpen={() => open(r.id)} onCheck={() => toggleCheck(r.id)} />
+                    <Row key={r.id} row={r} now={lastLoad} created={history} selected={r.id === selectedId} checked={checked.has(r.id)} onSelect={() => select(r.id)} onOpen={() => open(r.id)} onCheck={() => toggleCheck(r.id)} />
                   ))}
                 </tbody>
               </table>
@@ -660,7 +747,7 @@ export function QueueBoard({ websites, initialGroup, initialWebsite }: QueueBoar
           </div>
           {data && data.total > 0 ? <Pagination total={data.total} page={page} pageSize={pageSize} onPage={setPage} onPageSize={setPageSize} label="articles" /> : null}
           <p className="text-muted text-[11px]">
-            Live, refreshed every 3 s · last update <span suppressHydrationWarning>{lastLoad ? lastLoad.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'}</span> · Click an article to see its steps, double-click (or Enter) to open it.
+            Live, refreshed every {history ? 15 : 3} s · last update <span suppressHydrationWarning>{lastLoad ? lastLoad.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'}</span> · Click an article to see its steps, double-click (or Enter) to open it.
           </p>
         </section>
 
@@ -756,38 +843,13 @@ function Segmented({ active, children }: { active: string; children: ReactNode }
   );
 }
 
-function SummaryCard({ icon, label, value, hint, onClick, href, active, tip, compact }: { icon: ReactNode; label: string; value: number | undefined; hint: string | null; onClick?: () => void; href?: string; active?: boolean; tip?: string; compact?: boolean }) {
-  const body = (
-    <>
-      <span className={cx('flex items-center gap-1.5 font-medium whitespace-nowrap text-[var(--text)]/85', compact ? 'text-[12.5px]' : 'text-[13px]')}>
-        {icon}
-        <span className="truncate">{label}</span>
-      </span>
-      <span className={cx('mt-1.5 block leading-none font-semibold tracking-[-0.02em] tabular-nums', compact ? 'text-[24px]' : 'text-[28px]')}>{value === undefined ? <span className="text-muted">–</span> : <span key={value} className="count-tick">{value}</span>}</span>
-      <span className={cx('text-muted mt-1.5 block truncate', compact ? 'text-[11px]' : 'text-xs')} title={hint ?? undefined}>
-        {hint ?? '\u00a0'}
-      </span>
-    </>
-  );
-  const cls = cx('board-card block w-full min-w-0 rounded-xl py-3 text-left transition', compact ? 'px-3' : 'px-4', active && 'board-card-on');
-  return href ? (
-    <Link href={href} className={cls} title={tip}>
-      {body}
-    </Link>
-  ) : (
-    <button type="button" onClick={onClick} className={cls} aria-pressed={active} title={tip}>
-      {body}
-    </button>
-  );
-}
-
 function Dot({ tone, ring }: { tone: Tone; ring?: boolean }) {
   return <span className={cx('inline-block h-2 w-2 shrink-0 rounded-full', ring ? 'bg-white ring-2 ring-white/40' : TONE_DOT[tone])} aria-hidden />;
 }
 
 const BAR: Record<Tone, string> = { blue: 'bg-[#0a7aff]', orange: 'bg-[#ff9f0a]', green: 'bg-[#30c552]', red: 'bg-[#ff3b30]', gray: 'bg-[#a1a1a6]' };
 
-function Row({ row: r, now, selected, checked, onSelect, onOpen, onCheck }: { row: TaskListRow; now: Date | null; selected: boolean; checked: boolean; onSelect: () => void; onOpen: () => void; onCheck: () => void }) {
+function Row({ row: r, now, created, selected, checked, onSelect, onOpen, onCheck }: { row: TaskListRow; now: Date | null; created?: boolean; selected: boolean; checked: boolean; onSelect: () => void; onOpen: () => void; onCheck: () => void }) {
   const status = boardStatus(r.status);
   const bar = stepBar(r);
   const title = r.selectedTitle || r.keyword;
@@ -836,8 +898,8 @@ function Row({ row: r, now, selected, checked, onSelect, onOpen, onCheck }: { ro
           <span className="truncate">{status.label}</span>
         </span>
       </td>
-      <td className="sub hidden pr-3 tabular-nums @min-[560px]:table-cell" title={new Date(r.updatedAt).toLocaleString('en-GB')}>
-        {now ? shortAgo(r.updatedAt, now) : ''}
+      <td className="sub hidden pr-3 tabular-nums @min-[560px]:table-cell" title={`${created ? 'Created' : 'Updated'} ${new Date(created ? r.createdAt : r.updatedAt).toLocaleString('en-GB')}`}>
+        {now ? shortAgo(created ? r.createdAt : r.updatedAt, now) : ''}
       </td>
     </tr>
   );
@@ -1060,11 +1122,11 @@ function StepIcon({ status }: { status: string }) {
 }
 
 /** Before the look is known (first paint): the board's outline, so nothing jumps when it appears. */
-export function QueueBoardSkeleton() {
+export function QueueBoardSkeleton({ title = 'Article Queue' }: { title?: string }) {
   return (
     <div className="board -mx-4 -my-6 sm:-mx-6 lg:-mx-8" aria-busy="true">
       <div className="board-toolbar flex h-14 items-center px-5">
-        <div className="text-[17px] font-semibold">Article Queue</div>
+        <div className="text-[17px] font-semibold">{title}</div>
       </div>
       <div className="grid grid-cols-2 gap-3 p-5 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
@@ -1076,15 +1138,15 @@ export function QueueBoardSkeleton() {
 }
 
 /**
- * The Article Queue page's two looks: Legacy shows its list exactly as before; the New UI shows the board. Only the
- * one on screen is mounted (and loads data).
+ * The Article Queue's (and Article History's) two looks: Legacy shows its list exactly as before; the New UI shows the
+ * board. Only the one on screen is mounted (and loads data).
  */
 export function QueueViews({ legacy, board }: { legacy: ReactNode; board: QueueBoardProps }) {
   const look = useLook();
   return (
     <>
       <div className="legacy-only">{look === 'new' ? null : legacy}</div>
-      <div className="new-only">{look === 'new' ? <QueueBoard {...board} /> : look === null ? <QueueBoardSkeleton /> : null}</div>
+      <div className="new-only">{look === 'new' ? <QueueBoard {...board} /> : look === null ? <QueueBoardSkeleton title={board.mode === 'history' ? 'Article History' : undefined} /> : null}</div>
     </>
   );
 }

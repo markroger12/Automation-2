@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { PageHeader } from '@/components/ui';
 import { TaskTable } from '@/components/task-table';
+import { QueueViews } from '@/components/queue-board';
 
 export const metadata = { title: 'Article History' };
 
@@ -10,7 +11,9 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const group = GROUPS.includes(sp.group as (typeof GROUPS)[number]) ? (sp.group as (typeof GROUPS)[number]) : undefined;
   const websites = await db.website.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } });
-  return (
+  // Owner request 2026-12-30 (“har page ka ui set krde”): the New UI shows Article History as the Article Queue's board
+  // (cards, the list, the panel with the chosen article); Legacy keeps this list as it was.
+  const legacy = (
     <>
       <PageHeader
         title="Article History"
@@ -19,4 +22,5 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       <TaskTable storageKey="history" mode="history" websites={websites} initialGroup={group} initialQuery={sp.q} pollMs={15000} />
     </>
   );
+  return <QueueViews legacy={legacy} board={{ websites, initialGroup: group, initialQuery: sp.q, mode: 'history' }} />;
 }

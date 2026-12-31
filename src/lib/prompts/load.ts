@@ -37,10 +37,12 @@ export async function loadPromptTemplate(moduleKey: string, stageKey: string, we
  */
 const BORROWS: Record<string, string> = {
   'celebrity2-writer': 'celebrity-writer',
-  // Celebrity Insight / Story / Editor: the Celebrity writer's titles and photo prompts.
+  // Celebrity Insight / Story / Editor / Cloud / Sixposts: the Celebrity writer's titles and photo prompts.
   'celebrity-insight-writer': 'celebrity-writer',
   'celebrity-story-writer': 'celebrity-writer',
   'celebrity-editor-writer': 'celebrity-writer',
+  'celebrity-cloud-writer': 'celebrity-writer',
+  'celebrity-sixposts-writer': 'celebrity-writer',
 };
 
 /** Which module owns a prompt stage key (module-specific first, then the module it borrows from, then shared). */

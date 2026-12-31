@@ -58,6 +58,8 @@ export const DOWNSTREAM_PLACEHOLDERS: Record<string, string> = {
   research_notes: 'available after the research step (Celebrity Insight)',
   timeline: 'available after the timeline research step (Celebrity Story)',
   draft: 'available after the draft step (Celebrity Editor)',
+  question_cloud: 'available after the question cloud step (Celebrity Cloud)',
+  six_things: 'available after the six key things step (Celebrity Sixposts)',
   rankmath_issues: 'available after the WordPress draft is checked by Rank Math',
   image_brief: 'available after IMAGE_PLAN',
   photo_count: 'available when candidate photos are collected',

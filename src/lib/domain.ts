@@ -141,13 +141,13 @@ export const countrySchema = z
  * Active writer modules. Celebrity Writer 2.0 is retired. “Celebrity 2” (owner request, 2026-11-04: the owner's own
  * one-prompt celebrity article) is a separate, new writer with its own key — never the retired 2.0.
  */
-export const ACTIVE_MODULE_KEYS = ['celebrity-writer', 'celebrity2-writer', 'celebrity-insight-writer', 'celebrity-story-writer', 'celebrity-editor-writer', 'tigram-writer', 'safe-bio-writer'] as const;
+export const ACTIVE_MODULE_KEYS = ['celebrity-writer', 'celebrity2-writer', 'celebrity-insight-writer', 'celebrity-story-writer', 'celebrity-editor-writer', 'celebrity-cloud-writer', 'celebrity-sixposts-writer', 'tigram-writer', 'safe-bio-writer'] as const;
 /** The writers in the code. Writers the owner builds in the app have keys “custom-…” (src/lib/writers). */
 export type BuiltInModuleKey = (typeof ACTIVE_MODULE_KEYS)[number];
 export type ActiveModuleKey = BuiltInModuleKey | `custom-${string}`;
 export const isBuiltInModuleKey = (key: string | null | undefined): key is BuiltInModuleKey => Boolean(key) && (ACTIVE_MODULE_KEYS as readonly string[]).includes(key!);
 export const activeModuleKeySchema = z.custom<ActiveModuleKey>((v) => typeof v === 'string' && isActiveModuleKey(v), {
-  error: 'Choose one of the active writers (Celebrity, Celebrity 2, Celebrity Insight, Story or Editor, Tigram, Safe Bio or one of your own).',
+  error: 'Choose one of the active writers (Celebrity, Celebrity 2, Celebrity Insight, Story, Editor, Cloud or Sixposts, Tigram, Safe Bio or one of your own).',
 });
 /** Archival identifier only — never queueable. */
 export const LEGACY_MODULE_KEYS = ['celebrity-writer-2'] as const;
@@ -174,6 +174,8 @@ export const MODULE_DISPLAY_NAMES: Record<string, string> = {
   'celebrity-insight-writer': 'Celebrity Insight Writer',
   'celebrity-story-writer': 'Celebrity Story Writer',
   'celebrity-editor-writer': 'Celebrity Editor Writer',
+  'celebrity-cloud-writer': 'Celebrity Cloud Writer',
+  'celebrity-sixposts-writer': 'Celebrity Sixposts Writer',
   'tigram-writer': 'Tigram Article Writer',
   'safe-bio-writer': 'Safe Bio Writer',
   'celebrity-writer-2': 'Celebrity Writer 2.0 (retired)',
@@ -186,6 +188,8 @@ export const MODULE_SHORT_NAMES: Record<string, string> = {
   'celebrity-insight-writer': 'Insight',
   'celebrity-story-writer': 'Story',
   'celebrity-editor-writer': 'Editor',
+  'celebrity-cloud-writer': 'Cloud',
+  'celebrity-sixposts-writer': 'Sixposts',
   'tigram-writer': 'Tigram',
   'safe-bio-writer': 'Safe Bio',
 };
@@ -199,7 +203,7 @@ export function moduleShortName(key: string): string {
 }
 
 /** Workflow keywords store their writer as a type; the owner's writers are stored by their key. */
-export const WRITER_TYPES = ['UNKNOWN', 'CELEBRITY', 'CELEBRITY2', 'INSIGHT', 'STORY', 'EDITOR', 'TIGRAM', 'SAFEBIO'] as const;
+export const WRITER_TYPES = ['UNKNOWN', 'CELEBRITY', 'CELEBRITY2', 'INSIGHT', 'STORY', 'EDITOR', 'CLOUD', 'SIXPOSTS', 'TIGRAM', 'SAFEBIO'] as const;
 export type WriterType = (typeof WRITER_TYPES)[number] | `custom-${string}`;
 export const isWriterType = (v: string): v is WriterType => (WRITER_TYPES as readonly string[]).includes(v) || isCustomKey(v);
 export function writerTypeToModule(type: string): ActiveModuleKey | null {
@@ -210,6 +214,8 @@ export function writerTypeToModule(type: string): ActiveModuleKey | null {
   if (type === 'INSIGHT') return 'celebrity-insight-writer';
   if (type === 'STORY') return 'celebrity-story-writer';
   if (type === 'EDITOR') return 'celebrity-editor-writer';
+  if (type === 'CLOUD') return 'celebrity-cloud-writer';
+  if (type === 'SIXPOSTS') return 'celebrity-sixposts-writer';
   if (isActiveCustomWriter(type)) return type as ActiveModuleKey;
   return null;
 }
@@ -221,6 +227,8 @@ export function moduleToWriterType(key: string | null | undefined): WriterType {
   if (key === 'celebrity-insight-writer') return 'INSIGHT';
   if (key === 'celebrity-story-writer') return 'STORY';
   if (key === 'celebrity-editor-writer') return 'EDITOR';
+  if (key === 'celebrity-cloud-writer') return 'CLOUD';
+  if (key === 'celebrity-sixposts-writer') return 'SIXPOSTS';
   if (isCustomKey(key)) return key as WriterType;
   return 'UNKNOWN';
 }

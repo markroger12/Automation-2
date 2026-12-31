@@ -10,7 +10,7 @@ import { isCelebrityPro } from './writers/celebrity-pro';
 export const CELEBRITY2_FAQ_COUNT = 5;
 export const CELEBRITY2_WORD_RANGE: [number, number] = [1300, 1600];
 export const SAFE_BIO_WORD_RANGE: [number, number] = [400, 2400];
-/** Celebrity Insight / Story / Editor: about 1,400–1,800 words asked for; shorter is right when facts are thin. */
+/** Celebrity Insight / Story / Editor / Cloud / Sixposts: about 1,400–1,800 words asked for; shorter is right when facts are thin. */
 export const CELEBRITY_PRO_WORD_RANGE: [number, number] = [1100, 2100];
 
 export function expectedFaqCount(moduleKey: string, config: Pick<EffectiveTaskConfig, 'faqCount' | 'tigramFaqCount'>): number {

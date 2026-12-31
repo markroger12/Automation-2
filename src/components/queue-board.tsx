@@ -94,6 +94,8 @@ const WRITERS: { key: string; name: string }[] = [
   { key: 'celebrity-insight-writer', name: 'Celebrity Insight Writer' },
   { key: 'celebrity-story-writer', name: 'Celebrity Story Writer' },
   { key: 'celebrity-editor-writer', name: 'Celebrity Editor Writer' },
+  { key: 'celebrity-cloud-writer', name: 'Celebrity Cloud Writer' },
+  { key: 'celebrity-sixposts-writer', name: 'Celebrity Sixposts Writer' },
   { key: 'tigram-writer', name: 'Tigram Article Writer' },
   { key: 'safe-bio-writer', name: 'Safe Bio Writer' },
 ];

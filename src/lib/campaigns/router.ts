@@ -188,6 +188,8 @@ export function normalizeWriter(value: string | null | undefined): ActiveModuleK
   if (['insight', 'celebrity insight', 'celebrity insight writer', 'celeb insight'].includes(v)) return 'celebrity-insight-writer';
   if (['story', 'celebrity story', 'celebrity story writer', 'celeb story'].includes(v)) return 'celebrity-story-writer';
   if (['editor', 'celebrity editor', 'celebrity editor writer', 'celeb editor'].includes(v)) return 'celebrity-editor-writer';
+  if (['cloud', 'celebrity cloud', 'celebrity cloud writer', 'celeb cloud', 'cloud writer'].includes(v)) return 'celebrity-cloud-writer';
+  if (['sixposts', 'six posts', 'six-posts', 'celebrity sixposts', 'celebrity sixposts writer', 'celeb sixposts', 'sixposts writer'].includes(v)) return 'celebrity-sixposts-writer';
   // The owner's active writers, by key, name or short name.
   const custom = activeCustomWriters().find((w) => w.key === v || w.name.toLowerCase() === v || w.shortName.toLowerCase() === v);
   return custom ? (custom.key as ActiveModuleKey) : null;

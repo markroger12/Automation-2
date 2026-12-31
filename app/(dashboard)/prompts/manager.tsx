@@ -51,6 +51,8 @@ const GROUPS: { key: string; label: string }[] = [
   { key: 'celebrity-insight-writer', label: 'Celebrity Insight Writer (research, then the article with analysis; titles and photos: the Celebrity writer’s)' },
   { key: 'celebrity-story-writer', label: 'Celebrity Story Writer (timeline, then the story; titles and photos: the Celebrity writer’s)' },
   { key: 'celebrity-editor-writer', label: 'Celebrity Editor Writer (draft, then the editor’s pass; titles and photos: the Celebrity writer’s)' },
+  { key: 'celebrity-cloud-writer', label: 'Celebrity Cloud Writer (question cloud, then the answer-first article; titles and photos: the Celebrity writer’s)' },
+  { key: 'celebrity-sixposts-writer', label: 'Celebrity Sixposts Writer (six key things, then the six-part article; titles and photos: the Celebrity writer’s)' },
   { key: 'tigram-writer', label: 'Tigram Article Writer' },
   { key: 'safe-bio-writer', label: 'Safe Bio Writer (research, titles, article, fact check)' },
   { key: 'shared', label: 'Shared stages' },

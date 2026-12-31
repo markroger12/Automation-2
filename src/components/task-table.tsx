@@ -276,6 +276,8 @@ export function TaskTable({ storageKey, mode, websites, initialGroup, initialQue
           <option value="celebrity-insight-writer">Celebrity Insight Writer</option>
           <option value="celebrity-story-writer">Celebrity Story Writer</option>
           <option value="celebrity-editor-writer">Celebrity Editor Writer</option>
+          <option value="celebrity-cloud-writer">Celebrity Cloud Writer</option>
+          <option value="celebrity-sixposts-writer">Celebrity Sixposts Writer</option>
           <option value="tigram-writer">Tigram Article Writer</option>
           <option value="safe-bio-writer">Safe Bio Writer</option>
           {allCustomWriters().map((w) => (

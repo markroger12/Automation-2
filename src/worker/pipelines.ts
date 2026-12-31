@@ -7,7 +7,7 @@ import { CELEBRITY_PRO_PIPELINES } from './pipelines/celebrity-pro';
 import { validateManifest } from '@/modules/types';
 import { registerCustomPipelines } from './pipelines/custom';
 
-/** Registers the active writer pipelines (Celebrity, Celebrity 2, Tigram, Safe Bio, Celebrity Insight / Story / Editor; Celebrity Writer 2.0 is retired). */
+/** Registers the active writer pipelines (Celebrity, Celebrity 2, Tigram, Safe Bio, Celebrity Insight / Story / Editor / Cloud / Sixposts; Celebrity Writer 2.0 is retired). */
 export function registerBuiltInPipelines(): void {
   for (const def of [celebrityPipeline, celebrity2Pipeline, tigramPipeline, safeBioPipeline, ...CELEBRITY_PRO_PIPELINES]) {
     const problems = validateManifest(def.manifest);

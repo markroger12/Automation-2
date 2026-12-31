@@ -13,7 +13,9 @@ import { parseCelebrityProArticle, researchProblem } from '@/modules/celebrity-p
  * methods. In all of them ChatGPT should not only use what Google says but add its own analysis. Make strong writers”
  * — “make 3”. Celebrity Insight (research → article with analysis), Celebrity Story (timeline → story in chapters) and
  * Celebrity Editor (draft → senior editor's pass), all in the Celebrity 2 format, on the real engine with scripted
- * ChatGPT (no live ChatGPT here).
+ * ChatGPT (no live ChatGPT here). Owner request (2026-12-31): “add one more writer named Cloud” and “one more named
+ * sixposts” (celebrity articles, designed by the app): Celebrity Cloud (question cloud → answer-first article) and
+ * Celebrity Sixposts (six key things → six numbered sections), in the same frame and format.
  */
 
 // Source links are checked as for any article; no real network in unit tests.
@@ -56,6 +58,35 @@ const TIMELINE = `Timeline — Andrea Soros
 4. In their own words: none found.
 5. Gaps: her childhood is not publicly documented.
 6. The arc: from a famous surname to a long, quiet focus on one region and its culture.`;
+
+const QUESTION_CLOUD = `Question cloud — Andrea Soros Colombel
+
+1. Identity: Andrea E. Soros Colombel, daughter of George Soros (high certainty).
+2. Search intent: who she is and how she is related to George Soros; "husband" → who she is married to.
+3. Question cloud:
+Identity and family
+- Who is Andrea Soros Colombel? — The daughter of George Soros and a philanthropist. — CONFIRMED — Trace Foundation, https://www.trace.org/about; The New York Times, https://www.nytimes.com/1999/wedding-andrea-soros
+- Who is her husband? — Eric Colombel, married in 1999. — SINGLE SOURCE — The New York Times, https://www.nytimes.com/1999/wedding-andrea-soros
+- When was she born? — NOT PUBLIC
+Work
+- What does she do? — Founded Trace Foundation in 1993; board member of Acumen. — CONFIRMED — https://www.trace.org/about; https://acumen.org/people/andrea-soros-colombel
+Money and rumors
+- Is she a hedge fund manager? — No; bio sites repeat this without a source. — FALSE CLAIM
+4. Rumors and wrong claims: net worth figures on bio sites are unsourced.
+5. Not public: her exact date of birth.
+6. Latest news: rejoined Acumen's board in 2023 — https://acumen.org/people/andrea-soros-colombel
+7. Priority: Identity and family, Work, Money and rumors.`;
+
+const SIX_THINGS = `Six key things — Andrea Soros
+1. Identity: Andrea E. Soros Colombel, daughter of George Soros (high certainty).
+2. Six key things:
+1) She founded Trace Foundation in 1993 — https://www.trace.org/about — Why it matters: three decades of one focus.
+2) She is George Soros's daughter — https://www.nytimes.com/1999/wedding-andrea-soros — Why it matters: the reason people search.
+3) She serves on Acumen's board — https://acumen.org/people/andrea-soros-colombel — Why it matters: impact investing, not politics.
+Only three things are reliably documented.
+3. Also considered: net worth (unsourced).
+4. Not publicly known: her date of birth.
+5. Connecting thread: a quiet, long-term philanthropic path away from her father's public profile.`;
 
 function scripted(answers: Record<string, string | string[]>) {
   const used: Record<string, number> = {};
@@ -101,7 +132,7 @@ async function run(moduleKey: string, keyword: string, websiteId: string, answer
   return { task: await client.articleTask.findUniqueOrThrow({ where: { id: task.id } }), final, responses };
 }
 
-describe('the three celebrity writers with their own analysis', () => {
+describe('the celebrity writers with their own analysis (Insight, Story, Editor, Cloud, Sixposts)', () => {
   it('Insight: research notes, then the article from them with analysis; Celebrity category, Family Profile and five FAQs', async () => {
     const article = withSection('Our Analysis: A Philanthropist Who Chose Quiet Work', ANALYSIS_TEXT);
     const { task, final, responses } = await run('celebrity-insight-writer', 'Andrea Soros', siteEn, { RESEARCH, ARTICLE: article }, 'pro:insight');
@@ -176,6 +207,54 @@ describe('the three celebrity writers with their own analysis', () => {
     expect(editStage.warnings).toContain('No “Our Take” analysis section was found.');
   });
 
+  it('Cloud: a question cloud from the keyword and its related searches, then an answer-first article with “What We Don’t Know”', async () => {
+    const article = withSection("What We Don't Know About Andrea", ANALYSIS_TEXT);
+    const { task, final, responses } = await run('celebrity-cloud-writer', 'Andrea Soros Colombel', siteDe, { QUESTIONS: QUESTION_CLOUD, ARTICLE: article }, 'pro:cloud');
+    expect(final.status).toBe('LOGIN_REQUIRED');
+    expect(task.categoryName).toBe('Prominente');
+    expect(responses.filter((r) => r.stageKey !== 'IMAGES').map((r) => r.stageKey)).toEqual(['TITLES', 'QUESTIONS', 'ARTICLE']);
+    const [, questions, write] = responses.filter((r) => r.stageKey !== 'IMAGES').map((r) => r.renderedPrompt);
+    expect(questions).toContain('Map what readers really want to know about the person behind "Andrea Soros Colombel"');
+    expect(questions).toContain('This step is RESEARCH ONLY');
+    expect(questions).toContain('CONFIRMED (two or more independent reliable sources) / SINGLE SOURCE / NOT PUBLIC / FALSE CLAIM');
+    expect(questions).toContain('Write the notes in German');
+    // The article prompt carries the question cloud and the answer-first method, in German; nothing unfilled.
+    expect(write).toContain('Is she a hedge fund manager? — No; bio sites repeat this without a source. — FALSE CLAIM');
+    expect(write).toContain('Open every section with the direct answer');
+    expect(write).toContain('"Was über <Vorname> nicht bekannt ist"');
+    expect(write).toContain('Write in German for readers in Germany');
+    for (const p of [questions, write]) expect(p).not.toMatch(/\{\{|\}\}/);
+    const stage = JSON.parse((await client.articleStage.findFirstOrThrow({ where: { taskId: task.id, key: 'ARTICLE' } })).outputJson ?? '{}');
+    expect(stage).toMatchObject({ faqs: 5, analysisSection: "What We Don't Know About Andrea" });
+    expect(task.researchNotes).toContain('Question cloud');
+  });
+
+  it('Sixposts: the six key things, then six numbered sections and “The Bigger Picture”; fewer than six are kept, never padded', async () => {
+    const article = withSection('The Bigger Picture', ANALYSIS_TEXT);
+    const { task, final, responses } = await run('celebrity-sixposts-writer', 'Andrea Colombel', siteEn, { SIX_THINGS: ['Andrea Soros is a philanthropist.', SIX_THINGS], ARTICLE: article }, 'pro:sixposts');
+    expect(final.status).toBe('LOGIN_REQUIRED');
+    expect(task.categoryName).toBe('Celebrity');
+    // A short research answer is asked again, as in the other writers.
+    expect(responses.filter((r) => r.stageKey !== 'IMAGES').map((r) => `${r.stageKey}:${r.status}`)).toEqual(['TITLES:COMPLETED', 'SIX_THINGS:REJECTED', 'SIX_THINGS:COMPLETED', 'ARTICLE:COMPLETED']);
+    const research = responses[1].renderedPrompt;
+    expect(research).toContain('Find the six most important things readers should know');
+    expect(research).toContain('Never pad with guesses or filler.');
+    const write = responses[3].renderedPrompt;
+    expect(write).toContain('Only three things are reliably documented.');
+    expect(write).toContain('numbered: "1. <headline>", "2. <headline>" … up to "6. <headline>"');
+    expect(write).toContain('never invent a thing to reach six');
+    expect(write).toContain('a ## section "The Bigger Picture"');
+    expect(write).toContain('Write in US English for readers in United States');
+    for (const p of [research, write]) expect(p).not.toMatch(/\{\{|\}\}/);
+    const stage = JSON.parse((await client.articleStage.findFirstOrThrow({ where: { taskId: task.id, key: 'ARTICLE' } })).outputJson ?? '{}');
+    expect(stage).toMatchObject({ faqs: 5, analysisSection: 'The Bigger Picture' });
+    // The German heading is read too; a missing one is only a review note.
+    expect(parseCelebrityProArticle(withSection('Das Gesamtbild', ANALYSIS_TEXT), 'de', TITLE, 'celebrity-sixposts-writer').analysisSection).toBe('Das Gesamtbild');
+    expect(parseCelebrityProArticle(BASE, 'en', TITLE, 'celebrity-sixposts-writer').warnings).toContain('No “The Bigger Picture” analysis section was found.');
+    expect(parseCelebrityProArticle(withSection('Was über Andrea nicht bekannt ist', ANALYSIS_TEXT), 'de', TITLE, 'celebrity-cloud-writer').analysisSection).toBe('Was über Andrea nicht bekannt ist');
+    expect(parseCelebrityProArticle(BASE, 'en', TITLE, 'celebrity-cloud-writer').warnings).toContain('No “What We Don’t Know” analysis section was found.');
+  });
+
   it('reads the article and the research answers: format problems ask again, a missing analysis section is only noted', () => {
     const ok = parseCelebrityProArticle(withSection('Unsere Einordnung: Ein stiller Weg', ANALYSIS_TEXT), 'de', TITLE, 'celebrity-insight-writer');
     expect(ok.problems).toEqual([]);
@@ -198,6 +277,8 @@ describe('the three celebrity writers with their own analysis', () => {
       ['celebrity-insight-writer', 'Insight', 'INSIGHT'],
       ['celebrity-story-writer', 'Story', 'STORY'],
       ['celebrity-editor-writer', 'Editor', 'EDITOR'],
+      ['celebrity-cloud-writer', 'Cloud', 'CLOUD'],
+      ['celebrity-sixposts-writer', 'Sixposts', 'SIXPOSTS'],
     ] as const) {
       expect(writerChoices().find((w) => w.key === key)?.short).toBe(short);
       expect(personWriterChoices().map((w) => w.key)).toContain(key);

@@ -8,7 +8,7 @@
  */
 import { CELEBRITY2_ARTICLE_PROMPT } from './celebrity2-writer/prompt';
 import { SAFE_ARTICLE_PROMPT, SAFE_FACT_CHECK_PROMPT, SAFE_RESEARCH_PROMPT, SAFE_TITLES_PROMPT } from './safe-bio-writer/prompts';
-import { EDITOR_DRAFT_PROMPT, EDITOR_EDIT_PROMPT, INSIGHT_ARTICLE_PROMPT, INSIGHT_RESEARCH_PROMPT, STORY_ARTICLE_PROMPT, STORY_TIMELINE_PROMPT } from './celebrity-pro/prompts';
+import { CLOUD_ARTICLE_PROMPT, CLOUD_QUESTIONS_PROMPT, EDITOR_DRAFT_PROMPT, EDITOR_EDIT_PROMPT, INSIGHT_ARTICLE_PROMPT, INSIGHT_RESEARCH_PROMPT, SIXPOSTS_ARTICLE_PROMPT, SIXPOSTS_RESEARCH_PROMPT, STORY_ARTICLE_PROMPT, STORY_TIMELINE_PROMPT } from './celebrity-pro/prompts';
 
 export interface PromptVariableDoc {
   name: string;
@@ -20,7 +20,7 @@ export interface PromptVariableDoc {
 }
 
 export interface PromptDefault {
-  moduleKey: 'celebrity-writer' | 'celebrity2-writer' | 'celebrity-insight-writer' | 'celebrity-story-writer' | 'celebrity-editor-writer' | 'tigram-writer' | 'safe-bio-writer' | 'shared';
+  moduleKey: 'celebrity-writer' | 'celebrity2-writer' | 'celebrity-insight-writer' | 'celebrity-story-writer' | 'celebrity-editor-writer' | 'celebrity-cloud-writer' | 'celebrity-sixposts-writer' | 'tigram-writer' | 'safe-bio-writer' | 'shared';
   stageKey: string;
   name: string;
   description: string;
@@ -210,7 +210,7 @@ Do not write an article; one short caption line is enough.`,
     ],
     content: CELEBRITY2_ARTICLE_PROMPT,
   },
-  // Celebrity Insight / Story / Editor (owner request 2026-12-26): Celebrity's research-and-edit method with Celebrity 2's
+  // Celebrity Insight / Story / Editor (owner request 2026-12-26; Cloud and Sixposts below, 2026-12-31): Celebrity's research-and-edit method with Celebrity 2's
   // format, and ChatGPT's own analysis in every section (interpretation, never new facts). Titles: the Celebrity writer's.
   {
     moduleKey: 'celebrity-insight-writer',
@@ -277,6 +277,52 @@ Do not write an article; one short caption line is enough.`,
     previousHashes: [],
     variables: [v('selected_title', 'The approved title', true, 'stage'), KEYWORD, SECONDARY, v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input'), COUNTRY, v('draft', 'The draft from the draft step', true, 'stage')],
     content: EDITOR_EDIT_PROMPT,
+  },
+  // Celebrity Cloud and Sixposts (owner request 2026-12-31: “add one more writer named Cloud”, “one more named
+  // sixposts”; celebrity articles, designed by the app). Same frame and format as Insight / Story / Editor.
+  {
+    moduleKey: 'celebrity-cloud-writer',
+    stageKey: 'QUESTIONS',
+    name: 'Celebrity Cloud — Question cloud',
+    description: 'Research only: the search intent and the related searches, 12–20 reader questions in topics with a sourced answer each (confirmed, single source, not public or false), rumors, latest news and the order of topics.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [KEYWORD, SECONDARY, v('selected_title', 'The approved title', true, 'stage'), v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input')],
+    content: CLOUD_QUESTIONS_PROMPT,
+  },
+  {
+    moduleKey: 'celebrity-cloud-writer',
+    stageKey: 'ARTICLE',
+    name: 'Celebrity Cloud — Answer-first article',
+    description: 'One section per topic of the question cloud, each opening with the direct answer, then sourced detail and analysis; a “What We Don’t Know” section, Family Profile table and five FAQs.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [v('selected_title', 'The approved title', true, 'stage'), KEYWORD, SECONDARY, v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input'), COUNTRY, v('question_cloud', 'The question cloud from the question cloud step', true, 'stage')],
+    content: CLOUD_ARTICLE_PROMPT,
+  },
+  {
+    moduleKey: 'celebrity-sixposts-writer',
+    stageKey: 'SIX_THINGS',
+    name: 'Celebrity Sixposts — Six key things',
+    description: 'Research only: the six most important verified things to know (each a headline, sourced details and why it matters), what was left out, what is not public and the thread that connects them.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [KEYWORD, SECONDARY, v('selected_title', 'The approved title', true, 'stage'), v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input')],
+    content: SIXPOSTS_RESEARCH_PROMPT,
+  },
+  {
+    moduleKey: 'celebrity-sixposts-writer',
+    stageKey: 'ARTICLE',
+    name: 'Celebrity Sixposts — Six-part article',
+    description: 'Six numbered sections from the research (fewer when fewer are documented), each the fact, the sourced details and why it matters; a “The Bigger Picture” section, Family Profile table and five FAQs.',
+    version: 1,
+    kind: 'text',
+    previousHashes: [],
+    variables: [v('selected_title', 'The approved title', true, 'stage'), KEYWORD, SECONDARY, v('language_variant', 'Website language: “US English”, or “German” on German websites', true, 'input'), COUNTRY, v('six_things', 'The six key things from the research step', true, 'stage')],
+    content: SIXPOSTS_ARTICLE_PROMPT,
   },
   // Safe Bio Writer (owner request 2026-12-20): research with sources → titles → article from the fact sheet → fact check.
   {

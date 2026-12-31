@@ -1,4 +1,4 @@
-import { celebrityEditorManifest, celebrityInsightManifest, celebrityStoryManifest } from '@/modules/celebrity-pro/manifest';
+import { celebrityCloudManifest, celebrityEditorManifest, celebrityInsightManifest, celebritySixpostsManifest, celebrityStoryManifest } from '@/modules/celebrity-pro/manifest';
 import { parseCelebrityProArticle, researchProblem } from '@/modules/celebrity-pro/parsers';
 import { regenerationPlan, type ModuleManifest } from '@/modules/types';
 import { parseTitles } from '@/modules/celebrity-writer/parsers';
@@ -18,8 +18,8 @@ async function rejectAndRetry(ctx: PipelineContext, responseId: string, reason: 
   throw new TransientError(`${reason} A fresh prompt will be sent.`);
 }
 
-/** The research notes (Insight) or the timeline (Story): kept as the stage output for the article prompt. */
-function researchStage(stageKey: 'RESEARCH' | 'TIMELINE', waitingFor: string) {
+/** The research notes (Insight), the timeline (Story), the question cloud (Cloud) or the six key things (Sixposts): kept as the stage output for the article prompt. */
+function researchStage(stageKey: 'RESEARCH' | 'TIMELINE' | 'QUESTIONS' | 'SIX_THINGS', waitingFor: string) {
   return {
     run: async (ctx: PipelineContext): Promise<StageResult> => {
       const res = await ctx.askChatGPT(stageKey);
@@ -165,4 +165,20 @@ export const celebrityEditorPipeline = definition(
   (ctx) => ({ draft: ctx.stageOutput('DRAFT') ?? '' }),
 );
 
-export const CELEBRITY_PRO_PIPELINES = [celebrityInsightPipeline, celebrityStoryPipeline, celebrityEditorPipeline];
+/** Celebrity Cloud Writer (owner request 2026-12-31): the question cloud, then the answer-first article. */
+export const celebrityCloudPipeline = definition(
+  celebrityCloudManifest,
+  [bind(S(celebrityCloudManifest, 'QUESTIONS'), researchStage('QUESTIONS', 'question cloud')), bind(S(celebrityCloudManifest, 'ARTICLE'), articleStage('celebrity-cloud-writer', 'ARTICLE', 'answer-first article', true))],
+  'ARTICLE',
+  (ctx) => ({ question_cloud: ctx.stageOutput('QUESTIONS') ?? '' }),
+);
+
+/** Celebrity Sixposts Writer (owner request 2026-12-31): the six key things, then the six-part article. */
+export const celebritySixpostsPipeline = definition(
+  celebritySixpostsManifest,
+  [bind(S(celebritySixpostsManifest, 'SIX_THINGS'), researchStage('SIX_THINGS', 'six key things')), bind(S(celebritySixpostsManifest, 'ARTICLE'), articleStage('celebrity-sixposts-writer', 'ARTICLE', 'six-part article', true))],
+  'ARTICLE',
+  (ctx) => ({ six_things: ctx.stageOutput('SIX_THINGS') ?? '' }),
+);
+
+export const CELEBRITY_PRO_PIPELINES = [celebrityInsightPipeline, celebrityStoryPipeline, celebrityEditorPipeline, celebrityCloudPipeline, celebritySixpostsPipeline];

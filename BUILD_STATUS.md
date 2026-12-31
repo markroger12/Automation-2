@@ -7193,6 +7193,12 @@ With this batch every page has the New UI layout. Legacy keeps every page as it 
   - Full `npx vitest run` (97 files, 712 tests), `npx tsc --noEmit` and `npx next build` passed.
   - In Chromium (production build, New UI and Legacy): Single Article offers both writers and shows Cloud's description when chosen; the Writers page lists both (New UI: the panel shows Cloud's description, highlights and 18 steps); the Prompt Manager has both groups and opens “Celebrity Cloud — Question cloud” and “Celebrity Sixposts — Six key things”; no page or console error. Like Insight, Story and Editor, they are not offered under **Use as a start**.
 
+### The release build after Cloud and Sixposts: a test read a log line before it was written
+
+The Windows build of the merge (`820bd4d`) failed in `tests/integration/desktop-chatgpt.test.ts` (“ChatGPT's gallery … in a ChatGPT tab on screen”): all 6 photos were saved, but the “Gallery:” log line was read as missing. The same commit passed on the branch. Cause: `completeChatGPTJob` marks the answer done, then saves the page structure copy to a file, then writes that log line; the test read the log as soon as the answer was done, which a slower disk on the Windows runner lost. The app was right (the line is written a moment later); the test now waits up to 15 seconds for the line.
+
+- Reproduced locally with Electron 44.7.0 under Xvfb by delaying the log line 1.5 s (not committed): the old test failed with the same error, the new one passed. Without the delay, the whole file (8 tests) passed.
+
 ## Owner report: test runs filled the temp folder (about 25 GB) in a cloud session
 
 - **Cause:** every test file made folders in the system temp folder and nothing removed them:

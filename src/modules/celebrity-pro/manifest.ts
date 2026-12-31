@@ -1,8 +1,8 @@
 import type { ModuleManifest, StageManifest } from '../types';
 
 /**
- * The three celebrity writers that add their own analysis (owner request 2026-12-26; see
- * src/lib/writers/celebrity-pro.ts). Same frame as Celebrity 2 (the Celebrity writer's title step, the Celebrity
+ * The celebrity writers that add their own analysis (owner request 2026-12-26: Insight, Story, Editor; 2026-12-31:
+ * Cloud and Sixposts; see src/lib/writers/celebrity-pro.ts). Same frame as Celebrity 2 (the Celebrity writer's title step, the Celebrity
  * category, its photos, Family Profile table and five FAQs); each has its own method for the article. Client-safe.
  */
 
@@ -103,4 +103,42 @@ export const celebrityEditorManifest: ModuleManifest = {
   ]),
 };
 
-export const CELEBRITY_PRO_MANIFESTS = [celebrityInsightManifest, celebrityStoryManifest, celebrityEditorManifest];
+export const celebrityCloudManifest: ModuleManifest = {
+  ...common,
+  key: 'celebrity-cloud-writer',
+  name: 'Celebrity Cloud Writer',
+  shortName: 'Cloud',
+  description: 'A question cloud first (what readers search about the person and its related searches, each answer with a source or marked not public), then an answer-first article: every section opens with the direct answer, plus a “What We Don’t Know” section. Family Profile table and five FAQs.',
+  secondaryKeywordStages: ['QUESTIONS', 'ARTICLE'],
+  highlights: [
+    'Step 1: the questions readers search (also the related searches), grouped into topics; every answer sourced, or marked single source, not public or false',
+    'Step 2: one section per topic, in the order readers care about; each opens with the direct answer, then the sources and the analysis',
+    'A “What We Don’t Know” section: what no reliable source answers and which rumors are false — never a guess',
+    'Family Profile table and five FAQs from the questions no heading answers; category always “Celebrity”',
+  ],
+  stages: frame('celebrity-cloud-writer', [
+    { key: 'QUESTIONS', label: 'Question cloud', status: 'RESEARCHING', progress: 14, description: 'Research only: the search intent and the related searches, 12–20 reader questions in topics with a sourced answer each (confirmed, single source, not public or false), rumors, latest news and the order of topics.' },
+    { key: 'ARTICLE', label: 'Answer-first article', status: 'WRITING_ARTICLE', progress: 30, description: 'One section per topic, each opening with the direct answer, then sourced detail and analysis; a “What We Don’t Know” section, Family Profile table and five FAQs.' },
+  ]),
+};
+
+export const celebritySixpostsManifest: ModuleManifest = {
+  ...common,
+  key: 'celebrity-sixposts-writer',
+  name: 'Celebrity Sixposts Writer',
+  shortName: 'Sixposts',
+  description: 'The six most important verified things to know about the person first (each with sources and why it matters), then an article of six numbered sections and a closing “The Bigger Picture” section. Fewer than six when fewer are documented — never padded. Family Profile table and five FAQs.',
+  secondaryKeywordStages: ['SIX_THINGS', 'ARTICLE'],
+  highlights: [
+    'Step 1: the six key things readers should know, ranked, each with sources and why it matters',
+    'Step 2: six numbered sections (“1. …” to “6. …”), each the fact, the sourced details and why it matters',
+    'Fewer than six when fewer are reliably documented (at least three) — never filler to reach six',
+    'A “The Bigger Picture” section that connects them, Family Profile table and five FAQs; category always “Celebrity”',
+  ],
+  stages: frame('celebrity-sixposts-writer', [
+    { key: 'SIX_THINGS', label: 'Six key things', status: 'RESEARCHING', progress: 14, description: 'Research only: the six most important verified things to know (each a headline, sourced details and why it matters), what was left out, what is not public and the thread that connects them.' },
+    { key: 'ARTICLE', label: 'Six-part article', status: 'WRITING_ARTICLE', progress: 30, description: 'Six numbered sections from the research (fewer when fewer are documented), each the fact, details and why it matters; a “The Bigger Picture” section, Family Profile table and five FAQs.' },
+  ]),
+};
+
+export const CELEBRITY_PRO_MANIFESTS = [celebrityInsightManifest, celebrityStoryManifest, celebrityEditorManifest, celebrityCloudManifest, celebritySixpostsManifest];

@@ -283,7 +283,7 @@ Do not write an article; one short caption line is enough.`,
     moduleKey: 'safe-bio-writer',
     stageKey: 'RESEARCH_DOSSIER',
     name: 'Safe Bio — Research with sources',
-    description: 'Research only, in a new ChatGPT chat with Web search on: a fact sheet with a source for every fact, what is not documented, conflicts, errors other sites repeat, privacy flags, a WRITE / SHORT / SKIP verdict and how many searches were run, as one JSON block.',
+    description: 'Research only, in a new ChatGPT chat: a fact sheet with a source for every fact, what is not documented, conflicts, errors other sites repeat, privacy flags, a WRITE / SHORT / SKIP verdict and how many searches were run, as one JSON block.',
     // v2 (owner report 2026-12-29): ChatGPT answered “the six web searches were not completed”; it now says how many
     // searches it ran, and answers with none when it cannot search instead of a SKIP verdict.
     version: 2,

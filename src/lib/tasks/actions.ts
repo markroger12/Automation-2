@@ -73,7 +73,7 @@ export async function overrideQuality(taskId: string, raw: unknown) {
   if (safe) {
     if (safe.minor) throw new AppError(409, 'SAFE_CHILD', 'The Safe Bio Writer never writes about children (under 18). Cancel this article.');
     // Owner report 2026-12-29 (Fred Levy): written anyway from an empty fact sheet, ChatGPT only refused to write.
-    if (safe.empty) throw new AppError(409, 'SAFE_NO_FACTS', 'The research has no fact with a source, so there is nothing to write the article from. Press Retry to research again (a new ChatGPT chat with Web search switched on), or cancel this article.');
+    if (safe.empty) throw new AppError(409, 'SAFE_NO_FACTS', 'The research has no fact with a source, so there is nothing to write the article from. Press Retry to research again (in a new ChatGPT chat), or cancel this article.');
     const opts = parseJson<Record<string, unknown>>(task.options, {});
     const safeOverrides = { ...((opts.safeOverrides as Record<string, string> | undefined) ?? {}), [safe.gate]: reason };
     await db.articleTask.update({ where: { id: taskId }, data: { options: JSON.stringify({ ...opts, safeOverrides }), status: 'QUEUED', message: 'Written anyway by the owner (reason recorded).', nextAction: null, reviewReasons: '[]' } });

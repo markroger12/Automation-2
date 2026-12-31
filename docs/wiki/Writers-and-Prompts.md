@@ -12,7 +12,7 @@
   - A research answer that is too short or names no sources is asked again; a missing analysis section is shown as a note.
 - **Tigram Article Writer** — general topics, one article prompt, generated images.
 - **Safe Bio Writer** — for celebrities' relatives and lesser-known people, built after the research on Google's 2025–2026 updates:
-  - **Research first:** ChatGPT searches the web (each research prompt opens a new chat with **Web search** switched on) and returns a fact sheet with a source for every fact and a WRITE / SHORT / SKIP verdict. An answer without a search is asked again by itself.
+  - **Research first:** ChatGPT searches the web (each research prompt opens a new chat and is sent as it is; the prompt asks ChatGPT to search, the app does not choose the **Web search** tool) and returns a fact sheet with a source for every fact and a WRITE / SHORT / SKIP verdict. An answer without a search is asked again by itself.
   - **The app keeps only reliably sourced facts:** no bio or net-worth sites, two sources (or a primary one) for birth, family, death and money facts.
   - **It stops before writing** for a child (never written), a private person, an unclear identity, a thin subject (fewer than 3 reliable websites), nothing new to say, no sourced fact at all (never written), or a person already on another of your websites. Except for a child or no sourced fact, **Approve despite review reasons…** with your reason writes it anyway; **Retry** researches again.
   - **Titles** only promise confirmed facts; the article uses only the checked facts and ends with a **Sources** list; no keyword counts, no forced FAQ or table.

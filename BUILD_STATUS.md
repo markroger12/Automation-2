@@ -7158,3 +7158,18 @@ With this batch every page has the New UI layout. Legacy keeps every page as it 
   - Speed: 20,000 keywords with 5,000 used (2,500 on a German website), the English list: about 400 ms before and after the change (the first list, which moves the 2,500, 470 ms).
   - Full `npx vitest run` (97 files, 709 tests), `npx tsc --noEmit` and `npx next build` passed.
   - In Chromium (production build, a German website with two English-looking keywords that ChatGPT had confirmed English, one also used on an English website): the English list leaves both out and the German list has them; the panel note and locked **English** button; **Set as: English** on both says “2 keywords stayed German: used on a German website.” and they stay German; the Legacy chip explains it on hover; no page or console error.
+
+## Owner request (2026-12-31): Safe Bio research is sent without choosing Web search
+
+“Why does the tool select Web search in ChatGPT? Just send the prompt.” Since 2026-12-29 (owner report: many Safe Bio articles stopped with “the six web searches were not completed”) each Safe Bio research prompt opened `chatgpt.com/?hints=search`, which chooses ChatGPT's **Web search** tool for the message (and leaves it chosen in the box).
+
+- **Now** (`src/worker/pipelines/safe-bio.ts`): the research asks for a new chat (`newChat: true`, still a side chat) and is sent as it is; no writer asks for `webSearch` any more. The research prompt still asks ChatGPT to search and to report `searches_run`.
+- **Kept:** an answer that says no search ran is put aside and asked again in a new chat, up to the retry setting; after that the article fails with “ChatGPT answered from memory without searching the web, so its facts could not be checked against sources. Press Retry to send the research again, or cancel this article.” (the old text sent the owner to look for Web search under **+**). An article is still never written from an empty fact sheet.
+- **The `webSearch` option** (jobs, extension `newChatUrl`, desktop agent) stays and is tested, but is not used; the extension and the desktop agent need no update.
+- **Prompt descriptions** (`src/lib/prompts/seed.ts`): the stored description now always follows the shipped one (the owner cannot edit it), also for a customized prompt, so the Prompt Manager no longer says “with Web search on” on installs that have it. The prompt text itself is never touched.
+- **Docs:** the user guide (Safe Bio research), the wiki (Writers and Prompts, Troubleshooting).
+- **Checks:**
+  - `tests/unit/safe-bio-writer.test.ts`: every research prompt opens a new chat without Web search; the stop message and its next step no longer mention Web search.
+  - `tests/unit/prompt-seed.test.ts` (+1): the old “with Web search on” description is replaced for an untouched and for a customized prompt; a customized prompt's text is kept.
+  - `tests/integration/extension.test.ts` (the real extension against the fake ChatGPT page): a prompt in a new chat without `webSearch` opens plain `chatgpt.com/` and is sent with no tool chosen.
+  - Full `npx vitest run` (97 files, 710 tests), `npx tsc --noEmit` and `npx next build` passed.

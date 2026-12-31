@@ -90,7 +90,7 @@ export async function retryTask(taskId: string, client: Tx = db): Promise<{ resu
     throw new AppError(409, 'CONFLICT', `Only failed, cancelled, paused or review tasks can be retried (current: ${task.status}).`);
   }
   // Safe Bio Writer held at its research (owner report 2026-12-29: Retry gave the same “no research” answer back): Retry
-  // researches again in a new Web search chat. The kept answer stays as history; “Approve despite review reasons”
+  // researches again in a new chat. The kept answer stays as history; “Approve despite review reasons”
   // is how the owner writes from the research as it is.
   if (task.moduleKey === 'safe-bio-writer') {
     const research = await client.articleStage.findUnique({ where: { taskId_key: { taskId, key: 'RESEARCH_DOSSIER' } }, select: { status: true } });

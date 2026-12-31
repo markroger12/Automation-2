@@ -32,10 +32,10 @@ function ownerOverride(ctx: PipelineContext, gate: SafeGate): string | null {
 
 export const SAFE_STOP_PREFIX = 'Safe Bio Writer: ';
 const NEXT_ACTION = 'Read why on the Research tab. Cancel this article, or press “Approve despite review reasons…” and give your reason to write it anyway.';
-const NO_FACTS_ACTION = 'Press Retry to research again (a new ChatGPT chat with Web search switched on), or cancel this article. “Approve despite review reasons” cannot write an article without one sourced fact.';
+const NO_FACTS_ACTION = 'Press Retry to research again (in a new ChatGPT chat), or cancel this article. “Approve despite review reasons” cannot write an article without one sourced fact.';
 export const NO_SEARCH_PREFIX = 'No web search: ';
 const NO_SEARCH_ACTION =
-  'Open ChatGPT in the app, start a new chat, click + and check that “Web search” is there. If it is missing, switch Web search on in ChatGPT Settings → Personalization (or check your ChatGPT plan), then press Retry: the research is sent again.';
+  'ChatGPT answered from memory without searching the web, so its facts could not be checked against sources. Press Retry to send the research again, or cancel this article. (The prompt asks ChatGPT to search; whether it does is up to ChatGPT.)';
 
 interface ResearchData {
   dossier: Dossier;
@@ -116,19 +116,20 @@ const stages: PipelineStage[] = [
   }),
   bind(S('RESEARCH_DOSSIER'), {
     run: async (ctx) => {
-      // Owner report 2026-12-29: ChatGPT often answered without searching (“the six web searches were not completed”).
-      // Each research prompt now opens a new chat with ChatGPT's Web search tool switched on.
-      const res = await ctx.askChatGPT('RESEARCH_DOSSIER', {}, { webSearch: true });
-      if (res.status === 'waiting') return waiting('Waiting for ChatGPT: research with sources (Web search on)');
+      // Each research prompt opens a new chat. Owner request 2026-12-31: “why does the tool select Web search in
+      // ChatGPT? Just send the prompt.” The prompt is sent as it is (no Web search tool chosen, as from 2026-12-29 to
+      // 2026-12-31); it still asks ChatGPT to search, and an answer that says no search ran is asked again below.
+      const res = await ctx.askChatGPT('RESEARCH_DOSSIER', {}, { newChat: true });
+      if (res.status === 'waiting') return waiting('Waiting for ChatGPT: research with sources');
       const dossier = parseDossier(res.text);
       if (!dossier) return rejectAndRetry(ctx, res.responseId, 'The research answer had no readable fact sheet (the JSON block).');
       const noSearch = noWebSearch(dossier, res.text);
       if (noSearch) {
         // Never a reason to stop for the owner while ChatGPT may still search: the answer is put aside (Retry and the
-        // next try send the research again) and asked again in a new Web search chat, up to the retry setting.
+        // next try send the research again) and asked again in a new chat, up to the retry setting.
         await ctx.rejectResponse(res.responseId, `${NO_SEARCH_PREFIX}${noSearch}`);
-        if (ctx.stage.attempts <= ctx.config.retryAttempts) throw new TransientError(`${noSearch} The research is sent again in a new ChatGPT chat with Web search switched on.`);
-        throw new FatalError(`ChatGPT did not search the web for this person (${ctx.stage.attempts} tries, each in a new chat with Web search switched on). ${noSearch}`, NO_SEARCH_ACTION);
+        if (ctx.stage.attempts <= ctx.config.retryAttempts) throw new TransientError(`${noSearch} The research is sent again in a new ChatGPT chat.`);
+        throw new FatalError(`ChatGPT did not search the web for this person (${ctx.stage.attempts} tries, each in a new chat). ${noSearch}`, NO_SEARCH_ACTION);
       }
       const gate = applySafeGates(dossier);
       const summary = researchSummary(dossier, gate.usable, gate.rejected, gate.stops);

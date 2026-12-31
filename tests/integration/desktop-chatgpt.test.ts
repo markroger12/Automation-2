@@ -212,8 +212,10 @@ describe.skipIf(!fs.existsSync(electron))("the desktop app's ChatGPT tab against
     expect(done.status).toBe('COMPLETED');
     const large = (await client.mediaAsset.findMany({ where: { responseId: req.responseId } })).filter((a) => (a.width ?? 0) >= 1000);
     expect(new Set(large.map((a) => a.sha256)).size).toBe(6);
-    const saved = await client.log.findFirst({ where: { taskId: req.taskId, message: { contains: 'Gallery:' } }, orderBy: { createdAt: 'desc' } });
-    expect(saved?.message).toContain('3 picture(s) in the gallery (0 not shown by the page), 6 opened large');
+    // The answer is marked done before its log line is written (after the page structure copy is saved to a file), so
+    // wait for the line: reading it at once failed on the Windows build when the copy took longer (2026-12-31).
+    const saved = await waitFor(() => client.log.findFirst({ where: { taskId: req.taskId, message: { contains: 'Gallery:' } }, orderBy: { createdAt: 'desc' } }), 15_000, 'the gallery log line', 200);
+    expect(saved.message).toContain('3 picture(s) in the gallery (0 not shown by the page), 6 opened large');
     expect(saved?.message).toContain('the gallery says 6');
     expect(saved?.message).toContain('the viewer counts 6');
     expect(saved?.message).toContain('viewer stepped by: Next');

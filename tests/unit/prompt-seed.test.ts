@@ -57,4 +57,21 @@ describe('prompt seeding never overwrites owner edits', () => {
     expect(versions.map((v) => v.version)).toEqual([1, 2]);
     expect(versions[0].content).toBe(t.content);
   });
+
+  it('the description follows the shipped one (the app’s own text), also for a customized prompt; the prompt text is kept', async () => {
+    // Owner request 2026-12-31: the Safe Bio research no longer chooses Web search, so its stored description (“… with
+    // Web search on”) must change on installs that already have it.
+    const { PROMPT_DEFAULTS } = await import('@/modules/prompt-defaults');
+    const def = PROMPT_DEFAULTS.find((d) => d.moduleKey === 'safe-bio-writer' && d.stageKey === 'RESEARCH_DOSSIER')!;
+    expect(def.description).not.toMatch(/Web search/);
+    const where = { moduleKey_stageKey: { moduleKey: def.moduleKey, stageKey: def.stageKey } };
+    await client.promptTemplate.update({ where, data: { description: 'Research only, in a new ChatGPT chat with Web search on: old text' } });
+    expect(await seedPrompt(client, def)).toBe('unchanged');
+    expect((await client.promptTemplate.findUniqueOrThrow({ where })).description).toBe(def.description);
+
+    await client.promptTemplate.update({ where, data: { description: 'old text', content: 'MY OWN RESEARCH PROMPT {{keyword}}', customized: true } });
+    expect(await seedPrompt(client, def)).toBe('kept-customized');
+    const after = await client.promptTemplate.findUniqueOrThrow({ where });
+    expect(after).toMatchObject({ description: def.description, content: 'MY OWN RESEARCH PROMPT {{keyword}}' });
+  });
 });

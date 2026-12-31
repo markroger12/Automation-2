@@ -392,17 +392,17 @@ describe('Safe Bio Writer end to end (scripted ChatGPT)', () => {
   }
   const NO_SEARCH = researchAnswer({ facts: [], identity_confirmed: false, news_hook: null, unique_facts: [], verdict: 'SKIP', verdict_reason: 'Temporary editorial hold because the required six web searches and original source-page verification were not completed.' });
 
-  it('owner report 2026-12-29: ChatGPT did not search → asked again by itself in a new chat with Web search on; the article goes on once it searches', async () => {
+  it('owner report 2026-12-29: ChatGPT did not search → asked again by itself in a new chat; the article goes on once it searches', async () => {
     const r = researchInTurn([NO_SEARCH, researchAnswer({ searches_run: 9 })]);
     const create = await import('@/lib/tasks/create');
     const { task } = await create.createArticleTask({ moduleKey: 'safe-bio-writer', keyword: 'Tashera Simmons', websiteId: siteEn, idempotencyKey: 'safe:no-search-1' }, { source: 'SINGLE' });
     const final = await r.drive(task.id);
     expect(final.status).toBe('LOGIN_REQUIRED');
-    // Every research prompt opened a new chat with Web search; the titles started a plain new chat (ChatGPT keeps a
-    // chosen tool for the next message of a chat), and the article followed there.
+    // Every research prompt opened a new chat, sent as it is: no Web search tool chosen (owner request 2026-12-31,
+    // “just send the prompt”). The titles started a new chat of their own, and the article followed there.
     expect(r.claims).toEqual([
-      { newChat: true, webSearch: true },
-      { newChat: true, webSearch: true },
+      { newChat: true, webSearch: false },
+      { newChat: true, webSearch: false },
     ]);
     expect(r.titles).toEqual([{ newChat: true }]);
     const later = await client.chatGPTResponse.findMany({ where: { taskId: task.id, stageKey: { in: ['TITLES', 'ARTICLE'] } } });
@@ -416,16 +416,17 @@ describe('Safe Bio Writer end to end (scripted ChatGPT)', () => {
     expect((JSON.parse(final.reviewReasons) as string[]).filter((x) => x.startsWith('Safe Bio Writer:'))).toEqual([]);
   });
 
-  it('ChatGPT never searches: after the retries the article stops with what to check in ChatGPT; Retry researches again', async () => {
+  it('ChatGPT never searches: after the retries the article stops and says ChatGPT answered from memory; Retry researches again', async () => {
     const r = researchInTurn([NO_SEARCH]);
     const create = await import('@/lib/tasks/create');
     const { task } = await create.createArticleTask({ moduleKey: 'safe-bio-writer', keyword: 'Kelis Rogers Mother', websiteId: siteEn, idempotencyKey: 'safe:no-search-2' }, { source: 'SINGLE' });
     let final = await r.drive(task.id);
     expect(final.status).toBe('FAILED');
-    expect(final.message).toMatch(/^ChatGPT did not search the web for this person \(3 tries, each in a new chat with Web search switched on\)/);
-    expect(final.nextAction).toMatch(/click \+ and check that “Web search” is there.*then press Retry/);
+    expect(final.message).toMatch(/^ChatGPT did not search the web for this person \(3 tries, each in a new chat\)\. ChatGPT said/);
+    expect(final.nextAction).toMatch(/^ChatGPT answered from memory without searching the web.*Press Retry to send the research again, or cancel this article/);
+    expect(final.nextAction).not.toMatch(/Web search/);
     expect(r.claims).toHaveLength(3);
-    expect(r.claims.every((c) => c.newChat && c.webSearch)).toBe(true);
+    expect(r.claims.every((c) => c.newChat && !c.webSearch)).toBe(true);
     r.set([researchAnswer({ searches_run: 6 })]);
     const lifecycle = await import('@/lib/tasks/lifecycle');
     await lifecycle.retryTask(task.id);

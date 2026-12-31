@@ -37,9 +37,11 @@ export async function seedPrompt(client: PrismaClient, def: PromptDefault): Prom
     return 'created';
   }
   const storedHash = promptHash(existing.content);
+  // The description is the app's own text (the owner cannot edit it), so it always follows the shipped one.
+  const description = existing.description !== def.description ? { description: def.description } : {};
   if (storedHash === hash) {
-    if (existing.defaultHash !== hash || existing.variables !== variables) {
-      await client.promptTemplate.update({ where: { id: existing.id }, data: { defaultHash: hash, defaultVersion: def.version, variables } });
+    if (existing.defaultHash !== hash || existing.variables !== variables || 'description' in description) {
+      await client.promptTemplate.update({ where: { id: existing.id }, data: { defaultHash: hash, defaultVersion: def.version, variables, ...description } });
     }
     return 'unchanged';
   }
@@ -60,9 +62,9 @@ export async function seedPrompt(client: PrismaClient, def: PromptDefault): Prom
     });
     return 'upgraded';
   }
-  // Owner-customized (or unknown) content: keep it. Only refresh variable docs.
-  if (existing.variables !== variables) {
-    await client.promptTemplate.update({ where: { id: existing.id }, data: { variables } });
+  // Owner-customized (or unknown) content: keep it. Only refresh variable docs and the description.
+  if (existing.variables !== variables || 'description' in description) {
+    await client.promptTemplate.update({ where: { id: existing.id }, data: { variables, ...description } });
   }
   return 'kept-customized';
 }

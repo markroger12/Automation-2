@@ -88,11 +88,18 @@ export function Switch({ label, help, className, ...props }: Omit<InputHTMLAttri
         <span className="block text-sm font-medium">{label}</span>
         {help ? <span className="text-muted block text-xs">{help}</span> : null}
       </span>
-      <span className="relative inline-flex shrink-0 items-center">
-        <input type="checkbox" role="switch" {...props} className="peer sr-only" />
-        <span className="switch-track h-5 w-9 rounded-full bg-zinc-300 transition peer-checked:bg-[var(--primary)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color-mix(in_oklab,var(--text)_55%,transparent)] peer-disabled:opacity-50 dark:bg-zinc-600" aria-hidden />
-        <span className="pointer-events-none absolute left-0.5 h-4 w-4 rounded-full bg-white shadow transition peer-checked:translate-x-4 dark:peer-checked:bg-[var(--primary-fg)]" aria-hidden />
-      </span>
+      <Toggle {...props} />
     </label>
+  );
+}
+
+/** The switch alone (a real checkbox with role="switch"), for a row that draws its own label (Settings). */
+export function Toggle({ className, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  return (
+    <span className={cx('relative inline-flex shrink-0 items-center', className)}>
+      <input type="checkbox" role="switch" {...props} className="peer sr-only" />
+      <span className="switch-track h-5 w-9 rounded-full bg-zinc-300 transition peer-checked:bg-[var(--primary)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color-mix(in_oklab,var(--text)_55%,transparent)] peer-disabled:opacity-50 dark:bg-zinc-600" aria-hidden />
+      <span className="pointer-events-none absolute left-0.5 h-4 w-4 rounded-full bg-white shadow transition peer-checked:translate-x-4 dark:peer-checked:bg-[var(--primary-fg)]" aria-hidden />
+    </span>
   );
 }

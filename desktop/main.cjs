@@ -21,7 +21,7 @@
  * Node access (sandboxed, context-isolated), the dashboard tab only shows the local dashboard and the ChatGPT tab only
  * ChatGPT; every other address opens in the default browser.
  */
-const { app, BrowserWindow, Menu, Notification, Tray, WebContentsView, clipboard, dialog, ipcMain, nativeImage, nativeTheme, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, WebContentsView, clipboard, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -31,7 +31,7 @@ const path = require('node:path');
 const { createHash, randomBytes } = require('node:crypto');
 const { createChatGPTTabs, isChatGPTContents } = require('./chatgpt-tab.cjs');
 const { createGoogleTab, isGoogleContents } = require('./google-tab.cjs');
-const { createUpdates } = require('./updates.cjs');
+const { createUpdates, problemText } = require('./updates.cjs');
 const { createLogFile } = require('./log-file.cjs');
 const { SHORTCUTS, shortcutLines, contextMenuTemplate, debounce, restoreBounds, updatedFrom } = require('./ux.cjs');
 const { needsMore, workSummary } = require('./status.cjs');
@@ -562,7 +562,7 @@ async function setWorkPaused(paused) {
 /** The tray's and the File menu's pause item: Pause all work / Resume work, or the quiet hours (Settings). */
 function pauseMenuItem() {
   const s = workSummary(work);
-  if (s.quiet) return { label: `${s.line.split(' · ')[0]} (Settings → Workflow)`, click: () => (showWindow(), showDashboard('/settings')) };
+  if (s.quiet) return { label: `${s.line.split(' · ')[0]} (Settings → Workflow)`, click: () => (showWindow(), showDashboard('/settings#workflow')) };
   return { label: s.paused ? 'Resume work' : 'Pause all work', enabled: Boolean(work), click: () => void setWorkPaused(!s.paused) };
 }
 
@@ -1076,7 +1076,11 @@ async function checkForUpdatesNow() {
   const s = await updates.check();
   if (s.state === 'unavailable') await dialog.showMessageBox({ type: 'info', title: TITLE, message: 'Updates', detail: 'This copy of the app does not update itself (it was not installed with the installer).', buttons: ['OK'] });
   else if (s.state === 'current') await dialog.showMessageBox({ type: 'info', title: TITLE, message: `You have the newest version (${app.getVersion()}).`, buttons: ['OK'] });
-  else if (s.state === 'error') await dialog.showMessageBox({ type: 'warning', title: TITLE, message: 'Could not look for updates.', detail: `${s.message || 'Unknown error'}\n\nThe app tries again by itself in a few hours.`, buttons: ['OK'] });
+  else if (s.state === 'error') {
+    // Sleep or a lost connection is not a problem with the update (owner report 2027-01-02): said calmly, tried again soon.
+    const text = problemText(s);
+    await dialog.showMessageBox({ type: s.problem === 'failed' ? 'warning' : 'info', title: TITLE, message: text.title, detail: text.body, buttons: ['OK'] });
+  }
 }
 
 const updateMenuItems = () => [
@@ -1220,6 +1224,8 @@ async function start() {
     notify: (title, body) => notifyOwner(title, body),
     enabled: app.isPackaged && !smoke,
     version: app.getVersion(),
+    // A check stopped by sleep is tried again once the PC is awake (owner report 2027-01-02).
+    power: powerMonitor,
   });
   updates.start();
 

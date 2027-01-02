@@ -45,3 +45,4 @@ A sign-in page, a CAPTCHA or a human check is never done by the app: the article
 - The app looks for a new version 30 seconds after it starts and every 6 hours, and downloads it in the background (**Help → Check for updates** looks at once).
 - When it is ready, the tab bar shows **Restart to update**. An **Updating** window shows each step: the work stops safely first, the installer shows its progress and opens the new version by itself.
 - **Settings → App updates** shows the installed version. Your data folder is never touched by an update.
+- If the PC goes to sleep or the internet drops during a check, the card says so in plain words (for example **Update check paused while the PC slept**) with the time of the next try. The app looks again after 1, 2, 5, 15, 30 and then every 60 minutes, and 20 seconds after the PC wakes up.

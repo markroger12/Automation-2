@@ -65,6 +65,7 @@ The same tool as one Windows program: no command window, and nothing else to ins
   - Each build of the Windows workflow gets its own version (3.3.*run number*). Every build of `main` that passes its checks (tests, installer installed and started once) is published as a **GitHub release** `v3.3.N` with the installer, so the installed app finds it by itself. A new install: download **Blog-Automation-Studio-Setup-3.3.N.exe** from the repository's *Releases* page.
   - The app updates from version 3.3.N on; an older install (3.2.0) is updated once by running the new installer.
   - **Settings → App updates** inside the app shows the installed version and what the updater is doing (looking, downloading with its percentage, ready), with **Check for updates** and **Restart to update**. The git updater of the npm copy is not shown in the app.
+  - **When the PC sleeps or the internet drops during a check** (owner report: “Could not look for updates · net::ERR_NETWORK_IO_SUSPENDED”): nothing is wrong with the update. Windows stops every connection when the PC goes to sleep, and the check was cut off. The card now says so in plain words (**Update check paused while the PC slept**, or **No connection for the update check**) with the time of the next try. The app looks again by itself after 1, 2, 5, 15, 30 and then every 60 minutes until it works, and 20 seconds after the PC wakes up. **Check for updates** looks at once. The technical code is shown small under **Details**. Only a real error from GitHub (for example a missing release) says **Could not look for updates**, and the app then tries again after an hour.
 - **Any install folder works**, also `C:\Program Files`: the app never writes into its own folder. Its caches (the database tool's) go to the data folder's `cache` folder, and when every database change is already applied the database tool does not even start.
 - **Light and quick:**
   - **Installer:** it carries only what runs: Next.js's own standalone server with just the files it needs, and no source maps, type declarations, TypeScript sources, read-me, test or example files of the packages. That is about 6,500 files instead of 18,000, so installing and updating take far less time. Windows' virus scan checks each new file, so the first install of an unsigned app can still take a minute or two.
@@ -187,8 +188,19 @@ Every website shows its own icon (favicon) next to its name: on the Websites car
 - The icon is drawn again as a small picture and kept in `data\site-icons\`. It is checked again once a week, so a new Site Icon shows up by itself; a new website address is looked up at once.
 - A website without an icon, or one that cannot be reached, shows its initials on a colour of its own instead (a site that could not be reached is tried again after half an hour, one without an icon after a day).
 
-## Windows notifications
+## The Settings page
 
+**Settings** (Ctrl+, in the desktop app) has one menu on the left and shows one section at a time:
+
+- **This app:** **General** (the look, New UI or Legacy, and **App updates**), **Help assistant** (the Gemini key) and **ChatGPT connection** (the extension's connection key).
+- **Articles:** the defaults every article starts with: **Workflow & throughput**, **Content**, **SEO, links & images**, **Browser**, **Notifications** and **Advanced**. Long sections are split into parts with small headings (for example *Speed*, *Quiet hours*, *Approvals and review* in Workflow).
+- **Find a setting** (above the menu): type a word such as *quiet*, *upscayl* or *gemini*. The list shows the matching settings and where they are. Click one, or press **Enter** for the first, and its section opens with that setting marked for a moment and ready to change.
+- **Each setting is one row:** what it does on the left, its switch or box on the right. A warning (for example *Above 3 slots ChatGPT may rate-limit the whole account*) shows once, under the setting. A setting that only works while a switch is on (for example **Quiet from** and **Quiet until**) is dimmed with “Used while *Quiet hours* is on” and can still be changed.
+- **Saving:** changes are kept while you move between sections; a dot in the menu marks a section with unsaved changes. The bar at the bottom lists them, with **Discard** and **Save changes** (or **Ctrl+S**), which saves every changed section at once. A value that is not valid (for example an empty number) is marked in red and its section opens. Leaving the page with unsaved changes asks first.
+- **Links open their section:** for example `/settings#app-updates` (from the update notification), `#assistant` (from the Ask panel) and `#workflow` (from the quiet hours line in the top bar and the tray).
+- **In a narrow window** the menu becomes one row that scrolls sideways, above the section.
+
+## Windows notifications
 **Settings → Notifications** (on by default): Windows itself shows a notification at the bottom right (and keeps it in the notification centre) when
 - an article needs review or approval — also one from the workflow (“Workflow: article needs review”); more than 3 at once come as one notification with the count;
 - ChatGPT is signed out in Automation Chrome (the articles wait and go on after you sign in);

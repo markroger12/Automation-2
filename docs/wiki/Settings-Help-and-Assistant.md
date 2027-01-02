@@ -2,10 +2,17 @@
 
 ## Settings
 
-Global defaults: the look (**New UI | Legacy**), app updates, the help assistant, content, SEO, links and images, workflow (quiet hours, review before WordPress), ChatGPT tabs and slots, notifications and more. Website pages can override content, SEO and workflow values for their own articles.
+One menu on the left, one section at a time:
+
+- **This app:** **General** (the look, **New UI | Legacy**, and **App updates**), **Help assistant** and **ChatGPT connection**.
+- **Articles:** the defaults every article starts with: **Workflow & throughput** (speed, quiet hours, review before WordPress, retries), **Content**, **SEO, links & images**, **Browser** (ChatGPT tabs and timing), **Notifications** and **Advanced**. Website pages can override content, SEO and workflow values for their own articles.
+- **Find a setting** finds any setting by a word and opens it, marked for a moment.
+- Each setting is one row: what it does on the left, its switch or box on the right. Changes in several sections are saved together with **Save changes** (or **Ctrl+S**); a dot in the menu marks unsaved changes, and leaving the page asks first.
+- Links such as `/settings#app-updates`, `#assistant` or `#workflow` open their section.
 
 ![Settings](images/settings.webp)
 
+**App updates** says calmly when a check was cut off because the PC went to sleep or the internet dropped, with the time of the next try. The app tries again by itself within minutes, and right after the PC wakes up.
 ## Help / Setup
 
 Every part of the app explained in short steps, from installing to everyday use.

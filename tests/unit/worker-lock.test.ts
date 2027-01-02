@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HungWorkerError, LockBusyError, WorkerLock, acquireWorkerLock, inspectLock, isPidAlive, lockHolder, processFacts, type ProcessFacts } from '@/worker/lock';
+import { makeTempDir } from '../helpers/temp-dirs';
 
-const tmpLock = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bas-lock-')), 'worker.lock');
+const tmpLock = () => path.join(makeTempDir('bas-lock-'), 'worker.lock');
 
 describe('single-worker lock', () => {
   it('allows only one live owner', () => {

@@ -452,6 +452,18 @@ kbd {
   }
 }
 
+/* Settings (owner request 2027-01-02): a setting found with “Find a setting”, or opened by a link, is marked for a
+   moment (a transition, so it needs no reduced-motion rule). */
+.setting-row {
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.setting-row.setting-flash {
+  background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary) 45%, transparent);
+}
+
 /* ==================================================================================================================
  * New UI (owner request 2026-12-13: “the whole app like the MacBook apps, on Windows, with a button: New UI and
  * Legacy”). Everything below applies only under html.ui-new (src/components/look-switch.tsx): the Legacy look above is

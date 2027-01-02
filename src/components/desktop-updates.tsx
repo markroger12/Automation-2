@@ -13,6 +13,12 @@ interface DesktopUpdateState {
   percent: number | null;
   message: string | null;
   checkedAt: string | null;
+  /** Why the last check failed (desktop/updates.cjs): the PC slept, no connection, or GitHub answered with an error. */
+  problem?: 'sleep' | 'offline' | 'failed' | null;
+  /** The raw error, e.g. net::ERR_NETWORK_IO_SUSPENDED. */
+  detail?: string | null;
+  /** When the app tries again by itself. */
+  retryAt?: string | null;
 }
 interface BasAppBridge {
   updates: {
@@ -108,9 +114,7 @@ export function DesktopAppUpdates({ version }: { version: string | null }) {
             </Button>
           </div>
         ) : s.state === 'error' ? (
-          <Alert tone="warning" title="Could not look for updates">
-            {s.message || 'No answer from GitHub.'} The app tries again by itself in a few hours.
-          </Alert>
+          <CheckProblem s={s} />
         ) : s.state === 'current' ? (
           <p className="flex items-center gap-2 text-sm">
             <Check className="h-4 w-4 text-emerald-500" aria-hidden /> This is the newest version.
@@ -125,5 +129,43 @@ export function DesktopAppUpdates({ version }: { version: string | null }) {
         )}
       </div>
     </Card>
+  );
+}
+
+/**
+ * A failed check. Owner report (2027-01-02): “Could not look for updates: net::ERR_NETWORK_IO_SUSPENDED … tries again
+ * in a few hours” — the PC had gone to sleep. Sleep and a lost connection are not a problem with the update: said
+ * calmly, with the time of the next try (soon, and right after the PC wakes up); the code is only a detail.
+ */
+function CheckProblem({ s }: { s: DesktopUpdateState }) {
+  const when = s.retryAt ? `at ${time(s.retryAt)}` : 'soon';
+  const detail = s.detail && s.detail !== s.message ? <span className="mt-1 block font-mono text-[11px] opacity-75">Details: {s.detail}</span> : null;
+  if (s.problem === 'sleep') {
+    return (
+      <Alert tone="info" title="Update check paused while the PC slept">
+        <span suppressHydrationWarning>
+          {s.message} Nothing is wrong: the app looks again by itself {when}, and right after the PC wakes up.
+        </span>
+        {detail}
+      </Alert>
+    );
+  }
+  if (s.problem === 'offline') {
+    return (
+      <Alert tone="info" title="No connection for the update check">
+        <span suppressHydrationWarning>
+          {s.message} The app looks again by itself {when} and keeps trying until the connection is back, or press Check for updates.
+        </span>
+        {detail}
+      </Alert>
+    );
+  }
+  return (
+    <Alert tone="warning" title="Could not look for updates">
+      <span suppressHydrationWarning>
+        {(s.message || 'No answer from GitHub').replace(/\.+$/, '')}. The app tries again by itself {s.retryAt ? when : 'in a few hours'}.
+      </span>
+      {detail}
+    </Alert>
   );
 }

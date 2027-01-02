@@ -35,7 +35,7 @@ export function WorkPauseButton() {
   if (!s) return null;
   const toggle = async () => {
     if (s.reason === 'quiet') {
-      window.location.href = '/settings';
+      window.location.href = '/settings#workflow';
       return;
     }
     setBusy(true);
